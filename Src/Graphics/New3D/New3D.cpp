@@ -73,6 +73,7 @@ CNew3D::CNew3D(const Util::Config::Node &config, const std::string& gameName) :
 		m_primType		= GL_LINES_ADJACENCY;
 	}
 
+	m_config = &config;
 	m_wideScreen = config["WideScreen"].ValueAs<bool>();
 	m_noWhiteFlash = config["NoWhiteFlash"].ValueAs<bool>();
 
@@ -378,6 +379,7 @@ Result CNew3D::Init(unsigned xOffset, unsigned yOffset, unsigned xRes, unsigned 
 	m_totalXRes	= totalXResParam;
 	m_totalYRes = totalYResParam;
 	m_aaTarget	= aaTarget;
+	m_wideScreen = (*m_config)["WideScreen"].ValueAs<bool>();	// can change at run time (it is called again then)
 
 	m_r3dFrameBuffers.DestroyFBO();		// remove any old ones if created
 

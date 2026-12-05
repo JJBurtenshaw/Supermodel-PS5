@@ -1,0 +1,72 @@
+/*
+ * Supermodel PS5 port: controller menus drawn with Dear ImGui.
+ *
+ *  - ROM picker: a full-screen list of the ROM sets in ROMs/, shown at start
+ *    and after "Change game".
+ *  - In-game menu: opened with a touchpad press. It pauses the game and offers
+ *    resume, insert coin, save/load state, reset, settings, change game and
+ *    quit. Settings are written to Supermodel.ini at once.
+ *
+ * Main.cpp does what the menu asks for (see Action): the menu itself only
+ * changes settings.
+ */
+#ifndef INCLUDED_PS5MENU_H
+#define INCLUDED_PS5MENU_H
+
+#include <map>
+#include <string>
+
+#include "Game.h"
+#include "Util/NewConfig.h"
+
+struct SDL_Window;
+
+namespace PS5Menu
+{
+  bool Init(SDL_Window *window);
+  void Shutdown();
+
+  // Full-screen ROM picker (blocking). Lists the .zip files in romDir, named
+  // after Games.xml where they match. Returns the chosen file's path, or ""
+  // to quit. error, when not empty, is shown above the list.
+  std::string PickROM(const std::string &romDir, const std::map<std::string, Game> &games,
+                      const std::string &lastROM, const std::string &error);
+
+  enum class Action
+  {
+    None,
+    InsertCoin,     // menu closed: pulse coin 1
+    SaveState,      // menu stays open
+    LoadState,      // menu stays open: closed by the caller once loaded
+    Reset,          // menu closed
+    ChangeGame,     // leave the game for the ROM picker
+    Quit,           // leave Supermodel
+    VideoChanged,   // WideScreen/Stretch/WideBackground changed: rebuild renderers
+  };
+
+  struct Context
+  {
+    Util::Config::Node *config = nullptr;   // run-time config (changed live)
+    std::string iniPath;                    // settings are saved here
+    const Game *game = nullptr;
+    unsigned *saveSlot = nullptr;
+  };
+
+  // True once per touchpad press (any controller), or F10 on a keyboard.
+  bool TogglePressed();
+  void Open();
+  void Close();
+  bool IsOpen();
+  // No Cross/Circle held: the game can resume without seeing the press that
+  // closed the menu.
+  bool ButtonsReleased();
+
+  // Draws the menu over the current frame; call before the buffer swap.
+  void Draw(const Context &ctx);
+  // The action chosen in the last Draw(), once.
+  Action TakeAction();
+  // A line shown at the bottom of the menu (e.g. "State saved").
+  void SetStatus(const std::string &text);
+}
+
+#endif

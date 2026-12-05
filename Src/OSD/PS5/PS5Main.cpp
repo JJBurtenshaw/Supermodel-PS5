@@ -13,8 +13,8 @@
  *  3. Seeds <root>/Config with the default Games.xml, Music.xml and
  *     Supermodel.ini shipped in the app (/app0/assets/Config) when they are missing.
  *  4. Reads arguments from <root>/args.txt (one per line or space separated,
- *     '#' starts a comment). Without that file it boots <root>/ROMs/scud.zip
- *     when present, otherwise the built-in ROM picker.
+ *     '#' starts a comment). Without a ROM there, Supermodel shows its ROM
+ *     picker (Src/OSD/PS5/PS5Menu.cpp) for the zips in <root>/ROMs.
  *  5. Exits through sceSystemServiceLoadExec("exit"), which the native
  *     runtime needs instead of a plain return.
  */
@@ -30,6 +30,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <EGL/egl.h>
+
+#include "PS5IniEdit.h"
 
 extern int SupermodelMain(int argc, char **argv);
 
@@ -292,12 +294,27 @@ int main(int, char **)
   {
     const std::string shipped = "/app0/assets/Config/Supermodel.ini";
     const std::string installed = configDir + "/Supermodel.ini";
+    bool upgraded = false;
     if (IsFile(installed) && IniVersion(installed) < IniVersion(shipped))
     {
       rename(installed.c_str(), (installed + ".bak").c_str());
       printf("[ps5] Supermodel.ini updated (old one saved as Supermodel.ini.bak)\n");
+      upgraded = true;
     }
     CopyIfMissing(shipped, installed);
+    // The settings the in-game menu changes are carried over to the new file.
+    if (upgraded)
+    {
+      std::vector<std::pair<std::string, std::string>> keep;
+      for (const char *key : { "WideScreen", "WideBackground", "Stretch", "RefreshRate", "MusicVolume", "SoundVolume" })
+      {
+        std::string v = PS5Ini::GetGlobal(installed + ".bak", key);
+        if (!v.empty())
+          keep.push_back({ key, v });
+      }
+      if (!keep.empty() && PS5Ini::SetGlobal(installed, keep))
+        printf("[ps5] kept %zu menu settings from the old Supermodel.ini\n", keep.size());
+    }
   }
   {
     const std::string rate = IniValue(configDir + "/Supermodel.ini", "VideoOutRate");
@@ -316,10 +333,6 @@ int main(int, char **)
     for (auto &a : ReadArgs(argsFile))
       args.push_back(a);
   }
-  else if (IsFile(root + "/ROMs/scud.zip"))
-  {
-    args.push_back(root + "/ROMs/scud.zip");
-  }
   // Relative ROM names in args.txt are looked up in ROMs/.
   for (size_t i = 1; i < args.size(); i++)
   {
@@ -327,16 +340,12 @@ int main(int, char **)
     if (!a.empty() && a[0] != '-' && a[0] != '/' && IsFile(root + "/ROMs/" + a))
       args[i] = root + "/ROMs/" + a;
   }
-  // Always full screen on the TV. With no arguments at all upstream shows its
-  // ROM picker, which needs argc == 1.
+  // Always full screen on the TV.
   // The driver's SDL video backend accepts exactly one 1920x1080 window, so the
   // window is always 1080p; Supermodel keeps the game's aspect ratio inside it
   // (set Stretch = 1 or WideScreen = 1 in Supermodel.ini to change that).
-  if (args.size() > 1)
-  {
-    args.insert(args.begin() + 1, "-fullscreen");
-    args.insert(args.begin() + 1, "-res=1920,1080");
-  }
+  args.insert(args.begin() + 1, "-fullscreen");
+  args.insert(args.begin() + 1, "-res=1920,1080");
 
   std::vector<char *> argv;
   for (auto &a : args)

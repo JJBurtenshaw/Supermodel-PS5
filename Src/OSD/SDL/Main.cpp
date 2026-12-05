@@ -98,6 +98,9 @@ extern void PS5Crumb(const char *msg);
 #include "Util/ConfigBuilders.h"
 #include "OSD/FileSystemPath.h"
 #include "GameLoader.h"
+#ifdef SUPERMODEL_PS5_MENU
+#include "OSD/PS5/PS5Menu.h"
+#endif
 #include "DATFile.h"
 #include "SDLInputSystem.h"
 #include "SDLIncludes.h"
@@ -762,10 +765,10 @@ static bool CheckSaveStatesSupported(IEmulator *Emu)
   return false;
 }
 
-static void SaveState(IEmulator *Emu)
+static bool SaveState(IEmulator *Emu)
 {
   if (!CheckSaveStatesSupported(Emu))
-    return;
+    return false;
 
   CBlockFile  SaveState;
 
@@ -773,7 +776,7 @@ static void SaveState(IEmulator *Emu)
   if (Result::OKAY != SaveState.Create(file_path, "Supermodel Save State", "Supermodel Version " + SupermodelVersion()))
   {
     ErrorLog("Unable to save state to '%s'.", file_path.c_str());
-    return;
+    return false;
   }
 
   // Write file format version and ROM set ID to header block
@@ -786,12 +789,13 @@ static void SaveState(IEmulator *Emu)
   SaveState.Close();
   printf("Saved state to '%s'.\n", file_path.c_str());
   InfoLog("Saved state to '%s'.", file_path.c_str());
+  return true;
 }
 
-static void LoadState(IEmulator *Emu, std::string file_path = std::string())
+static bool LoadState(IEmulator *Emu, std::string file_path = std::string())
 {
   if (!CheckSaveStatesSupported(Emu))
-    return;
+    return false;
 
   CBlockFile  SaveState;
 
@@ -803,13 +807,13 @@ static void LoadState(IEmulator *Emu, std::string file_path = std::string())
   if (Result::OKAY != SaveState.Load(file_path))
   {
     ErrorLog("Unable to load state from '%s'.", file_path.c_str());
-    return;
+    return false;
   }
 
   if (Result::OKAY != SaveState.FindBlock("Supermodel Save State"))
   {
     ErrorLog("'%s' does not appear to be a valid save state file.", file_path.c_str());
-    return;
+    return false;
   }
 
   int32_t fileVersion;
@@ -817,7 +821,7 @@ static void LoadState(IEmulator *Emu, std::string file_path = std::string())
   if (fileVersion != STATE_FILE_VERSION)
   {
     ErrorLog("'%s' is incompatible with this version of Supermodel.", file_path.c_str());
-    return;
+    return false;
   }
 
   // Load
@@ -825,6 +829,7 @@ static void LoadState(IEmulator *Emu, std::string file_path = std::string())
   SaveState.Close();
   printf("Loaded state from '%s'.\n", file_path.c_str());
   InfoLog("Loaded state from '%s'.", file_path.c_str());
+  return true;
 }
 
 static void SaveNVRAM(IEmulator *Emu, bool quiet = false)
@@ -953,6 +958,10 @@ static void PrintGLError(GLenum error)
 ******************************************************************************/
 
 static CInputs *videoInputs = NULL;
+#ifdef SUPERMODEL_PS5_MENU
+static const Game *s_menuGame = nullptr;   // the running game, for the menu's title
+static bool s_ps5ChangeGame = false;       // Supermodel() returned for "Change game"
+#endif
 static uint32_t currentInputs = 0;
 #ifdef SUPERMODEL_PS5
 static uint64_t s_ps5SwapTicks = 0;   // time spent in SDL_GL_SwapWindow
@@ -1007,6 +1016,19 @@ void EndFrameVideo()
   // Show crosshairs for light gun games
   if (videoInputs)
     s_crosshair->Update(currentInputs, videoInputs, xOffset, yOffset, xRes, yRes);
+
+#ifdef SUPERMODEL_PS5_MENU
+  // In-game menu over the frame (the game is paused while it is open)
+  if (PS5Menu::IsOpen())
+  {
+    PS5Menu::Context ctx;
+    ctx.config = &s_runtime_config;
+    ctx.iniPath = s_configFilePath;
+    ctx.game = s_menuGame;
+    ctx.saveSlot = &s_saveSlot;
+    PS5Menu::Draw(ctx);
+  }
+#endif
 
   // Swap the buffers
 #ifdef SUPERMODEL_PS5
@@ -1188,6 +1210,36 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 
   UpscaleMode upscaleMode = (UpscaleMode)s_runtime_config["UpscaleMode"].ValueAs<int>();
 
+#ifdef SUPERMODEL_PS5_MENU
+  // Settings menu: WideScreen, WideBackground or Stretch changed. As for the
+  // full screen toggle, the 2D renderer is made again and the 3D one
+  // initialized again (which keeps its textures).
+  bool menuPaused = false;
+  unsigned coinFrames = 0;
+  auto rebuildRenderers = [&]() -> bool
+  {
+    delete Render2D;
+    Render2D = nullptr;
+    totalXRes = xRes = s_runtime_config["XResolution"].ValueAs<unsigned>();
+    totalYRes = yRes = s_runtime_config["YResolution"].ValueAs<unsigned>();
+    if (Result::OKAY != ResizeGLScreen(&xOffset, &yOffset, &xRes, &yRes, &totalXRes, &totalYRes, !s_runtime_config["Stretch"].ValueAs<bool>(), s_runtime_config["FullScreen"].ValueAs<bool>()))
+      return false;
+    superAA->Init(totalXRes, totalYRes);
+    Render2D = CreateRender2D(Emu);
+    if (Result::OKAY != Render2D->Init(xOffset * aaValue, yOffset * aaValue, xRes * aaValue, yRes * aaValue, totalXRes * aaValue, totalYRes * aaValue, superAA->GetTargetID(), upscaleMode))
+      return false;
+    if (Render3D && Result::OKAY != Render3D->Init(xOffset * aaValue, yOffset * aaValue, xRes * aaValue, yRes * aaValue, totalXRes * aaValue, totalYRes * aaValue, superAA->GetTargetID()))
+      return false;
+    Emu->AttachRenderers(Render2D, Render3D, superAA);
+    printf("[ps5-menu] video: widescreen=%d widebg=%d stretch=%d\n", int(s_runtime_config["WideScreen"].ValueAs<bool>()),
+           int(s_runtime_config["WideBackground"].ValueAs<bool>()), int(s_runtime_config["Stretch"].ValueAs<bool>()));
+    return true;
+  };
+  s_menuGame = &game;
+  s_ps5ChangeGame = false;
+  PS5Menu::Close();
+#endif
+
   if (Result::OKAY != Render2D->Init(xOffset*aaValue, yOffset*aaValue, xRes*aaValue, yRes*aaValue, totalXRes*aaValue, totalYRes*aaValue, superAA->GetTargetID(), upscaleMode))
     goto QuitError;
   if (Render3D && Result::OKAY != Render3D->Init(xOffset*aaValue, yOffset*aaValue, xRes*aaValue, yRes*aaValue, totalXRes*aaValue, totalYRes*aaValue, superAA->GetTargetID()))
@@ -1233,6 +1285,76 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     // Poll the inputs
     if (!Inputs->Poll(&game, xOffset, yOffset, xRes, yRes))
       quit = true;
+
+#ifdef SUPERMODEL_PS5_MENU
+    // Touchpad: open or close the in-game menu, which pauses the game
+    if (PS5Menu::TogglePressed())
+    {
+      if (PS5Menu::IsOpen())
+        PS5Menu::Close();
+      else if (!quit)
+      {
+        PS5Menu::Open();
+        if (!paused)
+        {
+          Emu->PauseThreads();
+          SetAudioEnabled(false);
+          paused = true;
+        }
+        menuPaused = true;
+      }
+    }
+    // What was chosen in the menu drawn last frame
+    switch (PS5Menu::TakeAction())
+    {
+    case PS5Menu::Action::None:
+      break;
+    case PS5Menu::Action::InsertCoin:
+      coinFrames = 8;
+      break;
+    case PS5Menu::Action::SaveState:
+      if (SaveState(Emu))
+        PS5Menu::SetStatus(Util::Format() << "State saved to slot " << s_saveSlot);
+      else
+        PS5Menu::SetStatus("Could not save the state");
+      break;
+    case PS5Menu::Action::LoadState:
+      if (LoadState(Emu))
+        PS5Menu::Close();
+      else
+        PS5Menu::SetStatus(Util::Format() << "No usable saved state in slot " << s_saveSlot);
+      break;
+    case PS5Menu::Action::Reset:
+      Emu->Reset();
+      puts("Emulator reset.");
+      break;
+    case PS5Menu::Action::ChangeGame:
+      s_ps5ChangeGame = true;
+      quit = true;
+      break;
+    case PS5Menu::Action::Quit:
+      quit = true;
+      break;
+    case PS5Menu::Action::VideoChanged:
+      if (!rebuildRenderers())
+        goto QuitError;
+      break;
+    }
+    // Menu closed: resume once Cross/Circle are up, so the game does not see them
+    if (menuPaused && !PS5Menu::IsOpen() && !quit && PS5Menu::ButtonsReleased())
+    {
+      Emu->ResumeThreads();
+      SetAudioEnabled(true);
+      paused = false;
+      menuPaused = false;
+    }
+    // "Insert coin": coin 1 held for a few frames of play
+    if (coinFrames && !paused)
+    {
+      Inputs->coin[0]->value = 1;
+      coinFrames--;
+    }
+#endif
 
     // Render if paused, otherwise run a frame
     if (paused)
@@ -1360,6 +1482,13 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       printf("[ps5] Options held for 2 seconds: quitting\n");
       fflush(stdout);
       quit = true;
+    }
+    else
+#endif
+#ifdef SUPERMODEL_PS5_MENU
+    if (menuPaused)
+    {
+      // the menu has the controller: no UI shortcuts
     }
     else
 #endif
@@ -2697,6 +2826,30 @@ static ParsedCommandLine ParseCommandLine(int argc, char **argv)
  *
  * Program entry point.
  */
+#ifdef SUPERMODEL_PS5_MENU
+// The run-time configuration for one game, as main() builds it at start:
+// defaults, the .ini's global section, the command line, the game's section.
+static bool PS5ResolveGame(const std::string &rom, const Util::Config::Node &cmdConfig, Util::Config::Node *fileConfig, Game *game, ROMSet *rom_set)
+{
+  Util::Config::Node fc("Global");
+  Util::Config::Node withDefaults("Global");
+  Util::Config::Node config3("Global");
+  Util::Config::Node config4("Global");
+  Util::Config::FromINIFile(&fc, s_configFilePath);
+  Util::Config::MergeINISections(&withDefaults, DefaultConfig(), fc);
+  Util::Config::MergeINISections(&config3, withDefaults, cmdConfig);
+  GameLoader loader(config3["GameXMLFile"].ValueAs<std::string>());
+  *game = Game();
+  *rom_set = ROMSet();
+  if (loader.Load(game, rom_set, rom))
+    return false;
+  Util::Config::MergeINISections(&config4, config3, fc[game->name]);
+  Util::Config::MergeINISections(&s_runtime_config, config4, cmdConfig);
+  *fileConfig = fc;
+  return true;
+}
+#endif
+
 int main(int argc, char **argv)
 {
   // Handled before anything else so that only the version is printed and nothing
@@ -2716,11 +2869,13 @@ int main(int argc, char **argv)
   PS5_CRUMB("Supermodel main: config file ready");
 
   bool loadGUI = false;
+#ifndef SUPERMODEL_PS5_MENU
   if (argc <= 1)
   {
     //Help();
     loadGUI = true;
   }
+#endif
 
   // Before command line is parsed, console logging only
   SetLogger(std::make_shared<CConsoleErrorLogger>());
@@ -2782,11 +2937,13 @@ int main(int argc, char **argv)
   bool print_games = cmd_line.print_games;
   bool output_dat = !cmd_line.output_dat.empty();
   bool rom_specified = !cmd_line.rom_files.empty();
+#ifndef SUPERMODEL_PS5_MENU   // the ROM picker runs once the window is up
   if (!rom_specified && !print_games && !output_dat && !cmd_line.config_inputs && !cmd_line.print_inputs)
   {
     ErrorLog("No ROM file specified.");
     return 0;
   }
+#endif
 
   // Load game and resolve run-time config
   Game game;
@@ -2921,8 +3078,10 @@ int main(int argc, char **argv)
     InputSystem->PrintSettings();
   }
 
+#ifndef SUPERMODEL_PS5_MENU
   if (!rom_specified)
     goto Exit;
+#endif
 
   // Create outputs
   {
@@ -2957,6 +3116,58 @@ int main(int argc, char **argv)
     exitCode = 1;
     goto Exit;
   }
+
+#ifdef SUPERMODEL_PS5_MENU
+  // ROM picker and "Change game": the window, inputs and outputs stay; each
+  // game gets its own configuration (the .ini read again) and emulator.
+  if (!PS5Menu::Init(s_window))
+  {
+    exitCode = 1;
+    goto Exit;
+  }
+  for (bool firstGame = true; ; firstGame = false)
+  {
+  if (!firstGame || !rom_specified)
+  {
+    std::string error;
+    for (;;)
+    {
+      std::string romDir = FileSystemPath::GetPath(FileSystemPath::ROMs);
+      while (!romDir.empty() && romDir.back() == '/')
+        romDir.pop_back();
+      const std::string lastFile = Util::Format() << FileSystemPath::GetPath(FileSystemPath::Config) << "last-rom.txt";
+      std::string last;
+      if (FILE *f = fopen(lastFile.c_str(), "r"))
+      {
+        char buf[512] = {};
+        if (fgets(buf, sizeof(buf), f))
+          last = buf;
+        fclose(f);
+        while (!last.empty() && (last.back() == '\n' || last.back() == '\r'))
+          last.pop_back();
+      }
+      std::string rom;
+      {
+        GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
+        rom = PS5Menu::PickROM(romDir, loader.GetGames(), last, error);
+      }
+      if (rom.empty())
+        goto Exit;
+      if (FILE *f = fopen(lastFile.c_str(), "w"))
+      {
+        fprintf(f, "%s\n", rom.substr(rom.find_last_of('/') + 1).c_str());
+        fclose(f);
+      }
+      if (PS5ResolveGame(rom, cmd_line.config, &fileConfig, &game, &rom_set))
+        break;
+      error = "Could not load " + rom.substr(rom.find_last_of('/') + 1) + ": see Log/Supermodel.log for the missing files.";
+    }
+  }
+  LogConfig(s_runtime_config);
+  aaValue = s_runtime_config["Supersampling"].ValueAs<int>();
+  CRTcolors = (CRTcolor)s_runtime_config["CRTcolors"].ValueAs<int>();
+  ConfigureInputs(Inputs, &fileConfig, &s_runtime_config, game, false);
+#endif
 
   // Network server: for the net board, and for the programs that connect to
   // the PRO-1000. If it cannot listen, emulation continues.
@@ -3012,8 +3223,22 @@ int main(int argc, char **argv)
   exitCode = Supermodel(game, &rom_set, Emu, Inputs, Outputs);
 #endif // SUPERMODEL_DEBUGGER
   delete Emu;
+#ifdef SUPERMODEL_PS5_MENU
+  Emu = nullptr;
+  netServer.reset();
+  consoleInput.reset();
+  if (exitCode || !s_ps5ChangeGame)
+    break;
+  game = Game();
+  rom_set = ROMSet();
+  }
+#endif
 
 Exit:
+#ifdef SUPERMODEL_PS5_MENU
+  delete Emu;   // left by an error inside the game loop
+  PS5Menu::Shutdown();
+#endif
   netServer.reset();
   delete Inputs;
   delete Outputs;

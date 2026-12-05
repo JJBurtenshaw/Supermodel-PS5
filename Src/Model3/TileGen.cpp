@@ -406,6 +406,11 @@ void CTileGen::AttachRenderer(CRender2D *Render2DPtr)
 	Render2D->AttachVRAM(m_vram);
 	Render2D->AttachRegisters(m_regs);
 
+	// A renderer made again (new display settings) gets the last frame's
+	// layers at once, so a paused game is still shown
+	if (m_drawSurfaceRO[0] && m_drawSurfaceRO[1])
+		Render2D->AttachDrawBuffers(m_drawSurfaceRO[0], m_drawSurfaceRO[1]);
+
 	DebugLog("Tile Generator attached a Render2D object\n");
 }
 

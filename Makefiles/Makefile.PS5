@@ -37,7 +37,7 @@ PLATFORM_CXXFLAGS = \
 	-isystem $(SDL2_INCLUDE) \
 	-isystem $(HB)/include \
 	-idirafter $(HB)/include/SDL2 \
-	-DSUPERMODEL_PS5 -DSUPERMODEL_NO_LEGACY3D -D_REENTRANT -DSDL_MAIN_HANDLED \
+	-DSUPERMODEL_PS5 -DSUPERMODEL_PS5_MENU -DSUPERMODEL_NO_LEGACY3D -D_REENTRANT -DSDL_MAIN_HANDLED \
 	-fPIC -march=znver2 -Wno-unused-command-line-argument
 
 # Linking is done by ps5/package.sh (it needs the starter kit's native-app
@@ -48,6 +48,8 @@ PLATFORM_BINARY_EXTENSION = .elf
 
 PLATFORM_SRC_FILES = \
 	Src/OSD/PS5/FileSystemPath.cpp \
+	Src/OSD/PS5/PS5IniEdit.cpp \
+	Src/OSD/PS5/PS5Menu.cpp \
 	Src/OSD/PS5/PS5Main.cpp
 
 .DEFAULT_GOAL := ps5
@@ -61,6 +63,10 @@ CFLAGS += -DSUPERMODEL_PS5 -fPIC -Wno-unused-command-line-argument -isystem $(HB
 
 # Upstream's SDL main() becomes SupermodelMain(); Src/OSD/PS5/PS5Main.cpp is main().
 $(OBJ_DIR)/Main.o: CXXFLAGS += -Dmain=SupermodelMain
+
+# ImGui's OpenGL backend (the ROM picker and in-game menu) calls the driver's
+# statically linked GL functions instead of loading them with dlopen().
+$(OBJ_DIR)/imgui_impl_opengl3.o: CXXFLAGS += -DIMGUI_IMPL_OPENGL_LOADER_CUSTOM -include GL/glew.h
 
 # The Musashi opcode generator runs on the build machine, not the PS5.
 $(MUSASHI_OUTFILE): CC = cc
