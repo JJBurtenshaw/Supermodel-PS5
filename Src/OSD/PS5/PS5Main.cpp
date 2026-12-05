@@ -36,35 +36,82 @@ extern "C" int sceSystemServiceLoadExec(const char *path, char *const *args);
 extern "C" int sceSystemServiceHideSplashScreen(void);
 
 // Boot breadcrumbs: raw, unbuffered writes that work before stdio, static
-// constructors or our own logging are set up. Written to both /data and the
-// title's /download0 so at least one is reachable over FTP.
-static const char *const kCrumbFiles[] = { "/data/supermodel-boot.txt", "/download0/supermodel-boot.txt" };
+// constructors or our own logging are set up. Each step is numbered and
+// written to every candidate path below that the app can write (it is not yet
+// known which ones a native title may write on every setup), and to the
+// kernel debug log (klog).
+//
+// Stop points: if /app0/assets/stop.txt (i.e. /data/homebrew/<TITLE>/assets/
+// stop.txt over FTP) holds a number N, the app exits cleanly at step N. A clean
+// exit instead of an error screen proves the crash comes after step N.
+static const char *const kCrumbFiles[] = {
+  "/data/supermodel-boot.txt",
+  "/data/homebrew/supermodel-boot.txt",
+  "/user/data/supermodel-boot.txt",
+  "/mnt/usb0/supermodel-boot.txt",
+  "/mnt/usb1/supermodel-boot.txt",
+  "/download0/supermodel-boot.txt",
+};
 
-void PS5Crumb(const char *msg)
+extern "C" int sceKernelDebugOutText(int channel, const char *text) __attribute__((weak));
+
+static int s_crumbStep = 0;
+static int s_crumbStop = -1;
+
+static void CrumbWrite(const char *text)
 {
   for (const char *path : kCrumbFiles)
   {
     int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (fd >= 0)
     {
-      write(fd, msg, strlen(msg));
-      write(fd, "\n", 1);
-      fsync(fd);
+      write(fd, text, strlen(text));
       close(fd);
     }
   }
+  if (sceKernelDebugOutText)
+    sceKernelDebugOutText(0, text);
 }
 
-__attribute__((constructor(101))) static void PS5EarlyCrumb()
+void PS5Crumb(const char *msg)
+{
+  char line[256];
+  int step = s_crumbStep++;
+  snprintf(line, sizeof(line), "[supermodel-ps5] step %d: %s\n", step, msg);
+  CrumbWrite(line);
+  if (step == s_crumbStop)
+  {
+    CrumbWrite("[supermodel-ps5] stop point reached, exiting cleanly\n");
+    sceSystemServiceLoadExec("exit", nullptr);
+    for (;;)
+      sleep(1);
+  }
+}
+
+// Priority 1 runs before the C++ runtime's own start-up (iostreams use 100).
+__attribute__((constructor(1))) static void PS5EarlyCrumb()
 {
   for (const char *path : kCrumbFiles)
     unlink(path);
-  PS5Crumb("1 first constructor");
+  int fd = open("/app0/assets/stop.txt", O_RDONLY);
+  if (fd >= 0)
+  {
+    char buf[16] = {};
+    if (read(fd, buf, sizeof(buf) - 1) > 0)
+      s_crumbStop = atoi(buf);
+    close(fd);
+  }
+  PS5Crumb("first constructor (before C++ runtime start-up)");
+}
+
+__attribute__((constructor(101))) static void PS5AfterRuntimeCrumb()
+{
+  PS5Crumb("C++ runtime start-up done");
 }
 
 __attribute__((constructor(65535))) static void PS5LateCrumb()
 {
-  PS5Crumb("2 constructors done (if no Main.cpp statics ran after this)");
+  PS5Crumb("constructors running (Supermodel's own follow)");
 }
 
 static bool IsFile(const std::string &path)
@@ -114,7 +161,7 @@ static std::vector<std::string> ReadArgs(const std::string &path)
 
 int main(int, char **)
 {
-  PS5Crumb("3 main entered");
+  PS5Crumb("main entered");
   std::string root = "/data/supermodel";
   if (!Writable(root))
   {
@@ -133,7 +180,7 @@ int main(int, char **)
   if (freopen(logFile.c_str(), "a", stderr))
     setvbuf(stderr, nullptr, _IONBF, 0);
   printf("[ps5] Supermodel starting, data root %s\n", root.c_str());
-  PS5Crumb("4 console log opened");
+  PS5Crumb("console log opened");
 
   if (chdir(root.c_str()) != 0)
     printf("[ps5] chdir(%s) failed: %s\n", root.c_str(), strerror(errno));
@@ -180,9 +227,9 @@ int main(int, char **)
   argv.push_back(nullptr);
 
   fflush(stdout);
-  PS5Crumb("5 calling Supermodel main");
+  PS5Crumb("calling Supermodel main");
   int rc = SupermodelMain((int)args.size(), argv.data());
-  PS5Crumb("6 Supermodel main returned");
+  PS5Crumb("Supermodel main returned");
   printf("[ps5] Supermodel exited with %d\n", rc);
   fflush(stdout);
   sceSystemServiceLoadExec("exit", nullptr);
