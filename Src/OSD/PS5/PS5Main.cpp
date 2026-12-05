@@ -263,6 +263,19 @@ int main(int, char **)
     setvbuf(stdout, nullptr, _IOLBF, 0);
   if (freopen(logFile.c_str(), "a", stderr))
     setvbuf(stderr, nullptr, _IONBF, 0);
+  {
+    std::string build = "?";
+    if (FILE *f = fopen("/app0/assets/ps5-version.txt", "r"))
+    {
+      char buf[64] = {};
+      if (fgets(buf, sizeof(buf), f))
+        build = buf;
+      fclose(f);
+      while (!build.empty() && (build.back() == '\n' || build.back() == '\r'))
+        build.pop_back();
+    }
+    printf("[ps5] Supermodel PS5 build %s\n", build.c_str());
+  }
   printf("[ps5] Supermodel starting, data root %s\n", root.c_str());
   PS5Crumb("console log opened");
 
