@@ -207,7 +207,8 @@ private:
 	UpscaleMode m_upscaleMode = UpscaleMode::Biquintic;
 
 	GLuint m_vao;
-	GLuint m_textureIDs[2];
+	GLuint m_textureIDs[4];		// bottom, top: two sets, used on alternate frames so an upload never waits for the GPU to finish the last frame's draw
+	int m_textureSet = 0;		// the set this frame uses: m_textureIDs[m_textureSet * 2 + layer]
 	GLSLShader m_drawShader;
 	std::shared_ptr<TileGenBuffer> m_drawBuffers[2];
 };

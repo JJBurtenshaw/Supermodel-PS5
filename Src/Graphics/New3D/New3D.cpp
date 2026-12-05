@@ -105,6 +105,13 @@ CNew3D::CNew3D(const Util::Config::Node &config, const std::string& gameName) :
 
 	if (m_r3dShader.Batched()) {
 		glGenBuffers(1, &m_perDrawBuffer);
+		// a uniform range must start on GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT: the fewest records that span a multiple
+		GLint align = 256;
+		glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &align);
+		m_perDrawAlign = 1;
+		while (align > 0 && (m_perDrawAlign * sizeof(PerDraw)) % (size_t)align != 0 && m_perDrawAlign < (GLuint)R3DShader::kUniformDraws / 2) {
+			m_perDrawAlign++;
+		}
 		if (m_r3dShader.BatchedIndirect()) {
 			glGenBuffers(1, &m_indirectBuffer);
 			glGenBuffers(1, &m_drawIDBuffer);
@@ -233,9 +240,10 @@ void CNew3D::BuildBatches()
 	}
 
 	// fresh storage every frame: no wait for the previous frame's draws
-	glBindBuffer(GL_SHADER_STORAGE_BUFFER, m_perDrawBuffer);
-	glBufferData(GL_SHADER_STORAGE_BUFFER, m_perDraw.size() * sizeof(PerDraw), m_perDraw.data(), GL_STREAM_DRAW);
-	glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+	const GLenum perDrawTarget = m_r3dShader.BatchedIndirect() ? GL_SHADER_STORAGE_BUFFER : GL_UNIFORM_BUFFER;
+	glBindBuffer(perDrawTarget, m_perDrawBuffer);
+	glBufferData(perDrawTarget, m_perDraw.size() * sizeof(PerDraw), m_perDraw.data(), GL_STREAM_DRAW);
+	glBindBuffer(perDrawTarget, 0);
 	if (m_r3dShader.BatchedIndirect()) {
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, m_indirectBuffer);
 		glBufferData(GL_DRAW_INDIRECT_BUFFER, m_drawCommands.size() * sizeof(DrawArraysIndirectCommand), m_drawCommands.data(), GL_STREAM_DRAW);
@@ -514,9 +522,9 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay)
 		size_t nextBatch = 0;
 
 		m_r3dShader.SetTextureUnits();
-		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, m_perDrawBuffer);
 		const bool indirect = m_r3dShader.BatchedIndirect();
 		if (indirect) {
+			glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, m_perDrawBuffer);
 			glBindBuffer(GL_DRAW_INDIRECT_BUFFER, m_indirectBuffer);
 		}
 
@@ -539,16 +547,30 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay)
 					glMultiDrawArraysIndirect(m_primType, (const void*)(b.firstCommand * sizeof(DrawArraysIndirectCommand)), b.commandCount, 0);
 				}
 				else {
-					m_r3dShader.SetDrawIDBase((int)b.firstCommand);
-					glMultiDrawArrays(m_primType, &m_drawFirst[b.firstCommand], &m_drawCount[b.firstCommand], b.commandCount);
+					// the uniform block holds up to kUniformDraws records from an aligned first record: split the batch
+					GLuint first = b.firstCommand;
+					GLuint left = b.commandCount;
+					while (left) {
+						const GLuint base = first - first % m_perDrawAlign;
+						const GLuint rel = first - base;
+						const GLuint count = std::min<GLuint>(left, (GLuint)R3DShader::kUniformDraws - rel);
+						glBindBufferRange(GL_UNIFORM_BUFFER, 0, m_perDrawBuffer, (GLintptr)(base * sizeof(PerDraw)), (GLsizeiptr)((rel + count) * sizeof(PerDraw)));
+						m_r3dShader.SetDrawIDBase((int)rel);
+						glMultiDrawArrays(m_primType, &m_drawFirst[first], &m_drawCount[first], (GLsizei)count);
+						first += count;
+						left -= count;
+					}
 				}
 			}
 		}
 
 		if (indirect) {
 			glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+			glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
 		}
-		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
+		else {
+			glBindBufferBase(GL_UNIFORM_BUFFER, 0, 0);
+		}
 
 		return m_hasOverlay[priority];
 	}
@@ -709,8 +731,7 @@ void CNew3D::RenderFrame(void)
 	}
 
 	// Our frame: cleared (with the translucent marker), then the fog layers if any, which only write the colour
-	m_r3dFrameBuffers.Bind(true);
-	glClear(GL_COLOR_BUFFER_BIT);
+	m_r3dFrameBuffers.ClearColour();
 	m_r3dFrameBuffers.Bind(false);
 
 	DrawAmbientFog();

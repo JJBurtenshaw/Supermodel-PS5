@@ -345,6 +345,7 @@ private:
 	std::vector<DrawBatch>					m_batches[4][2];	// [priority][overlay]
 	bool									m_hasOverlay[4] = {};
 	GLuint m_perDrawBuffer = 0;
+	GLuint m_perDrawAlign = 16;				// BatchedDraws = 1: a uniform range starts on a multiple of this many records
 	GLuint m_indirectBuffer = 0;
 	GLuint m_drawIDBuffer = 0;
 	size_t m_drawIDCapacity = 0;

@@ -58,6 +58,11 @@ static_assert(sizeof(PerDraw) == 144, "PerDraw must match the std430 layout");
 class R3DShader
 {
 public:
+	// Batched direct path: the most PerDraw records one call reads, from a uniform block (64 KB at most). Kept
+	// small because a driver may flush the bound range for every draw (the PS5's does); a storage buffer would
+	// also keep its draws out of the PS5 driver's batched path.
+	static constexpr int kUniformDraws = 64;
+
 	R3DShader(const Util::Config::Node &config);
 
 	bool	LoadShader			(const char* vertexShader = nullptr, const char* fragmentShader = nullptr);

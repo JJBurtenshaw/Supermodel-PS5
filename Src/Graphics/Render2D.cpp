@@ -358,11 +358,12 @@ void CRender2D::BeginFrame(void)
 
 void CRender2D::PreRenderFrame(void)
 {
+	m_textureSet ^= 1;
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 512);	// skip the non viewable data
 
 	for (int i = 0; i < 2; i++) {
 		if (!m_drawBuffers[i]) continue;		// we don't have a draw buffer yet
-		glBindTexture(GL_TEXTURE_2D, m_textureIDs[i]);
+		glBindTexture(GL_TEXTURE_2D, m_textureIDs[m_textureSet * 2 + i]);
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 496, 384, GL_RGBA, GL_UNSIGNED_BYTE, m_drawBuffers[i]->data);
 	}
 
@@ -372,13 +373,13 @@ void CRender2D::PreRenderFrame(void)
 void CRender2D::RenderFrameBottom(void)
 {
 	Setup2D(true);
-	DrawSurface(m_textureIDs[0]);
+	DrawSurface(m_textureIDs[m_textureSet * 2 + 0]);
 }
 
 void CRender2D::RenderFrameTop(void)
 {
 	Setup2D(false);
-	DrawSurface(m_textureIDs[1]);
+	DrawSurface(m_textureIDs[m_textureSet * 2 + 1]);
 }
 
 void CRender2D::EndFrame(void)
@@ -463,7 +464,7 @@ CRender2D::CRender2D(const Util::Config::Node& config)
 	glBindVertexArray(0);
 
 	// create textures
-	glGenTextures(2, m_textureIDs);
+	glGenTextures(4, m_textureIDs);
 }
 
 CRender2D::~CRender2D(void)

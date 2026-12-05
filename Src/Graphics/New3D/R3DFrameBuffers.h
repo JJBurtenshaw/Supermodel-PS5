@@ -46,6 +46,7 @@ public:
 	// (the polygons; the fog layers only write the colour)
 	void	Bind(bool marker);
 	void	Unbind();
+	void	ClearColour();	// both colour attachments, one at a time, to the current clear colour
 
 	// Draws the frame to the bound frame buffer, blending the translucent pixels
 	void	Draw();

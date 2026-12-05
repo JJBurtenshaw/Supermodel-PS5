@@ -23,6 +23,7 @@
 #include "R3DShaderTriangles.h"
 #include "R3DShaderCommon.h"
 #include <cstring>
+#include <string>
 
 // having 2 sets of shaders to maintain is really less than ideal
 // but hopefully not too many breaking changes at this point
@@ -58,7 +59,7 @@ struct PerDraw
 	float	pdFogIntensity;
 	float	pdLayerDepthBias;
 };
-layout(std430, binding = 0) readonly buffer PerDrawBuffer { PerDraw perDraw[]; };
+@PERDRAW_DECL@
 #define modelMat			(PD.pdModelMat)
 #define modelScale			(PD.pdModelScale)
 #define nodeAlpha			(PD.pdNodeAlpha)
@@ -152,7 +153,14 @@ std::string MakeBatchedSource(const char* source, Stage stage, bool indirect)
 				out += "flat in uint fsDrawID;\n";
 				out += "#define PD perDraw[fsDrawID]\n";
 			}
-			out += kPerDrawBlock;
+			{	// indirect: one SSBO for the frame; direct: a uniform block, bound per call to a range of the same buffer
+				std::string block(kPerDrawBlock);
+				const std::string decl = indirect
+					? std::string("layout(std430, binding = 0) readonly buffer PerDrawBuffer { PerDraw perDraw[]; };")
+					: "layout(std140, binding = 0) uniform PerDrawBlock { PerDraw perDraw[" + std::to_string(R3DShader::kUniformDraws) + "]; };";
+				block.replace(block.find("@PERDRAW_DECL@"), std::strlen("@PERDRAW_DECL@"), decl);
+				out += block;
+			}
 		}
 		else if (line.find("texBiLinear(textureBank[") != std::string::npos) {
 			// The bank index now varies within a multi-draw, and a sampler array may only be indexed with a

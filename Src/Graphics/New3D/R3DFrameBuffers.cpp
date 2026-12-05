@@ -126,6 +126,19 @@ void R3DFrameBuffers::Bind(bool marker)
 	glDrawBuffers((GLsizei)std::size(buffers), buffers);
 }
 
+// Clears each attachment with only it as a draw buffer. A clear of both at once
+// is one multi-target clear, which some drivers (the PS5's) do on the CPU, with
+// a GPU wait and a flush of every byte; a single-target clear stays on the GPU.
+void R3DFrameBuffers::ClearColour()
+{
+	glBindFramebuffer(GL_FRAMEBUFFER, m_frameBufferID);
+	const GLenum attachments[] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+	for (GLenum attachment : attachments) {
+		glDrawBuffers(1, &attachment);
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
+}
+
 void R3DFrameBuffers::Unbind()
 {
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
