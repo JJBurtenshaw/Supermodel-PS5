@@ -903,6 +903,9 @@ static void PrintGLError(GLenum error)
 
 static CInputs *videoInputs = NULL;
 static uint32_t currentInputs = 0;
+#ifdef SUPERMODEL_PS5
+static uint64_t s_ps5SwapTicks = 0;   // time spent in SDL_GL_SwapWindow
+#endif
 
 bool BeginFrameVideo()
 {
@@ -916,7 +919,13 @@ void EndFrameVideo()
     s_crosshair->Update(currentInputs, videoInputs, xOffset, yOffset, xRes, yRes);
 
   // Swap the buffers
+#ifdef SUPERMODEL_PS5
+  uint64_t swapStart = SDL_GetPerformanceCounter();
   SDL_GL_SwapWindow(s_window);
+  s_ps5SwapTicks += SDL_GetPerformanceCounter() - swapStart;
+#else
+  SDL_GL_SwapWindow(s_window);
+#endif
 }
 
 
@@ -1128,6 +1137,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #endif
   while (!quit)
   {
+#ifdef SUPERMODEL_PS5
+    uint64_t ps5FrameStart = SDL_GetPerformanceCounter();
+#endif
     // Poll the inputs
     if (!Inputs->Poll(&game, xOffset, yOffset, xRes, yRes))
       quit = true;
@@ -1137,6 +1149,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       Emu->RenderFrame();
     else
       Emu->RunFrame();
+#ifdef SUPERMODEL_PS5
+    uint64_t ps5RunEnd = SDL_GetPerformanceCounter();
+#endif
 
 #ifdef SUPERMODEL_PS5
     // The PS button can close the app without Supermodel's exit path, so
@@ -1458,6 +1473,51 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         SuperSleepUntil(nextTime);
         nextTime = SDL_GetPerformanceCounter() + perfCountPerFrame;
     }
+
+#ifdef SUPERMODEL_PS5
+    // Performance log: every 2 seconds, one line in console.txt with the frame
+    // rate and where each frame's time went (averages, and worst frame).
+    {
+      static uint64_t s_start = 0, s_frames = 0, s_run = 0, s_swap = 0, s_rest = 0, s_worst = 0;
+      static uint64_t s_ppc = 0, s_render = 0, s_snd = 0, s_m3frame = 0, s_lines = 0;
+      uint64_t now = SDL_GetPerformanceCounter();
+      if (s_start == 0)
+        s_start = now;
+      uint64_t total = now - ps5FrameStart;
+      s_frames++;
+      s_run += ps5RunEnd - ps5FrameStart;
+      s_swap += s_ps5SwapTicks;
+      s_rest += now - ps5RunEnd;
+      s_ps5SwapTicks = 0;
+      if (total > s_worst)
+        s_worst = total;
+      if (CModel3 *M = dynamic_cast<CModel3 *>(Emu))
+      {
+        FrameTimings t = M->GetTimings();
+        s_ppc += t.ppcTicks;
+        s_render += t.renderTicks;
+        s_snd += t.sndTicks;
+        s_m3frame += t.frameTicks;
+      }
+      if (now - s_start >= 2 * s_perfCounterFrequency && s_frames && !paused)
+      {
+        double ms = 1000.0 / double(s_perfCounterFrequency);
+        double n = double(s_frames);
+        printf("[ps5-perf] fps=%.1f frame=%.1fms (run %.1f incl. swap %.1f, throttle/other %.1f) worst=%.1fms"
+               " | m3 ppc=%.1f render=%.1f snd=%.1f frame=%.1f ms | vsync=%d throttle=%d mt=%d gpumt=%d\n",
+               n / (double(now - s_start) * ms / 1000.0), double(now - s_start) * ms / n,
+               double(s_run) * ms / n, double(s_swap) * ms / n, double(s_rest) * ms / n, double(s_worst) * ms,
+               s_ppc / n, s_render / n, s_snd / n, s_m3frame / n,
+               int(s_runtime_config["VSync"].ValueAs<bool>()), int(s_runtime_config["Throttle"].ValueAs<bool>()),
+               int(s_runtime_config["MultiThreaded"].ValueAs<bool>()), int(s_runtime_config["GPUMultiThreaded"].ValueAs<bool>()));
+        fflush(stdout);
+        s_start = now;
+        s_frames = s_run = s_swap = s_rest = s_worst = 0;
+        s_ppc = s_render = s_snd = s_m3frame = 0;
+        s_lines++;
+      }
+    }
+#endif
 
     // Measure frame rate
     uint64_t currentFPSTicks = SDL_GetPerformanceCounter();

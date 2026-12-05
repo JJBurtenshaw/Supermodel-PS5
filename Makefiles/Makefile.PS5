@@ -38,7 +38,7 @@ PLATFORM_CXXFLAGS = \
 	-isystem $(HB)/include \
 	-idirafter $(HB)/include/SDL2 \
 	-DSUPERMODEL_PS5 -DSUPERMODEL_NO_LEGACY3D -D_REENTRANT -DSDL_MAIN_HANDLED \
-	-fPIC -Wno-unused-command-line-argument
+	-fPIC -march=znver2 -Wno-unused-command-line-argument
 
 # Linking is done by ps5/package.sh (it needs the starter kit's native-app
 # tooling); this Makefile stops at a relocatable archive of all objects.
