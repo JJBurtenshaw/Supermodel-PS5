@@ -1,6 +1,7 @@
 /*
  * Supermodel PS5 port: controller menus drawn with Dear ImGui.
  *
+ *  - Main menu: shown at start, with Select game, Options and About.
  *  - ROM picker: a full-screen list of the ROM sets in ROMs/, shown at start
  *    and after "Change game".
  *  - In-game menu: opened with a touchpad press. It pauses the game and offers
@@ -43,8 +44,16 @@ namespace PS5Menu
 
   // On-screen keyboard (blocking). True if Done, with *text changed.
   bool EditText(const std::string &title, const std::string &hint, std::string *text);
+  // With back set, the picker offers "Main menu" (and Circle) instead of
+  // "Quit Supermodel": choosing it returns "" with *back true.
   std::string PickROM(const Sources &src, const std::map<std::string, Game> &games,
-                      const std::string &lastROM, const std::string &error);
+                      const std::string &lastROM, const std::string &error, bool *back = nullptr);
+
+  // The main menu (blocking), shown at start: the Supermodel logo, then
+  // Select game, Options, About and Quit. Options change config (the run-time
+  // settings) and save them, with the ROM source and NFS share, to
+  // src.iniPath. Returns true for Select game, false to quit.
+  bool MainMenu(const Sources &src, Util::Config::Node *config);
 
   // A full-screen question (blocking). Returns the chosen option's index, or
   // -1 when the app is asked to quit.

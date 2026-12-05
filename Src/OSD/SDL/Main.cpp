@@ -3157,6 +3157,8 @@ int main(int argc, char **argv)
     exitCode = 1;
     goto Exit;
   }
+  bool showMainMenu;   // not initialised here: the gotos to Exit cross it
+  showMainMenu = !rom_specified;   // at start; "Change game" goes straight to the game list
   for (bool firstGame = true; ; firstGame = false)
   {
   if (!firstGame || !rom_specified)
@@ -3178,9 +3180,7 @@ int main(int argc, char **argv)
         while (!last.empty() && (last.back() == '\n' || last.back() == '\r'))
           last.pop_back();
       }
-      std::string rom;
-      {
-        GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
+      auto sources = [&]() {
         PS5Menu::Sources src;
         src.romDir = romDir;
         src.configDir = FileSystemPath::GetPath(FileSystemPath::Config);
@@ -3188,7 +3188,25 @@ int main(int argc, char **argv)
         src.nfsFolder = PS5Ini::GetGlobal(s_configFilePath, "NFSROMFolder");
         src.source = PS5Ini::GetGlobal(s_configFilePath, "ROMSource");
         src.iniPath = s_configFilePath;
-        rom = PS5Menu::PickROM(src, loader.GetGames(), last, error);
+        return src;
+      };
+      if (showMainMenu)
+      {
+        if (!PS5Menu::MainMenu(sources(), &s_runtime_config))
+          goto Exit;
+        showMainMenu = false;
+      }
+      std::string rom;
+      bool back = false;
+      {
+        GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
+        rom = PS5Menu::PickROM(sources(), loader.GetGames(), last, error, &back);
+      }
+      if (back)
+      {
+        showMainMenu = true;
+        error.clear();
+        continue;
       }
       if (rom.empty())
         goto Exit;

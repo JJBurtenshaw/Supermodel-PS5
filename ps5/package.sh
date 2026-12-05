@@ -109,6 +109,7 @@ cp "$repo/Config/Games.xml" "$repo/Config/Music.xml" "$stage/assets/Config/"
 [[ -f $repo/ps5/Supermodel.ini ]] && cp "$repo/ps5/Supermodel.ini" "$stage/assets/Config/"
 cp "$repo/Assets/p1crosshair.bmp" "$repo/Assets/p2crosshair.bmp" "$stage/assets/Assets/"
 cp "$repo/Docs/LICENSE.txt" "$stage/assets/LICENSE.txt"
+echo "$VERSION" > "$stage/assets/ps5-version.txt"   # shown on the main menu
 
 # One linker-script "archive" carries every link input, as folder.py does.
 hb="$KIT/.deps/pacbrew/v0.40.2/sysroot/user/homebrew/lib"

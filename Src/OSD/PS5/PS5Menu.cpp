@@ -31,10 +31,13 @@
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
 #include "Pkgs/stb_image.h"
+#include "PS5Logo.h"
 
 namespace
 {
   SDL_Window *s_window = nullptr;
+  GLuint s_logoTex = 0;          // the Supermodel icon (main menu)
+  int s_logoW = 0, s_logoH = 0;
   bool s_ready = false;
   bool s_open = false;
   bool s_takeInput = false;      // a menu is up: SDL events go to ImGui
@@ -251,12 +254,11 @@ namespace
       PS5Menu::Close();
   }
 
-  void DrawSettings(const PS5Menu::Context &ctx)
+  // The video and sound settings, shared by the in-game Settings page and the
+  // main menu's Options page. A change is applied to ctx.config and saved.
+  void SettingsRows(const PS5Menu::Context &ctx)
   {
     Util::Config::Node &cfg = *ctx.config;
-    Heading("Settings");
-
-    FocusHere(&s_focusFirst);
     struct Toggle { const char *label, *key; };
     static const Toggle toggles[] = {
       { "Widescreen (3D)", "WideScreen" },
@@ -332,6 +334,13 @@ namespace
         Save(ctx, v.key, std::to_string(vol));
       }
     }
+  }
+
+  void DrawSettings(const PS5Menu::Context &ctx)
+  {
+    Heading("Settings");
+    FocusHere(&s_focusFirst);
+    SettingsRows(ctx);
 
     if (Row("Back") || BackPressed())
       SetPage(Page::Main);
@@ -413,6 +422,9 @@ void PS5Menu::Shutdown()
     return;
   SDL_DelEventWatch(EventWatch, nullptr);
   s_ready = false;
+  if (s_logoTex)
+    glDeleteTextures(1, &s_logoTex);
+  s_logoTex = 0;
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL2_Shutdown();
   ImGui::DestroyContext();
@@ -776,8 +788,10 @@ bool PS5Menu::EditText(const std::string &title, const std::string &hint, std::s
 }
 
 std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Game> &games,
-                             const std::string &lastROM, const std::string &errorIn)
+                             const std::string &lastROM, const std::string &errorIn, bool *back)
 {
+  if (back)
+    *back = false;
   if (!s_ready)
     return std::string();
 
@@ -790,7 +804,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
   {
     int c = Ask("Where are your ROM sets?",
                 "Choose where the game list comes from. You can change this, and the NFS share's address, "
-                "at the bottom of the game list.\n\nOn the PS5: zips in " + romDir + ".\n"
+                "in Options on the main menu or at the bottom of the game list.\n\nOn the PS5: zips in " + romDir + ".\n"
                 "On an NFS share: a network folder (NFSv3); a chosen game is copied to the PS5 first.",
                 { "On the PS5", "On an NFS share", "Both" });
     if (c < 0)
@@ -1044,8 +1058,8 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
   StartInput();
 
   std::string chosen;
-  bool quit = false;
-  while (chosen.empty() && !quit)
+  bool quit = false, goBack = false;
+  while (chosen.empty() && !quit && !goBack)
   {
     SDL_Event ev;
     while (SDL_PollEvent(&ev))   // ImGui gets them through the event watch
@@ -1151,9 +1165,16 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       if (ValueRow("NFS ROM folder", nfsFolderSetting.empty() ? "(search)" : nfsFolderSetting.c_str()))
         editFolder = true;
     }
-    if (Row("Quit Supermodel"))
+    if (back)
+    {
+      if (Row("Main menu"))
+        goBack = true;
+    }
+    else if (Row("Quit Supermodel"))
       quit = true;
     ImGui::EndChild();
+    if (back && BackPressed())
+      goBack = true;
 
     if (artPanel)
     {
@@ -1170,7 +1191,8 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       ImGui::EndChild();
     }
 
-    ImGui::TextDisabled("Cross: play   Touchpad in game: menu   Hold Options: quit");
+    ImGui::TextDisabled(back ? "Cross: play   Circle: main menu   Touchpad in game: menu"
+                             : "Cross: play   Touchpad in game: menu   Hold Options: quit");
     ImGui::End();
     EndFrame();
     SDL_GL_SwapWindow(s_window);
@@ -1194,6 +1216,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
         remove((src.configDir + "nfs-rom-folder.txt").c_str());   // search the new share
         rescan = true;
       }
+      StartInput();
       focusPending = 3;
     }
     if (editFolder)
@@ -1207,6 +1230,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
         remove((src.configDir + "nfs-rom-folder.txt").c_str());
         rescan = true;
       }
+      StartInput();
       focusPending = 3;
     }
     if (rescan)
@@ -1242,9 +1266,11 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
   glClear(GL_COLOR_BUFFER_BIT);
   SDL_GL_SwapWindow(s_window);
 
-  printf("[ps5-menu] ROM picker: %s\n", quit ? "quit" : chosen.c_str());
+  printf("[ps5-menu] ROM picker: %s\n", quit ? "quit" : goBack ? "main menu" : chosen.c_str());
   fflush(stdout);
-  return quit ? std::string() : chosen;
+  if (goBack && back)
+    *back = true;
+  return quit || goBack ? std::string() : chosen;
 }
 
 int PS5Menu::Ask(const std::string &title, const std::string &text, const std::vector<std::string> &options)
@@ -1293,6 +1319,8 @@ int PS5Menu::Ask(const std::string &title, const std::string &text, const std::v
         chosen = int(i);
       ImGui::PopID();
     }
+    if (BackPressed())
+      focusPending = 3;   // Circle would leave nothing selected: keep the cursor on the options
     ImGui::End();
     EndFrame();
     SDL_GL_SwapWindow(s_window);
@@ -1303,6 +1331,257 @@ int PS5Menu::Ask(const std::string &title, const std::string &text, const std::v
   printf("[ps5-menu] \"%s\": %s\n", title.c_str(), chosen >= 0 ? options[chosen].c_str() : "quit");
   fflush(stdout);
   return chosen;
+}
+
+namespace
+{
+  // ---- main menu ---------------------------------------------------------
+
+  // The Supermodel icon, built into the program
+  GLuint LogoTexture()
+  {
+    if (s_logoTex)
+      return s_logoTex;
+    int w = 0, h = 0, comp = 0;
+    unsigned char *pixels = stbi_load_from_memory(kSupermodelLogoPng, int(sizeof(kSupermodelLogoPng)), &w, &h, &comp, 4);
+    if (!pixels)
+      return 0;
+    GLint prev = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+    glGenTextures(1, &s_logoTex);
+    glBindTexture(GL_TEXTURE_2D, s_logoTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    glBindTexture(GL_TEXTURE_2D, GLuint(prev));
+    stbi_image_free(pixels);
+    s_logoW = w;
+    s_logoH = h;
+    return s_logoTex;
+  }
+
+  void CentredText(const char *text, ImU32 colour, float scale = 1.0f)
+  {
+    ImGui::PushFont(nullptr, kFontSize * scale);
+    float w = ImGui::CalcTextSize(text).x;
+    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), (ImGui::GetWindowWidth() - w) * 0.5f));
+    ImGui::PushStyleColor(ImGuiCol_Text, colour);
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+  }
+
+  // Logo, name and version, centred
+  void Masthead(float logoSize)
+  {
+    if (GLuint tex = LogoTexture())
+    {
+      float s = logoSize / float(std::max(s_logoW, s_logoH));
+      ImVec2 size(float(s_logoW) * s, float(s_logoH) * s);
+      ImGui::SetCursorPosX((ImGui::GetWindowWidth() - size.x) * 0.5f);
+      ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)tex), size);
+    }
+    CentredText("Supermodel", ImGui::GetColorU32(ImGuiCol_Text), 1.8f);
+    // the PS5 port's build number, written by ps5/package.sh
+    static std::string s_portVersion = []() {
+      std::string v;
+      if (FILE *f = fopen("/app0/assets/ps5-version.txt", "r"))
+      {
+        char buf[64] = {};
+        if (fgets(buf, sizeof(buf), f))
+          v = buf;
+        fclose(f);
+      }
+      while (!v.empty() && (v.back() == '\n' || v.back() == '\r' || v.back() == ' '))
+        v.pop_back();
+      return v;
+    }();
+    std::string sub = "Version " + SupermodelVersion();
+    if (!s_portVersion.empty())
+      sub += "   PS5 port " + s_portVersion;
+    CentredText("Sega Model 3 arcade emulator", ImGui::GetColorU32(ImGuiCol_TextDisabled), 0.8f);
+    CentredText(sub.c_str(), ImGui::GetColorU32(ImGuiCol_TextDisabled), 0.8f);
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+  }
+}
+
+bool PS5Menu::MainMenu(const Sources &src, Util::Config::Node *config)
+{
+  if (!s_ready)
+    return true;
+
+  enum class MPage { Main, Options, About };
+  MPage page = MPage::Main;
+  Context ctx;
+  ctx.config = config;
+  ctx.iniPath = src.iniPath;
+  std::string source = src.source, nfsURL = src.nfsURL, nfsFolder = src.nfsFolder;
+  int focusPending = 3, focusRow = 0;
+  int result = -1;   // 0: select game, 1: quit
+  bool editShare = false, editFolder = false;
+  s_status.clear();
+  s_refreshChoice = 0.0f;
+  StartInput();
+
+  auto setPage = [&](MPage p, int row) {
+    page = p;
+    focusRow = row;
+    focusPending = 3;
+  };
+
+  while (result < 0)
+  {
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev))   // ImGui gets them through the event watch
+    {
+      if (ev.type == SDL_QUIT)
+        result = 1;
+    }
+
+    int w = 0, h = 0;
+    SDL_GetWindowSize(s_window, &w, &h);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, w, h);
+    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    BeginFrame();
+    ImGuiIO &io = ImGui::GetIO();
+    float width = page == MPage::Main ? 820.0f : 1240.0f;
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(width, io.DisplaySize.x - 80), 0), ImGuiCond_Always);
+    if (focusPending > 0)
+      ImGui::SetNextWindowFocus();
+    ImGui::Begin("##mainmenu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                            ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | GateFlags());
+
+    if (page == MPage::Main)
+    {
+      Masthead(240.0f);
+      const char *rows[] = { "Select game", "Options", "About", "Quit Supermodel" };
+      for (int i = 0; i < 4; i++)
+      {
+        if (i == focusRow)
+          FocusHere(&focusPending);
+        if (!Row(rows[i]))
+          continue;
+        if (i == 0)
+          result = 0;
+        else if (i == 1)
+          setPage(MPage::Options, 0);
+        else if (i == 2)
+          setPage(MPage::About, 0);
+        else
+          result = 1;
+      }
+      ImGui::Spacing();
+      ImGui::TextDisabled("Cross: select   Touchpad in game: menu");
+    }
+    else if (page == MPage::Options)
+    {
+      Heading("Options");
+      FocusHere(&focusPending);
+      SettingsRows(ctx);
+      s_action = Action::None;   // nothing is running: the next game starts with the saved settings
+
+      ImGui::Spacing();
+      ImGui::TextDisabled("ROM sets");
+      {
+        const char *names[] = { "PS5 and NFS share", "PS5 only", "NFS share only" };
+        const char *keys[] = { "both", "local", "nfs" };
+        int cur = source == "local" ? 1 : source == "nfs" ? 2 : source == "both" ? 0 : -1;
+        int d = ValueRow("Games from", cur < 0 ? "Ask at first start" : names[cur]);
+        if (d)
+        {
+          cur = cur < 0 ? (d > 0 ? 0 : 2) : (cur + d + 3) % 3;
+          source = keys[cur];
+          PS5Ini::SetGlobal(src.iniPath, { { "ROMSource", source } });
+        }
+      }
+      if (source != "local")
+      {
+        std::string shown = nfsURL.empty() ? std::string("(not set)") : nfsURL;
+        if (ValueRow("NFS share", shown.c_str()))
+          editShare = true;
+        if (ValueRow("NFS ROM folder", nfsFolder.empty() ? "(search)" : nfsFolder.c_str()))
+          editFolder = true;
+      }
+      ImGui::Spacing();
+      if (Row("Back") || BackPressed())
+        setPage(MPage::Main, 1);
+      Status();
+      ImGui::Spacing();
+      ImGui::TextDisabled("Left/Right: change   Cross: edit   Circle: back");
+    }
+    else
+    {
+      Masthead(160.0f);
+      ImGui::PushTextWrapPos(0.0f);
+      ImGui::TextUnformatted("Copyright 2003-2026 The Supermodel Team: Bart Trzynadlowski, Nik Henson, Ian Curtis and contributors. "
+                             "Supermodel also runs Sega Model 1, Model 2 and System 32 games.");
+      ImGui::Spacing();
+      ImGui::TextUnformatted("Free software under the GNU General Public License, version 3. "
+                             "Source and manual: www.supermodel3.com and github.com/trzy/Supermodel.");
+      ImGui::Spacing();
+      ImGui::TextDisabled("Thanks to Ville Linde, Stefano Teso, ElSemi, R. Belmont, Naibo Zhang, krom, Andrew Lewis, The Guru, "
+                          "Brian Troha and The Dumping Union, Charles MacDonald, Andreas Naive, Olivier Galibert, David Haywood and MAME.");
+      ImGui::Spacing();
+      ImGui::TextDisabled("PS5 port built on the PS5 OpenGL driver and SDL2 port by darkxex. Includes Dear ImGui (Omar Cornut), "
+                          "libnfs (Ronnie Sahlberg), stb_image (Sean Barrett), zlib and minizip.");
+      ImGui::Spacing();
+      ImGui::TextUnformatted("Use only ROM sets of games that you own.");
+      ImGui::PopTextWrapPos();
+      ImGui::Spacing();
+      FocusHere(&focusPending);
+      if (Row("Back") || BackPressed())
+        setPage(MPage::Main, 2);
+    }
+
+    ImGui::End();
+    EndFrame();
+    SDL_GL_SwapWindow(s_window);
+
+    // the keyboard draws its own frames, so it runs after this one
+    if (editShare)
+    {
+      editShare = false;
+      std::string url = nfsURL.empty() ? std::string("nfs://") : nfsURL;
+      if (EditText("NFS share", "nfs://server/export/folder/  (for a Synology: nfs://<NAS address>/volume1/<shared folder>/)", &url) && url != nfsURL)
+      {
+        nfsURL = url;
+        PS5Ini::SetGlobal(src.iniPath, { { "NFSShare", "\"" + nfsURL + "\"" } });
+        remove((src.configDir + "nfs-rom-folder.txt").c_str());   // search the new share
+      }
+      StartInput();
+      focusPending = 3;
+    }
+    if (editFolder)
+    {
+      editFolder = false;
+      std::string folder = nfsFolder;
+      if (EditText("NFS ROM folder", "The folder under the share that holds the zips, e.g. Games/MAME/roms. Clear it to search the share.", &folder) && folder != nfsFolder)
+      {
+        nfsFolder = folder;
+        PS5Ini::SetGlobal(src.iniPath, { { "NFSROMFolder", "\"" + folder + "\"" } });
+        remove((src.configDir + "nfs-rom-folder.txt").c_str());
+      }
+      StartInput();
+      focusPending = 3;
+    }
+  }
+
+  s_takeInput = false;
+  glClear(GL_COLOR_BUFFER_BIT);
+  SDL_GL_SwapWindow(s_window);
+  printf("[ps5-menu] main menu: %s\n", result == 0 ? "select game" : "quit");
+  fflush(stdout);
+  return result == 0;
 }
 
 bool PS5Menu::TogglePressed()
