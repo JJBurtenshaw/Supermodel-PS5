@@ -68,7 +68,9 @@ public:
 	void	Start				();
 	void	SetShader			(bool enable = true);
 	GLint	GetVertexAttribPos	(const std::string& attrib);
-	bool	Batched				() const { return m_batched; }
+	bool	Batched				() const { return m_batchMode != 0; }
+	bool	BatchedIndirect		() const { return m_batchMode == 2; }
+	void	SetDrawIDBase		(int base);		// batched direct path: PerDraw index of the multi-draw's first draw
 	static void FillPerDraw		(const Model* model, const Mesh* m, PerDraw& out);
 	void	SetStencilState		(int state);
 	void	SetTextureUnits		();				// batched path: textureBank[0], [1] = units 0, 1 (SetMeshUniforms() does this when dirty)	// batched path: 0 = non-layered, 1 = non-layered no-LOS-return, 2 = layered
@@ -80,7 +82,8 @@ private:
 
 	// run-time config
 	const Util::Config::Node &m_config;
-	bool m_batched = false;
+	int m_batchMode = 0;			// BatchedDraws: 0 = a draw per mesh, 1 = glMultiDrawArrays + gl_DrawID, 2 = glMultiDrawArraysIndirect + base instance
+	GLint m_locDrawIDBase = -1;
 
 	// shader IDs
 	GLuint m_shaderProgram;

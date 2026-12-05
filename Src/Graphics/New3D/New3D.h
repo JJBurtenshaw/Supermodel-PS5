@@ -339,7 +339,9 @@ private:
 	void BuildBatches();
 	void EnsureDrawIDCapacity(size_t draws);
 	std::vector<PerDraw>					m_perDraw;
-	std::vector<DrawArraysIndirectCommand>	m_drawCommands;
+	std::vector<DrawArraysIndirectCommand>	m_drawCommands;	// BatchedDraws = 2
+	std::vector<GLint>						m_drawFirst;	// BatchedDraws = 1 (glMultiDrawArrays)
+	std::vector<GLsizei>					m_drawCount;
 	std::vector<DrawBatch>					m_batches[4][2];	// [priority][overlay]
 	bool									m_hasOverlay[4] = {};
 	GLuint m_perDrawBuffer = 0;

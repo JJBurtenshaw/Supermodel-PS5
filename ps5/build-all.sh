@@ -5,6 +5,8 @@
 #   - The kit must have run "make deps".
 #   - The SDK comes from this repo's "PS5 OpenGL SDK" GitHub release
 #     (ps5-opengl-sdk-<commit>.tar.gz; verify its .sha256, extract it).
+#     Builds from 0.1.16 on use ps5-opengl-sdk-<commit>-async (the driver with
+#     ps5/patches/ps5-opengl-async.patch; run the workflow with variant=async).
 # Output: build-ps5/delivery/supermodel-ps5-<VERSION>.zip
 set -Eeuo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

@@ -105,9 +105,11 @@ CNew3D::CNew3D(const Util::Config::Node &config, const std::string& gameName) :
 
 	if (m_r3dShader.Batched()) {
 		glGenBuffers(1, &m_perDrawBuffer);
-		glGenBuffers(1, &m_indirectBuffer);
-		glGenBuffers(1, &m_drawIDBuffer);
-		EnsureDrawIDCapacity(4096);
+		if (m_r3dShader.BatchedIndirect()) {
+			glGenBuffers(1, &m_indirectBuffer);
+			glGenBuffers(1, &m_drawIDBuffer);
+			EnsureDrawIDCapacity(4096);
+		}
 	}
 
 	glBindVertexArray(0);
@@ -146,6 +148,8 @@ void CNew3D::BuildBatches()
 {
 	m_perDraw.clear();
 	m_drawCommands.clear();
+	m_drawFirst.clear();
+	m_drawCount.clear();
 
 	for (int pri = 0; pri < 4; pri++) {
 
@@ -208,6 +212,8 @@ void CNew3D::BuildBatches()
 							R3DShader::FillPerDraw(&m, &mesh, pd);
 							m_perDraw.push_back(pd);
 							m_drawCommands.push_back({ (GLuint)mesh.vertexCount, 1, (GLuint)mesh.vboOffset, (GLuint)(m_perDraw.size() - 1) });
+							m_drawFirst.push_back(mesh.vboOffset);
+							m_drawCount.push_back(mesh.vertexCount);
 							batches.back().commandCount++;
 						}
 					}
@@ -220,17 +226,21 @@ void CNew3D::BuildBatches()
 		return;
 	}
 
-	glBindVertexArray(m_vao);
-	EnsureDrawIDCapacity(m_perDraw.size());
-	glBindVertexArray(0);
+	if (m_r3dShader.BatchedIndirect()) {
+		glBindVertexArray(m_vao);
+		EnsureDrawIDCapacity(m_perDraw.size());
+		glBindVertexArray(0);
+	}
 
 	// fresh storage every frame: no wait for the previous frame's draws
 	glBindBuffer(GL_SHADER_STORAGE_BUFFER, m_perDrawBuffer);
 	glBufferData(GL_SHADER_STORAGE_BUFFER, m_perDraw.size() * sizeof(PerDraw), m_perDraw.data(), GL_STREAM_DRAW);
 	glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
-	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, m_indirectBuffer);
-	glBufferData(GL_DRAW_INDIRECT_BUFFER, m_drawCommands.size() * sizeof(DrawArraysIndirectCommand), m_drawCommands.data(), GL_STREAM_DRAW);
-	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+	if (m_r3dShader.BatchedIndirect()) {
+		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, m_indirectBuffer);
+		glBufferData(GL_DRAW_INDIRECT_BUFFER, m_drawCommands.size() * sizeof(DrawArraysIndirectCommand), m_drawCommands.data(), GL_STREAM_DRAW);
+		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+	}
 }
 
 CNew3D::~CNew3D()
@@ -505,7 +515,10 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay)
 
 		m_r3dShader.SetTextureUnits();
 		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, m_perDrawBuffer);
-		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, m_indirectBuffer);
+		const bool indirect = m_r3dShader.BatchedIndirect();
+		if (indirect) {
+			glBindBuffer(GL_DRAW_INDIRECT_BUFFER, m_indirectBuffer);
+		}
 
 		for (size_t nodeIndex = 0; nodeIndex < m_nodes.size(); nodeIndex++) {
 
@@ -522,11 +535,19 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay)
 			for (; nextBatch < batches.size() && batches[nextBatch].node == nodeIndex; nextBatch++) {
 				const auto& b = batches[nextBatch];
 				m_r3dShader.SetStencilState(b.stencilState);
-				glMultiDrawArraysIndirect(m_primType, (const void*)(b.firstCommand * sizeof(DrawArraysIndirectCommand)), b.commandCount, 0);
+				if (indirect) {
+					glMultiDrawArraysIndirect(m_primType, (const void*)(b.firstCommand * sizeof(DrawArraysIndirectCommand)), b.commandCount, 0);
+				}
+				else {
+					m_r3dShader.SetDrawIDBase((int)b.firstCommand);
+					glMultiDrawArrays(m_primType, &m_drawFirst[b.firstCommand], &m_drawCount[b.firstCommand], b.commandCount);
+				}
 			}
 		}
 
-		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+		if (indirect) {
+			glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+		}
 		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
 
 		return m_hasOverlay[priority];

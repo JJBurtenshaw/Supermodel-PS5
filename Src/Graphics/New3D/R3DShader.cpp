@@ -117,7 +117,7 @@ enum class Stage { Vertex, VertexToGeometry, Geometry, Fragment, FragmentTail };
 // per-draw uniforms removed and replaced by the PerDraw block, and the draw
 // index carried from the vertex shader (attribute inDrawID) to the fragment
 // shader (flat fsDrawID), through the geometry shader when there is one.
-std::string MakeBatchedSource(const char* source, Stage stage)
+std::string MakeBatchedSource(const char* source, Stage stage, bool indirect)
 {
 	std::string out;
 	std::string text(source);
@@ -130,8 +130,16 @@ std::string MakeBatchedSource(const char* source, Stage stage)
 		}
 		if (line.find("#version") != std::string::npos) {
 			out += "#version 430 core\n";
+			if ((stage == Stage::Vertex || stage == Stage::VertexToGeometry) && !indirect) {
+				// direct multi-draw: the draw's index within the call, plus the call's first PerDraw index
+				out += "#extension GL_ARB_shader_draw_parameters : require\n";
+				out += "uniform int drawIDBase;\n";
+				out += "#define inDrawID uint(drawIDBase + gl_DrawIDARB)\n";
+			}
 			if (stage == Stage::Vertex || stage == Stage::VertexToGeometry) {
-				out += "in uint inDrawID;\n";
+				if (indirect) {
+					out += "in uint inDrawID;\n";
+				}
 				out += stage == Stage::Vertex ? "flat out uint fsDrawID;\n" : "flat out uint vsDrawID;\n";
 				out += "#define PD perDraw[inDrawID]\n";
 			}
@@ -211,6 +219,11 @@ void R3DShader::FillPerDraw(const Model* model, const Mesh* m, PerDraw& out)
 	out.fogIntensity		= m->fogIntensity;
 	out.layerDepthBias		= m->layered ? 1.0f + 1.0f / 512.0f : 1.0f;	// as SetMeshUniforms()
 	out.pad[0] = out.pad[1] = out.pad[2] = 0.0f;
+}
+
+void R3DShader::SetDrawIDBase(int base)
+{
+	glUniform1i(m_locDrawIDBase, base);
 }
 
 void R3DShader::SetTextureUnits()
@@ -304,15 +317,19 @@ bool R3DShader::LoadShader(const char* vertexShader, const char* fragmentShader)
 	// Batched drawing needs SSBOs (GLSL 4.30) and indirect multi-draw; it is
 	// on unless BatchedDraws = 0 in Supermodel.ini.
 	const Util::Config::Node* batchedNode = m_config.TryGet("BatchedDraws");
-	m_batched = batchedNode ? batchedNode->ValueAs<bool>() : true;
+	m_batchMode = batchedNode ? batchedNode->ValueAs<int>() : 1;
+	if (m_batchMode < 0 || m_batchMode > 2) {
+		m_batchMode = 1;
+	}
+	const bool indirect = m_batchMode == 2;
 
 	std::string vBatched, gBatched, fBatched, fTailBatched;
 	const char* fShaderTail = fragmentShaderR3DCommon;
-	if (m_batched) {
-		vBatched		= MakeBatchedSource(vShader, quads ? Stage::VertexToGeometry : Stage::Vertex);
-		gBatched		= MakeBatchedSource(gShader, Stage::Geometry);
-		fBatched		= MakeBatchedSource(fShader, Stage::Fragment);
-		fTailBatched	= MakeBatchedSource(fragmentShaderR3DCommon, Stage::FragmentTail);
+	if (m_batchMode) {
+		vBatched		= MakeBatchedSource(vShader, quads ? Stage::VertexToGeometry : Stage::Vertex, indirect);
+		gBatched		= MakeBatchedSource(gShader, Stage::Geometry, indirect);
+		fBatched		= MakeBatchedSource(fShader, Stage::Fragment, indirect);
+		fTailBatched	= MakeBatchedSource(fragmentShaderR3DCommon, Stage::FragmentTail, indirect);
 		vShader			= vBatched.c_str();
 		if (quads) {
 			gShader		= gBatched.c_str();
@@ -398,6 +415,7 @@ bool R3DShader::LoadShader(const char* vertexShader, const char* fragmentShader)
 	m_locTransLayer			= glGetUniformLocation(m_shaderProgram, "transLayer");
 
 	m_locCota				= glGetUniformLocation(m_shaderProgram, "cota");
+	m_locDrawIDBase			= glGetUniformLocation(m_shaderProgram, "drawIDBase");
 
 	return true;
 }

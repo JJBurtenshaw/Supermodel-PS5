@@ -908,6 +908,9 @@ static uint64_t s_ps5SwapTicks = 0;   // time spent in SDL_GL_SwapWindow
 #endif
 #ifdef SUPERMODEL_PS5
 extern uint64_t g_ps5RenderSectionUs[10];  // Model3.cpp
+// Async driver build only (ps5/patches/ps5-opengl-async.patch): total wait
+// time and count per site (0 batch retire, 1 frame complete, 2 flip, 3 async collect)
+extern "C" void ps5_driver_wait_sites(unsigned long long *ns, unsigned long long *n) __attribute__((weak));
 
 // Controller diagnostics and a quit that does not depend on Supermodel.ini:
 // every button press is logged to console.txt (first 300), and holding
@@ -1593,6 +1596,17 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
                g_ps5RenderSectionUs[6] / n / 1000.0, g_ps5RenderSectionUs[7] / n / 1000.0,
                g_ps5RenderSectionUs[8] / n / 1000.0, g_ps5RenderSectionUs[9] / n / 1000.0);
         memset(g_ps5RenderSectionUs, 0, sizeof(g_ps5RenderSectionUs));
+        if (ps5_driver_wait_sites)
+        {
+          static unsigned long long s_prevNs[4], s_prevN[4];
+          unsigned long long ns[4], cnt[4];
+          ps5_driver_wait_sites(ns, cnt);
+          printf("[ps5-wait] ms/frame: retire=%.2f (%llu) frame=%.2f (%llu) flip=%.2f (%llu) collect=%.2f (%llu)\n",
+                 (ns[0] - s_prevNs[0]) / 1e6 / n, cnt[0] - s_prevN[0], (ns[1] - s_prevNs[1]) / 1e6 / n, cnt[1] - s_prevN[1],
+                 (ns[2] - s_prevNs[2]) / 1e6 / n, cnt[2] - s_prevN[2], (ns[3] - s_prevNs[3]) / 1e6 / n, cnt[3] - s_prevN[3]);
+          memcpy(s_prevNs, ns, sizeof(ns));
+          memcpy(s_prevN, cnt, sizeof(cnt));
+        }
         fflush(stdout);
         s_start = now;
         s_frames = s_run = s_swap = s_rest = s_worst = 0;
@@ -1828,7 +1842,7 @@ Util::Config::Node DefaultConfig()
   config.Set("New3DEngine", true, "Video");
   config["New3DEngine"].GetValue()->GetValueRange()->SetNote("Model 3 only");
   config.Set("QuadRendering", true, "Video");
-  config.Set("BatchedDraws", true, "Video");    // New3D: one multi-draw per viewport instead of a draw per mesh
+  config.Set("BatchedDraws", 1, "Video", 0, 2); // New3D: 0 = a draw per mesh, 1 = one glMultiDrawArrays per viewport, 2 = glMultiDrawArraysIndirect
   config.Set("XResolution", 496, "Video");
   config.Set("YResolution", 384, "Video");
   config.SetEmpty("WindowXPosition");
