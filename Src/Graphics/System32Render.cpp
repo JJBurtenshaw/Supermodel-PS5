@@ -499,15 +499,28 @@ static const char s_copyFragmentShader[] = R"glsl(
 
 uniform usampler2D src;
 uniform vec2 scale;
+uniform bool filtering;                   // the four source pixels around each output pixel and the weights between them
 
 layout(location = 0) out uvec4 outTaps;
 layout(location = 1) out vec2  outWeights;
 
 void main(void)
 {
-  ivec2 p = clamp(ivec2(floor(gl_FragCoord.xy / scale)), ivec2(0), textureSize(src, 0) - 1);
-  outTaps = uvec4(texelFetch(src, p, 0).r);
-  outWeights = vec2(0.0);
+  ivec2 lim = textureSize(src, 0) - 1;
+  if (!filtering)
+  {
+    ivec2 p = clamp(ivec2(floor(gl_FragCoord.xy / scale)), ivec2(0), lim);
+    outTaps = uvec4(texelFetch(src, p, 0).r);
+    outWeights = vec2(0.0);
+    return;
+  }
+  vec2 u = gl_FragCoord.xy / scale - 0.5;
+  ivec2 i0 = ivec2(floor(u));
+  outWeights = u - vec2(i0);
+  outTaps = uvec4(texelFetch(src, clamp(i0, ivec2(0), lim), 0).r,
+                  texelFetch(src, clamp(i0 + ivec2(1, 0), ivec2(0), lim), 0).r,
+                  texelFetch(src, clamp(i0 + ivec2(0, 1), ivec2(0), lim), 0).r,
+                  texelFetch(src, clamp(i0 + ivec2(1, 1), ivec2(0), lim), 0).r);
 }
 )glsl";
 
@@ -641,16 +654,40 @@ void CSystem32Render::SpriteCommands(SpriteState &s, const GPUFrame &f)
   if (!resync && f.serial == s.serial)
     return;   // the same frame again (paused)
   s.serial = f.serial;
+  const bool filtering = m_upscaleMode != UpscaleMode::Nearest && (s.scale[0] > 1.0f || s.scale[1] > 1.0f);
 
   glViewport(0, 0, s.w, s.h);
   glDisable(GL_BLEND);
   glDisable(GL_SCISSOR_TEST);
   glBindVertexArray(m_imageVAO);
 
-  if (resync)
+  if (f.cpuSprites)
+  {
+    // the visible buffer as the CPU drew it, filtered as a picture
+    m_copyShader.EnableShader();
+    glUniform2f(m_copyShader.GetUniformLocation("scale"), s.scale[0], s.scale[1]);
+    glUniform1i(m_copyShader.GetUniformLocation("filtering"), filtering ? 1 : 0);
+    glActiveTexture(GL_TEXTURE0 + UNIT_SPRITES);
+    glBindTexture(GL_TEXTURE_2D, m_sprites);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+    const int i = f.spriteFront & 1;
+    if (f.spriteBuffers[i].size() >= size_t(416) * 224)
+    {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 416, 224, GL_RED_INTEGER, GL_UNSIGNED_SHORT, f.spriteBuffers[i].data());
+      glBindFramebuffer(GL_FRAMEBUFFER, s.fbo[i]);
+      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    m_copyShader.DisableShader();
+    s.front = i;
+    s.valid = true;
+  }
+  else if (resync)
   {
     m_copyShader.EnableShader();
     glUniform2f(m_copyShader.GetUniformLocation("scale"), s.scale[0], s.scale[1]);
+    glUniform1i(m_copyShader.GetUniformLocation("filtering"), 0);
     glActiveTexture(GL_TEXTURE0 + UNIT_SPRITES);
     glBindTexture(GL_TEXTURE_2D, m_sprites);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
@@ -725,7 +762,6 @@ void CSystem32Render::SpriteCommands(SpriteState &s, const GPUFrame &f)
     glBindTexture(GL_TEXTURE_2D, m_romTex);
 
     // filtered when upscaled, unless UpscaleMode is nearest (as the tilemap layers)
-    const bool filtering = m_upscaleMode != UpscaleMode::Nearest && (s.scale[0] > 1.0f || s.scale[1] > 1.0f);
     m_spriteShader.EnableShader();
     glUniform2f(m_spriteShader.GetUniformLocation("scale"), s.scale[0], s.scale[1]);
     glUniform2f(m_spriteShader.GetUniformLocation("extent"), float(s.w) / s.scale[0], float(s.h) / s.scale[1]);

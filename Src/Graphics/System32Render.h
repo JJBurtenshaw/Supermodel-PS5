@@ -72,6 +72,7 @@ public:
     };
     uint32_t serial = 0;                  // frame number: the commands are run once
     bool spriteResync = true;
+    bool cpuSprites = false;              // no commands: the visible buffer (spriteBuffers) is filtered each frame
     std::vector<SpriteOp> spriteOps;
     std::vector<int32_t>  spriteRecords;  // SPRITE_RECORD_INTS per sprite
     std::vector<uint16_t> spriteRowEnds;  // per source row: the last word drawn (end codes), 0xFFFF = all
