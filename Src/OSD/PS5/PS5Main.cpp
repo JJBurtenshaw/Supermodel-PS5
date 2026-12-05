@@ -141,6 +141,19 @@ static void CopyIfMissing(const std::string &from, const std::string &to)
   out << in.rdbuf();
 }
 
+static int IniVersion(const std::string &path)
+{
+  std::ifstream in(path);
+  std::string line;
+  const std::string tag = "; ps5-ini-version:";
+  while (std::getline(in, line))
+  {
+    if (line.compare(0, tag.size(), tag) == 0)
+      return atoi(line.c_str() + tag.size());
+  }
+  return 1;
+}
+
 static std::vector<std::string> ReadArgs(const std::string &path)
 {
   std::vector<std::string> args;
@@ -206,8 +219,20 @@ int main(int, char **)
   const std::string configDir = root + "/Config";
   mkdir(configDir.c_str(), 0777);
   mkdir((root + "/ROMs").c_str(), 0777);
-  for (const char *name : { "Games.xml", "Music.xml", "Supermodel.ini" })
+  for (const char *name : { "Games.xml", "Music.xml" })
     CopyIfMissing(std::string("/app0/assets/Config/") + name, configDir + "/" + name);
+  // Supermodel.ini is replaced when the shipped copy has a newer
+  // "; ps5-ini-version:" line; the old one is kept as Supermodel.ini.bak.
+  {
+    const std::string shipped = "/app0/assets/Config/Supermodel.ini";
+    const std::string installed = configDir + "/Supermodel.ini";
+    if (IsFile(installed) && IniVersion(installed) < IniVersion(shipped))
+    {
+      rename(installed.c_str(), (installed + ".bak").c_str());
+      printf("[ps5] Supermodel.ini updated (old one saved as Supermodel.ini.bak)\n");
+    }
+    CopyIfMissing(shipped, installed);
+  }
   const std::string assetsDir = root + "/Assets";
   mkdir(assetsDir.c_str(), 0777);
   for (const char *name : { "p1crosshair.bmp", "p2crosshair.bmp" })

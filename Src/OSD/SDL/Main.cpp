@@ -821,7 +821,7 @@ static void LoadState(IEmulator *Emu, std::string file_path = std::string())
   InfoLog("Loaded state from '%s'.", file_path.c_str());
 }
 
-static void SaveNVRAM(IEmulator *Emu)
+static void SaveNVRAM(IEmulator *Emu, bool quiet = false)
 {
   CBlockFile  NVRAM;
 
@@ -840,7 +840,8 @@ static void SaveNVRAM(IEmulator *Emu)
   // Save NVRAM
   Emu->SaveNVRAM(&NVRAM);
   NVRAM.Close();
-  InfoLog("Saved NVRAM to '%s'.", file_path.c_str());
+  if (!quiet)
+    InfoLog("Saved NVRAM to '%s'.", file_path.c_str());
 }
 
 static void LoadNVRAM(IEmulator *Emu)
@@ -1136,6 +1137,19 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       Emu->RenderFrame();
     else
       Emu->RunFrame();
+
+#ifdef SUPERMODEL_PS5
+    // The PS button can close the app without Supermodel's exit path, so
+    // save NVRAM (EEPROM and backup RAM) every 10 seconds of emulation.
+    {
+      static unsigned s_nvramFrames = 0;
+      if (!paused && ++s_nvramFrames >= 600)
+      {
+        s_nvramFrames = 0;
+        SaveNVRAM(Emu, true);
+      }
+    }
+#endif
 
     // Window resized or maximized: when its new size has stayed the same for
     // a few frames (not every step of a drag), the renderers are created
