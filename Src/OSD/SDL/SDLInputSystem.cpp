@@ -30,6 +30,12 @@
  */
 
 #include "SDLInputSystem.h"
+// The PS5 SDL build has no haptic subsystem; rumble is not supported there yet.
+#ifdef SUPERMODEL_PS5
+#define SUPERMODEL_SDL_INIT_HAPTIC 0
+#else
+#define SUPERMODEL_SDL_INIT_HAPTIC SDL_INIT_HAPTIC
+#endif
 
 #include "Supermodel.h"
 #include "Inputs/Input.h"
@@ -446,14 +452,14 @@ bool CSDLInputSystem::InitializeSystem()
   // Make sure joystick subsystem is initialized and joystick events are enabled
   if (m_useGameController)
   {
-    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC) != 0)
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SUPERMODEL_SDL_INIT_HAPTIC) != 0)
     {
         ErrorLog("Unable to initialize SDL joystick subsystem (%s).\n", SDL_GetError());
         return false;
     }
     SDL_GameControllerEventState(SDL_ENABLE);
   } else {
-    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC) != 0)
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SUPERMODEL_SDL_INIT_HAPTIC) != 0)
     {
         ErrorLog("Unable to initialize SDL joystick subsystem (%s).\n", SDL_GetError());
         return false;

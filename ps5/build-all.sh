@@ -24,13 +24,20 @@ fetch() { # url dir ref
 fetch https://github.com/darkxex/ps5-opengl.git "$work/ps5-opengl" "$DRIVER_REF"
 fetch https://github.com/ps5-payload-dev/SDL.git "$work/SDL" "$SDL_REF"
 
+# Local bridge changes: enable SDL audio (PS5 sceAudioOut driver) and clearer window errors.
+patch="$repo/ps5/patches/ps5-opengl-sdl2-bridge.patch"
+git -C "$work/ps5-opengl" checkout -q -- integration
+git -C "$work/ps5-opengl" apply "$patch"
+patch_sum=$(sha256sum "$patch" | cut -d' ' -f1)
+
 # SDL2 bridge (SDL with the driver's EGL/OpenGL video backend).
 sdl_out="$work/ps5-opengl/build/sdl-native"
-if [[ ! -f $sdl_out/sdk/lib/libSDL2.a ]]; then
+if [[ ! -f $sdl_out/sdk/lib/libSDL2.a || "$(cat "$sdl_out/.patch-sum" 2>/dev/null)" != "$patch_sum" ]]; then
   rm -rf "$sdl_out"
   python3 "$work/ps5-opengl/integration/SDL2/build.py" native --sdl-source "$work/SDL" \
     --sdk-prefix "$SDK" --out "$sdl_out" \
     --payload-sdk "$KIT/.deps/native/ps5-payload-sdk" --compiler-wrapper "$KIT/tooling/prospero-clang18"
+  echo "$patch_sum" > "$sdl_out/.patch-sum"
 fi
 
 make -C "$repo" -f Makefiles/Makefile.PS5 -j"$(nproc)" \
