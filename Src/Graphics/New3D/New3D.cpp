@@ -20,6 +20,7 @@
  **/
 
 #include "New3D.h"
+#include <cstdio>
 #include "Vec.h"
 #include <cmath>
 #include <algorithm>
@@ -732,6 +733,13 @@ void CNew3D::RenderFrame(void)
 
 	if (m_blockCulling && !m_noWhiteFlash)		// block culling disables 3D rendering
 	{
+#ifdef SUPERMODEL_PS5
+		static unsigned s_blocked = 0;
+		if (++s_blocked % 120 == 1) {
+			printf("[ps5-3d] block culling: no 3D drawn (%u frames)\n", s_blocked);
+			fflush(stdout);
+		}
+#endif
 		if (m_aaTarget) {
 			glBindFramebuffer(GL_FRAMEBUFFER, m_aaTarget);		// if we have an AA target draw to it instead of the default back buffer
 		}
@@ -820,6 +828,35 @@ void CNew3D::RenderFrame(void)
 	}
 
 	m_r3dFrameBuffers.Draw();
+
+#ifdef SUPERMODEL_PS5
+	// What the 3D frame held, every 2 s (to compare games that draw with ones that don't)
+	{
+		static unsigned s_frames = 0;
+		if (++s_frames % 120 == 0) {
+			size_t models = 0, meshes = 0, verts = 0, emptyModels = 0, viewports = 0;
+			for (auto& n : m_nodes) {
+				viewports++;
+				for (auto& m : n.models) {
+					models++;
+					if (!m.meshes || m.meshes->empty()) {
+						emptyModels++;
+						continue;
+					}
+					for (auto& mesh : *m.meshes) {
+						meshes++;
+						verts += mesh.vertexCount;
+					}
+				}
+			}
+			GLenum err = glGetError();
+			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d\n",
+				viewports, models, emptyModels, meshes, verts, m_polyBufferRom.size(), m_polyBufferRam.size(),
+				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling);
+			fflush(stdout);
+		}
+	}
+#endif
 
 	if (m_aaTarget) {
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
