@@ -214,6 +214,33 @@ int main(int, char **)
     PS5Crumb(crumb);
   }
 
+  // OpenGL driver settings, read when the driver starts (SDL video init).
+  // The async driver build (ps5/patches/ps5-opengl-async.patch) queues
+  // multi-draws without waiting (PS5_ASYNC_MULTIDRAW) and keeps compiled
+  // shaders in a cache; the stock driver ignores all three. A variable that is
+  // already set is left alone, and <root>/Config/driver-env.txt may hold more
+  // NAME=VALUE lines (one per line) for experiments.
+  {
+    const std::string cacheDir = root + "/Cache";
+    mkdir(cacheDir.c_str(), 0777);
+    mkdir((cacheDir + "/shaders").c_str(), 0777);
+    setenv("PS5_SHADER_CACHE_DIR", (cacheDir + "/shaders").c_str(), 0);
+    setenv("PS5_ASYNC_MULTIDRAW", "1", 0);
+    setenv("PS5_VSYNC_STRICT", "1", 0);
+    std::ifstream env(root + "/Config/driver-env.txt");
+    std::string line;
+    while (std::getline(env, line))
+    {
+      if (!line.empty() && line.back() == '\r')
+        line.pop_back();
+      size_t eq = line.find('=');
+      if (line.empty() || line[0] == '#' || eq == std::string::npos)
+        continue;
+      setenv(line.substr(0, eq).c_str(), line.substr(eq + 1).c_str(), 1);
+      printf("[ps5] driver env %s\n", line.c_str());
+    }
+  }
+
   // chdir() is refused (EPERM) for native titles; every path used is absolute.
 
   const std::string configDir = root + "/Config";
