@@ -383,3 +383,4 @@ pkg/
 bin-ps5/
 obj-ps5/
 build-ps5/
+/build-vk/
