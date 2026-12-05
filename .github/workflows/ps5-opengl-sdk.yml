@@ -10,6 +10,9 @@ on:
       driver_ref:
         description: ps5-opengl commit or tag to build
         default: 6b6bb2039f741287ed7f1bc6bc4b2c589709a0ba
+      variant:
+        description: "stock, or async (ps5/patches/ps5-opengl-async.patch: queued multi-draws, prep workers)"
+        default: stock
   push:
     branches: [main]
     paths: [.github/workflows/ps5-opengl-sdk.yml]
@@ -20,6 +23,7 @@ permissions:
 env:
   DRIVER_REPO: https://github.com/darkxex/ps5-opengl.git
   DRIVER_REF: ${{ inputs.driver_ref || '6b6bb2039f741287ed7f1bc6bc4b2c589709a0ba' }}
+  VARIANT: ${{ inputs.variant || 'stock' }}
   PAYLOAD_SDK_URL: https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip
   PAYLOAD_SDK_SHA256: 8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da
 
@@ -48,6 +52,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/payload/sdk.zip" -d "$RUNNER_TEMP/payload"
           echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/payload/ps5-payload-sdk" >> "$GITHUB_ENV"
 
+      - uses: actions/checkout@v4
+        with:
+          path: supermodel
+
       - name: Check out the driver
         run: |
           git init -q driver
@@ -55,6 +63,9 @@ jobs:
           git -C driver fetch -q --depth 1 origin "$DRIVER_REF"
           git -C driver checkout -q FETCH_HEAD
           git -C driver log -1 --format='%H %ci %s'
+          if [[ $VARIANT == async ]]; then
+            git -C driver apply --verbose "$GITHUB_WORKSPACE/supermodel/ps5/patches/ps5-opengl-async.patch"
+          fi
 
       - uses: actions/cache@v4
         with:
@@ -67,13 +78,36 @@ jobs:
         run: make source-fetch 2>&1 | tee ../1-source-fetch.log
 
       - name: Build the OpenGL 4.6 SDK
+        if: env.VARIANT == 'stock'
         working-directory: driver
         run: make sdk-gl46 PS5_PAYLOAD_SDK="$PS5_PAYLOAD_SDK" 2>&1 | tee ../2-sdk.log; exit ${PIPESTATUS[0]}
+
+      # The sdk-gl46 steps without its host source tests (they check the stock
+      # source text), with the OpenGOAL port's build settings: asynchronous
+      # native preparation (2 workers), 16 in-flight batches of 128 draws, GPU
+      # mip blits for every size, and no per-draw profiling counters.
+      - name: Build the OpenGL 4.6 SDK (async variant)
+        if: env.VARIANT == 'async'
+        working-directory: driver
+        env:
+          PS5_ASYNC_NATIVE_PREP: "1"
+          PS5_DRAW_PROFILE: "0"
+          PS5_EXTRA_RUNTIME_DEFINES: -DPS5_MULTIDRAW_BATCH_CAPACITY=128u -DPS5_INFLIGHT_BATCH_CAPACITY=16u -DPS5_GPU_BLIT_MIN_PIXELS=1 -DPS5_SHADER_CACHE_BUILD_ID=\"supermodel-ps5-async-1\"
+        run: |
+          set -o pipefail
+          {
+            bash toolchain/build-opengnm-psbc.sh
+            bash toolchain/build-opengnm-psbc-ps5.sh
+            PS5_MESA_CROSS_FILE="$PS5_PAYLOAD_SDK/toolchain/prospero.ini" bash toolchain/build-mesa-ps5.sh
+            bash toolchain/install-ps5-opengl-gl46.sh build/sdk/ps5-opengl-gl46
+            python3 tests/ps5/verify_gl46_link_surface.py
+          } 2>&1 | tee ../2-sdk.log
 
       - name: Archive the SDK
         if: always()
         run: |
           short=$(git -C driver rev-parse --short=12 HEAD)
+          [[ $VARIANT == stock ]] || short="$short-$VARIANT"
           mkdir -p out
           cp -- *.log out/ 2>/dev/null || true
           if [[ -f driver/build/sdk/ps5-opengl-gl46/manifest.sha256 ]]; then
