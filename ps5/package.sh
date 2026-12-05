@@ -97,7 +97,11 @@ p["localizedParameters"][lang]["titleName"] = f"Supermodel PS5 {version}"
 json.dump(p, open(dst, "w"), indent=2)
 open(dst, "a").write("\n")
 PY
-python3 "$DRIVER/tools/native-display-metadata.py" "$stage/sce_sys/param.json" --fps 60
+# 120 Hz output (VRR) needs the title to declare it; a driver SDK with runtime
+# display modes can present at 120 Hz.
+display_fps=60
+[[ -f $PS5_OPENGL_PREFIX/include/ps5_opengl_display_modes.h ]] && display_fps=120
+python3 "$DRIVER/tools/native-display-metadata.py" "$stage/sce_sys/param.json" --fps "$display_fps"
 
 # Files Supermodel copies to /data/supermodel on first launch.
 mkdir -p "$stage/assets/Config" "$stage/assets/Assets"

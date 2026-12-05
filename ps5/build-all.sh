@@ -8,7 +8,8 @@
 #     Builds from 0.1.16 on use ps5-opengl-sdk-<commit>-async (the driver with
 #     ps5/patches/ps5-opengl-async.patch; run the workflow with variant=async).
 #     From 0.1.19 on: ps5-opengl-sdk-<commit>-fast (variant=fast: async plus
-#     ps5/patches/ps5-opengl-fast-tiling.patch).
+#     ps5/patches/ps5-opengl-fast-tiling.patch). From 0.1.20 on: -vrr (fast with
+#     runtime display modes, for 120 Hz/VRR output).
 # Output: build-ps5/delivery/supermodel-ps5-<VERSION>.zip
 set -Eeuo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

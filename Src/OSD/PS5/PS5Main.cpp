@@ -29,6 +29,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <EGL/egl.h>
 
 extern int SupermodelMain(int argc, char **argv);
 
@@ -154,6 +155,44 @@ static int IniVersion(const std::string &path)
   return 1;
 }
 
+// The value of "Key = value" in an ini file ([Global] keys are unique), or "".
+static std::string IniValue(const std::string &path, const std::string &key)
+{
+  std::ifstream in(path);
+  std::string line;
+  while (std::getline(in, line))
+  {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    size_t eq = line.find('=');
+    if (line.empty() || line[0] == ';' || eq == std::string::npos)
+      continue;
+    std::string name = line.substr(0, eq);
+    name.erase(name.find_last_not_of(" \t") + 1);
+    if (name != key)
+      continue;
+    std::string value = line.substr(eq + 1);
+    value.erase(0, value.find_first_not_of(" \t\""));
+    value.erase(value.find_last_not_of(" \t\"") + 1);
+    return value;
+  }
+  return "";
+}
+
+// Asks the driver for 120 Hz output before SDL starts EGL. With VRR on in the
+// console's settings, the console turns a 120 Hz output into VRR, so frames
+// paced at the arcade's 57.524 Hz are shown as they come. A driver SDK without
+// runtime display modes, or a display without 120 Hz, stays at 60 Hz.
+static void RequestOutputRate(int hz)
+{
+  typedef EGLBoolean (*SetRefresh)(EGLDisplay, EGLint);
+  SetRefresh set = (SetRefresh)eglGetProcAddress("eglSetDisplayRefreshPS5");
+  EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+  EGLBoolean ok = set && display != EGL_NO_DISPLAY ? set(display, hz) : EGL_FALSE;
+  printf("[ps5] output %d Hz requested: %s\n", hz,
+         !set ? "driver has no runtime display modes" : ok ? "ok" : "refused");
+}
+
 static std::vector<std::string> ReadArgs(const std::string &path)
 {
   std::vector<std::string> args;
@@ -259,6 +298,11 @@ int main(int, char **)
       printf("[ps5] Supermodel.ini updated (old one saved as Supermodel.ini.bak)\n");
     }
     CopyIfMissing(shipped, installed);
+  }
+  {
+    const std::string rate = IniValue(configDir + "/Supermodel.ini", "VideoOutRate");
+    if (atoi(rate.c_str()) == 120)
+      RequestOutputRate(120);
   }
   const std::string assetsDir = root + "/Assets";
   mkdir(assetsDir.c_str(), 0777);

@@ -77,6 +77,9 @@
 #include <chrono>
 #include <GL/glew.h>
 #ifdef SUPERMODEL_PS5
+#include <EGL/egl.h>
+#endif
+#ifdef SUPERMODEL_PS5
 extern void PS5Crumb(const char *msg);
 #define PS5_CRUMB(msg) PS5Crumb(msg)
 #else
@@ -1597,7 +1600,14 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     if (paused || s_runtime_config["Throttle"].ValueAs<bool>())
     {
         SuperSleepUntil(nextTime);
+#ifdef SUPERMODEL_PS5
+        // a fixed cadence, without each frame's sleep overshoot adding up (57.524 Hz must be exact for VRR);
+        // more than a frame behind (a pause, a slow frame), it starts again from now
+        uint64_t nowTicks = SDL_GetPerformanceCounter();
+        nextTime = (nextTime && nowTicks < nextTime + perfCountPerFrame) ? nextTime + perfCountPerFrame : nowTicks + perfCountPerFrame;
+#else
         nextTime = SDL_GetPerformanceCounter() + perfCountPerFrame;
+#endif
     }
 
 #ifdef SUPERMODEL_PS5
@@ -1670,6 +1680,17 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
                  (ns[2] - s_prevNs[2]) / 1e6 / n, cnt[2] - s_prevN[2], (ns[3] - s_prevNs[3]) / 1e6 / n, cnt[3] - s_prevN[3]);
           memcpy(s_prevNs, ns, sizeof(ns));
           memcpy(s_prevN, cnt, sizeof(cnt));
+        }
+        if (s_lines == 0)
+        {
+          // the output rate the console accepted (120 = VRR-capable output)
+          typedef EGLBoolean (*GetMode)(EGLDisplay, EGLint *, EGLint *, EGLint *);
+          GetMode getMode = (GetMode)eglGetProcAddress("eglGetDisplayModePS5");
+          EGLint w = 0, h = 0, hz = 0;
+          if (getMode && getMode(eglGetDisplay(EGL_DEFAULT_DISPLAY), &w, &h, &hz))
+            printf("[ps5-output] %dx%d at %d Hz, emulating at %.3f Hz\n", w, h, hz, double(s_runtime_config["RefreshRate"].ValueAs<float>()));
+          else
+            printf("[ps5-output] fixed 60 Hz driver, emulating at %.3f Hz\n", double(s_runtime_config["RefreshRate"].ValueAs<float>()));
         }
         fflush(stdout);
         s_start = now;
