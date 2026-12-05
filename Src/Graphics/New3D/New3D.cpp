@@ -21,6 +21,9 @@
 
 #include "New3D.h"
 #include <cstdio>
+#ifdef SUPERMODEL_PS5
+#include <xmmintrin.h>
+#endif
 #include "Vec.h"
 #include <cmath>
 #include <algorithm>
@@ -850,9 +853,9 @@ void CNew3D::RenderFrame(void)
 				}
 			}
 			GLenum err = glGetError();
-			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d\n",
+			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d mxcsr=%04x\n",
 				viewports, models, emptyModels, meshes, verts, m_polyBufferRom.size(), m_polyBufferRam.size(),
-				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling);
+				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling, _mm_getcsr());
 			fflush(stdout);
 		}
 	}

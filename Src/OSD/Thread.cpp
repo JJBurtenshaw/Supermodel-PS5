@@ -41,6 +41,7 @@
 #include <utility>
 #if defined(__x86_64__) || defined(_M_X64) || defined(__SSE__)
 #include <xmmintrin.h>
+#include <cstdio>
 #endif
 
 namespace
@@ -93,6 +94,9 @@ std::thread Thread::Start(const std::string &name, std::function<void()> body)
 {
   return std::thread([name, body = std::move(body)]
   {
+#ifdef SUPERMODEL_PS5
+    printf("[ps5-fp] thread %s started with MXCSR %04x\n", name.c_str(), _mm_getcsr());
+#endif
     UseIEEEDenormals();
     BlockAsynchronousSignals();
     SetCurrentName(name);

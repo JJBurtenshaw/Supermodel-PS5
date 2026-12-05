@@ -67,6 +67,10 @@
 #include <new>
 #include <cmath>
 #include <cstdio>
+#ifdef SUPERMODEL_PS5
+#include <xmmintrin.h>
+#include "OSD/Thread.h"
+#endif
 #include <cstring>
 #include <cstdarg>
 #include <memory>
@@ -1310,6 +1314,18 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   {
 #ifdef SUPERMODEL_PS5
     uint64_t ps5FrameStart = SDL_GetPerformanceCounter();
+    {
+      // The PS5 sets FTZ/DAZ on new threads; see whether anything (the driver)
+      // turns them on again on this thread, which draws the 3D
+      static int s_fpReports = 0;
+      const unsigned csr = _mm_getcsr();
+      if ((csr & 0x8040u) && s_fpReports < 5)
+      {
+        printf("[ps5-fp] main thread MXCSR %04x: FTZ/DAZ were on again, cleared\n", csr);
+        s_fpReports++;
+      }
+      Thread::UseIEEEDenormals();
+    }
 #endif
     // Poll the inputs
     if (!Inputs->Poll(&game, xOffset, yOffset, xRes, yRes))

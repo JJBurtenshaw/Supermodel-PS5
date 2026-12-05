@@ -330,7 +330,7 @@ namespace
       static int s_videoOut = 0;   // 0: not read yet
       if (!s_videoOut)
         s_videoOut = PS5Ini::GetGlobal(ctx.iniPath, "VideoOutRate") == "120" ? 120 : 60;
-      if (ValueRow("Video output", s_videoOut == 120 ? "120 Hz (no VRR)" : "60 Hz (VRR)"))
+      if (ValueRow("Video output", s_videoOut == 120 ? "120 Hz (VRR)" : "60 Hz"))
       {
         s_videoOut = s_videoOut == 120 ? 60 : 120;
         Save(ctx, "VideoOutRate", std::to_string(s_videoOut));

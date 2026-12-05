@@ -102,6 +102,18 @@ PY
 display_fps=60
 [[ -f $PS5_OPENGL_PREFIX/include/ps5_opengl_display_modes.h ]] && display_fps=120
 python3 "$DRIVER/tools/native-display-metadata.py" "$stage/sce_sys/param.json" --fps "$display_fps"
+# VRR as retail titles declare it: 0x40 (120 Hz) with 0x40000 (VRR). The
+# driver's 0x80000 asks for a 120 Hz mode that turns the console's VRR off.
+python3 - "$stage/sce_sys/param.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+p = json.load(open(path))
+a = p.get("attribute3", 0)
+if a & 0x40:
+    p["attribute3"] = (a & ~0x80000) | 0x40040
+json.dump(p, open(path, "w"), indent=2)
+open(path, "a").write("\n")
+PY
 
 # Files Supermodel copies to /data/supermodel on first launch.
 mkdir -p "$stage/assets/Config" "$stage/assets/Assets"
