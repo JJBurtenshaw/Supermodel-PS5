@@ -1304,6 +1304,10 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
     }
 
     const uint8_t *ctrl = m_mem.spriteControlLatched;
+    gpu->usedSlices = 0;
+    for (int i = 0; i < mixer.numEntries; i++)
+      if (mixer.order[0][i].index != SPRITES)
+        gpu->usedSlices |= 1u << (mixer.order[0][i].index == BACKGROUND ? System32GPUFrame::BACKGROUND_SLICE : mixer.order[0][i].index);
     gpu->palette = m_mem.paletteRAM[screen];
     gpu->numEntries = mixer.numEntries;
     for (int group = 0; group < 16; group++)

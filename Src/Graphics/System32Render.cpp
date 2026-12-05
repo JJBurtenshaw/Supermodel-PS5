@@ -590,6 +590,7 @@ bool CSystem32Render::InitGPU()
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   glBindTexture(GL_TEXTURE_2D, 0);
 
+  glGenBuffers(1, &m_uploadBuffer);
   glGenBuffers(1, &m_paletteBuffer);
   glBindBuffer(GL_TEXTURE_BUFFER, m_paletteBuffer);
   glBufferData(GL_TEXTURE_BUFFER, 0x4000 * 2, nullptr, GL_DYNAMIC_DRAW);
@@ -600,6 +601,15 @@ bool CSystem32Render::InitGPU()
   glBindTexture(GL_TEXTURE_BUFFER, 0);
   m_ready = true;
   return true;
+}
+
+// The sprite engine's frame buffer into m_sprites (bound), through the pixel buffer
+void CSystem32Render::UploadSprites(const uint16_t *data)
+{
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, m_uploadBuffer);
+  glBufferData(GL_PIXEL_UNPACK_BUFFER, size_t(416) * 224 * 2, data, GL_STREAM_DRAW);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 416, 224, GL_RED_INTEGER, GL_UNSIGNED_SHORT, nullptr);
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 }
 
 // A screen's sprite frame buffers for this frame width at its viewport's
@@ -674,7 +684,7 @@ void CSystem32Render::SpriteCommands(SpriteState &s, const GPUFrame &f)
     const int i = f.spriteFront & 1;
     if (f.spriteBuffers[i].size() >= size_t(416) * 224)
     {
-      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 416, 224, GL_RED_INTEGER, GL_UNSIGNED_SHORT, f.spriteBuffers[i].data());
+      UploadSprites(f.spriteBuffers[i].data());
       glBindFramebuffer(GL_FRAMEBUFFER, s.fbo[i]);
       glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
@@ -696,7 +706,7 @@ void CSystem32Render::SpriteCommands(SpriteState &s, const GPUFrame &f)
     {
       if (f.spriteBuffers[i].size() < size_t(416) * 224)
         continue;
-      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 416, 224, GL_RED_INTEGER, GL_UNSIGNED_SHORT, f.spriteBuffers[i].data());
+      UploadSprites(f.spriteBuffers[i].data());
       glBindFramebuffer(GL_FRAMEBUFFER, s.fbo[i]);
       glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
@@ -839,14 +849,22 @@ void CSystem32Render::DrawGPUFrame(const GPUFrame &f, SpriteState &s, bool flipY
     glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, f.width, 224, GPUFrame::NUM_LAYERS, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, nullptr);
     m_layersWidth = f.width;
   }
+  // through a pixel buffer (the PS5's driver converts a plain upload to its
+  // texture layout on the CPU, a pixel at a time), only the slices in use
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-  glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, 0, f.width, 224, GPUFrame::NUM_LAYERS, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, f.layers.data());
+  const size_t sliceBytes = size_t(f.width) * 224 * 4;
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, m_uploadBuffer);
+  glBufferData(GL_PIXEL_UNPACK_BUFFER, sliceBytes * GPUFrame::NUM_LAYERS, f.layers.data(), GL_STREAM_DRAW);
+  for (int slice = 0; slice < GPUFrame::NUM_LAYERS; slice++)
+    if (f.usedSlices & (1 << slice))
+      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, slice, f.width, 224, 1, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, reinterpret_cast<const void *>(sliceBytes * slice));
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
   glActiveTexture(GL_TEXTURE0 + UNIT_TAPS);
   glBindTexture(GL_TEXTURE_2D, s.taps[s.front]);
   glActiveTexture(GL_TEXTURE0 + UNIT_WEIGHTS);
   glBindTexture(GL_TEXTURE_2D, s.weights[s.front]);
   glBindBuffer(GL_TEXTURE_BUFFER, m_paletteBuffer);
-  glBufferSubData(GL_TEXTURE_BUFFER, 0, 0x4000 * 2, f.palette);
+  glBufferData(GL_TEXTURE_BUFFER, 0x4000 * 2, f.palette, GL_STREAM_DRAW);   // (a new store: no wait for the last frame's draws)
   glBindBuffer(GL_TEXTURE_BUFFER, 0);
   glActiveTexture(GL_TEXTURE0 + UNIT_PALETTE);
   glBindTexture(GL_TEXTURE_BUFFER, m_palette);
@@ -1053,6 +1071,8 @@ CSystem32Render::~CSystem32Render()
       glDeleteTextures(1, &t);
   if (m_paletteBuffer)
     glDeleteBuffers(1, &m_paletteBuffer);
+  if (m_uploadBuffer)
+    glDeleteBuffers(1, &m_uploadBuffer);
   for (auto &s : m_spr)
     for (int i = 0; i < 2; i++)
     {
