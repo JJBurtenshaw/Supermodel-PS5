@@ -182,8 +182,7 @@ int main(int, char **)
   printf("[ps5] Supermodel starting, data root %s\n", root.c_str());
   PS5Crumb("console log opened");
 
-  if (chdir(root.c_str()) != 0)
-    printf("[ps5] chdir(%s) failed: %s\n", root.c_str(), strerror(errno));
+  // chdir() is refused (EPERM) for native titles; every path used is absolute.
 
   const std::string configDir = root + "/Config";
   mkdir(configDir.c_str(), 0777);
@@ -215,8 +214,14 @@ int main(int, char **)
   }
   // Always full screen on the TV. With no arguments at all upstream shows its
   // ROM picker, which needs argc == 1.
+  // The driver's SDL video backend accepts exactly one 1920x1080 window, so the
+  // window is always 1080p; Supermodel keeps the game's aspect ratio inside it
+  // (set Stretch = 1 or WideScreen = 1 in Supermodel.ini to change that).
   if (args.size() > 1)
+  {
     args.insert(args.begin() + 1, "-fullscreen");
+    args.insert(args.begin() + 1, "-res=1920,1080");
+  }
 
   std::vector<char *> argv;
   for (auto &a : args)
