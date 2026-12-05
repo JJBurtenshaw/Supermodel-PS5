@@ -100,6 +100,7 @@ extern void PS5Crumb(const char *msg);
 #include "GameLoader.h"
 #ifdef SUPERMODEL_PS5_MENU
 #include "OSD/PS5/PS5Menu.h"
+#include "OSD/PS5/PS5IniEdit.h"
 #endif
 #include "DATFile.h"
 #include "SDLInputSystem.h"
@@ -3166,7 +3167,12 @@ int main(int argc, char **argv)
       std::string rom;
       {
         GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
-        rom = PS5Menu::PickROM(romDir, loader.GetGames(), last, error);
+        PS5Menu::Sources src;
+        src.romDir = romDir;
+        src.configDir = FileSystemPath::GetPath(FileSystemPath::Config);
+        src.nfsURL = PS5Ini::GetGlobal(s_configFilePath, "NFSShare");
+        src.nfsFolder = PS5Ini::GetGlobal(s_configFilePath, "NFSROMFolder");
+        rom = PS5Menu::PickROM(src, loader.GetGames(), last, error);
       }
       if (rom.empty())
         goto Exit;

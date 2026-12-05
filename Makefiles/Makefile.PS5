@@ -50,6 +50,7 @@ PLATFORM_SRC_FILES = \
 	Src/OSD/PS5/FileSystemPath.cpp \
 	Src/OSD/PS5/PS5IniEdit.cpp \
 	Src/OSD/PS5/PS5Menu.cpp \
+	Src/OSD/PS5/PS5Nfs.cpp \
 	Src/OSD/PS5/PS5Main.cpp
 
 .DEFAULT_GOAL := ps5

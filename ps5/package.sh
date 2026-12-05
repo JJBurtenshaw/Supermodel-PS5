@@ -115,7 +115,7 @@ hb="$KIT/.deps/pacbrew/v0.40.2/sysroot/user/homebrew/lib"
 clang_rt=$(clang-18 --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64.a
 gl_lib="$PS5_OPENGL_PREFIX/lib/libPS5OpenGL.a"
 [[ -f $gl_lib ]] || gl_lib="$PS5_OPENGL_PREFIX/lib/libPS5OpenGLCore33.a"
-inputs=("$main_obj" "$lib" "$SDL2_LIB" "$hb/libSDL2_net.a" "$hb/libz.a" "$hb/libiconv.a" "$gl_lib"
+inputs=("$main_obj" "$lib" "$SDL2_LIB" "$hb/libSDL2_net.a" "$hb/libnfs.a" "$hb/libz.a" "$hb/libiconv.a" "$gl_lib"
         "$sdk/target/lib/libunwind.a" "$sdk/target/lib/libc++abi.a" "$sdk/target/lib/libc++.a" "$clang_rt")
 for f in "${inputs[@]}"; do [[ -f $f ]] || { echo "missing link input: $f" >&2; exit 2; }; done
 {

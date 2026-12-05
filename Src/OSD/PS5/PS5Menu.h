@@ -27,10 +27,18 @@ namespace PS5Menu
   bool Init(SDL_Window *window);
   void Shutdown();
 
-  // Full-screen ROM picker (blocking). Lists the .zip files in romDir, named
-  // after Games.xml where they match. Returns the chosen file's path, or ""
-  // to quit. error, when not empty, is shown above the list.
-  std::string PickROM(const std::string &romDir, const std::map<std::string, Game> &games,
+  // Full-screen ROM picker (blocking). Lists the .zip files in romDir and on
+  // the NFS share, named after Games.xml where they match, with Skraper art
+  // from media/ folders. Returns the chosen file's (local) path, or "" to
+  // quit. error, when not empty, is shown above the list.
+  struct Sources
+  {
+    std::string romDir;      // local ROM zips (NFS ROM sets are copied here when chosen)
+    std::string configDir;   // ends with '/'
+    std::string nfsURL;      // nfs://server/export/folder, or "" for none
+    std::string nfsFolder;   // ROM folder under it, or "" to search for it
+  };
+  std::string PickROM(const Sources &src, const std::map<std::string, Game> &games,
                       const std::string &lastROM, const std::string &error);
 
   // A full-screen question (blocking). Returns the chosen option's index, or

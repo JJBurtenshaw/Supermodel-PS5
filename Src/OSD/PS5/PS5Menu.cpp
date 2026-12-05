@@ -4,6 +4,7 @@
  */
 #include "PS5Menu.h"
 #include "PS5IniEdit.h"
+#include "PS5Nfs.h"
 
 #include <SDL.h>
 #include <GL/glew.h>
@@ -22,6 +23,14 @@
 #include "Pkgs/imgui/imgui_impl_opengl3.h"
 #include "Pkgs/imgui/imgui_impl_sdl2.h"
 #include "Version.h"
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_NO_STDIO
+#define STBI_NO_HDR
+#define STBI_NO_LINEAR
+#include "Pkgs/stb_image.h"
 
 namespace
 {
@@ -409,99 +418,496 @@ void PS5Menu::Shutdown()
   ImGui::DestroyContext();
 }
 
-std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::string, Game> &games,
-                             const std::string &lastROM, const std::string &error)
+namespace
+{
+  // ---- ROM picker helpers ----------------------------------------------
+
+  struct PickEntry
+  {
+    std::string file;       // zip file name
+    std::string base;       // file name without .zip, lower case
+    std::string parent;     // parent set's name (for clones), or ""
+    std::string title, info;
+    bool nfs = false;       // on the NFS share (copied to the PS5 when chosen)
+    std::string nfsPath;    // its path on the share
+  };
+
+  struct MediaDir
+  {
+    bool nfs = false;
+    std::string path;       // a folder of images named after the ROM sets
+    int priority = 0;
+  };
+
+  struct Art
+  {
+    GLuint tex = 0;
+    int w = 0, h = 0;
+    uint32_t used = 0;
+  };
+
+  bool IsDir(const std::string &path)
+  {
+    struct stat st;
+    return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+  }
+
+  bool LocalSize(const std::string &path, uint64_t *size)
+  {
+    struct stat st;
+    if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
+      return false;
+    *size = uint64_t(st.st_size);
+    return true;
+  }
+
+  std::vector<std::string> LocalList(const std::string &dir, bool dirs)
+  {
+    std::vector<std::string> names;
+    if (DIR *d = opendir(dir.c_str()))
+    {
+      while (dirent *e = readdir(d))
+      {
+        std::string name = e->d_name;
+        if (name.empty() || name == "." || name == "..")
+          continue;
+        if (IsDir(dir + "/" + name) == dirs)
+          names.push_back(name);
+      }
+      closedir(d);
+    }
+    return names;
+  }
+
+  bool ReadLocal(const std::string &path, std::vector<uint8_t> *data)
+  {
+    FILE *f = fopen(path.c_str(), "rb");
+    if (!f)
+      return false;
+    data->clear();
+    uint8_t buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+      data->insert(data->end(), buf, buf + n);
+    fclose(f);
+    return !data->empty();
+  }
+
+  // Skraper's media folders, best for a game list first; others come last
+  int MediaPriority(const std::string &folder)
+  {
+    static const char *order[] = {
+      "mixrbv2", "mixrbv1", "mix", "images", "image", "screenshot", "screenshots", "snap", "snaps", "ss",
+      "box2dfront", "box-2d", "boxart", "box3d", "box-3d", "titles", "title", "titlescreens", "fanart",
+      "wheel", "marquee", "marquees", "logos",
+    };
+    std::string f = Lower(folder);
+    if (f == "videos" || f == "video" || f == "manuals" || f == "manual" || f == "maps")
+      return -1;   // not images
+    for (size_t i = 0; i < sizeof(order) / sizeof(order[0]); i++)
+      if (f == order[i])
+        return int(i);
+    return 100;
+  }
+
+  void AddMediaRoot(std::vector<MediaDir> *dirs, bool nfs, const std::string &root)
+  {
+    std::vector<std::string> subs;
+    if (nfs)
+    {
+      std::vector<PS5Nfs::Entry> list;
+      if (!PS5Nfs::List(root, &list))
+        return;
+      for (auto &e : list)
+        if (e.dir)
+          subs.push_back(e.name);
+    }
+    else
+    {
+      if (!IsDir(root))
+        return;
+      subs = LocalList(root, true);
+    }
+    // images directly in media/ too
+    dirs->push_back({ nfs, root, 50 });
+    for (auto &s : subs)
+    {
+      int p = MediaPriority(s);
+      if (p >= 0)
+        dirs->push_back({ nfs, root + "/" + s, p });
+    }
+    printf("[ps5-menu] media: %s%s (%zu folders)\n", nfs ? "NFS " : "", root.c_str(), subs.size());
+  }
+
+  // A full-screen status line (and progress bar when fraction >= 0)
+  void StatusScreen(const std::string &title, const std::string &line, float fraction)
+  {
+    int w = 0, h = 0;
+    SDL_GetWindowSize(s_window, &w, &h);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, w, h);
+    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    SDL_PumpEvents();
+    BeginFrame();
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(1100.0f, 0), ImGuiCond_Always);
+    ImGui::Begin("##status", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav);
+    Heading(title.c_str());
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(line.c_str());
+    ImGui::PopTextWrapPos();
+    if (fraction >= 0.0f)
+    {
+      ImGui::Spacing();
+      ImGui::ProgressBar(fraction, ImVec2(-1, kFontSize * 1.2f));
+      ImGui::TextDisabled("Circle: cancel");
+    }
+    ImGui::End();
+    EndFrame();
+    SDL_GL_SwapWindow(s_window);
+  }
+
+  // Finds the folder on the share with the most ROM sets named in Games.xml
+  // (the share's own folder and up to three levels below it).
+  std::string FindNfsRomFolder(const std::map<std::string, Game> &games)
+  {
+    struct Item { std::string path; int depth; };
+    std::vector<Item> queue = { { "", 0 } };
+    std::string best;
+    int bestCount = 0, visited = 0;
+    for (size_t qi = 0; qi < queue.size() && visited < 400; qi++)
+    {
+      Item it = queue[qi];
+      visited++;
+      if ((visited % 10) == 1)
+        StatusScreen("Looking for ROM sets on the NFS share", PS5Nfs::Describe() + "/" + it.path, -1.0f);
+      std::vector<PS5Nfs::Entry> list;
+      if (!PS5Nfs::List(it.path, &list))
+        continue;
+      int count = 0;
+      for (auto &e : list)
+      {
+        std::string n = Lower(e.name);
+        if (!e.dir && n.size() > 4 && n.compare(n.size() - 4, 4, ".zip") == 0 && games.count(n.substr(0, n.size() - 4)))
+          count++;
+        if (e.dir && it.depth < 3 && !e.name.empty() && e.name[0] != '.' && e.name[0] != '@' && e.name[0] != '#' &&
+            e.name[0] != '$' && n != "media" && n != "videos" && n != "images" && n != "snap")
+          queue.push_back({ it.path.empty() ? e.name : it.path + "/" + e.name, it.depth + 1 });
+      }
+      if (count > bestCount)
+      {
+        bestCount = count;
+        best = it.path;
+      }
+    }
+    printf("[ps5-nfs] searched %d folders: best \"%s\" with %d ROM sets\n", visited, best.c_str(), bestCount);
+    fflush(stdout);
+    return bestCount ? best : std::string("\x01");   // \x01: none found
+  }
+
+  // Copies a ROM set (and its parent) from the share into the ROMs folder.
+  bool CopyFromNfs(const PickEntry &e, const std::string &nfsFolder, const std::string &romDir, std::string *error)
+  {
+    std::vector<std::pair<std::string, std::string>> files = { { e.nfsPath, e.file } };
+    if (!e.parent.empty())
+    {
+      uint64_t sz;
+      std::string pfile = e.parent + ".zip";
+      if (!LocalSize(romDir + "/" + pfile, &sz))
+        files.push_back({ (nfsFolder.empty() ? pfile : nfsFolder + "/" + pfile), pfile });
+    }
+    for (auto &f : files)
+    {
+      uint64_t remote = 0, local = 0;
+      if (!PS5Nfs::Size(f.first, &remote))
+      {
+        if (&f == &files[0])
+        {
+          *error = "not found on the share: " + f.first;
+          return false;
+        }
+        continue;   // the parent isn't on the share: the game may not need it
+      }
+      if (LocalSize(romDir + "/" + f.second, &local) && local == remote)
+        continue;   // copied before
+      uint32_t lastDraw = 0;
+      bool ok = PS5Nfs::CopyTo(f.first, romDir + "/" + f.second, [&](uint64_t done, uint64_t total) {
+        if (AnyControllerButton(SDL_CONTROLLER_BUTTON_B))
+          return false;
+        uint32_t now = SDL_GetTicks();
+        if (now - lastDraw >= 50)
+        {
+          lastDraw = now;
+          char line[256];
+          snprintf(line, sizeof(line), "%s: %.1f of %.1f MB", f.second.c_str(), double(done) / 1048576.0, double(total) / 1048576.0);
+          StatusScreen("Copying from the NFS share", line, total ? float(double(done) / double(total)) : 0.0f);
+        }
+        return true;
+      }, error);
+      if (!ok)
+        return false;
+    }
+    return true;
+  }
+}
+
+std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Game> &games,
+                             const std::string &lastROM, const std::string &errorIn)
 {
   if (!s_ready)
     return std::string();
 
-  struct Entry { std::string file, title, info; };
-  std::vector<Entry> entries;
+  const std::string &romDir = src.romDir;
+  std::string error = errorIn;
+  std::vector<PickEntry> entries;
+  std::vector<MediaDir> mediaDirs;
+  std::string nfsFolder, nfsStatus;
   int focus = 0;
+
+  auto makeEntry = [&](const std::string &name, bool nfs) {
+    PickEntry en;
+    en.file = name;
+    en.nfs = nfs;
+    en.base = Lower(name.substr(0, name.size() - 4));
+    auto it = games.find(en.base);
+    if (it != games.end())
+    {
+      const Game &g = it->second;
+      en.parent = g.parent;
+      en.title = g.title;
+      if (!g.version.empty())
+        en.title += " (" + g.version + ")";
+      if (g.year)
+        en.info = std::to_string(g.year) + "  ";
+      en.info += g.manufacturer + "   " + name;
+    }
+    else
+    {
+      en.title = name.substr(0, name.size() - 4);
+      en.info = name + "  (not in Games.xml)";
+    }
+    if (nfs)
+    {
+      en.nfsPath = nfsFolder.empty() ? name : nfsFolder + "/" + name;
+      en.info += "   [NFS]";
+    }
+    return en;
+  };
+
   auto scan = [&]()
   {
     entries.clear();
-    // Two ways, joined: the directory listing, and a check for <name>.zip of
-    // every game in Games.xml (the PS5's directory listing has returned
-    // nothing for a folder that holds zips).
+    mediaDirs.clear();
+    nfsStatus.clear();
+
+    // Local ROMs: the directory listing, and a check for <name>.zip of every
+    // game in Games.xml (the PS5's directory listing has returned nothing for
+    // a folder that holds zips).
     std::vector<std::string> files;
-    errno = 0;
-    if (DIR *d = opendir(romDir.c_str()))
-    {
-      int n = 0;
-      while (dirent *e = readdir(d))
-      {
-        n++;
-        std::string name = e->d_name;
-        if (n <= 6)
-          printf("[ps5-menu]   entry \"%s\" (%zu chars)\n", name.c_str(), name.size());
-        if (name.size() >= 5 && Lower(name.substr(name.size() - 4)) == ".zip")
-          files.push_back(name);
-      }
-      closedir(d);
-      printf("[ps5-menu] listing %s: %d entries, %zu zip\n", romDir.c_str(), n, files.size());
-    }
-    else
-      printf("[ps5-menu] listing %s failed: errno %d (%s)\n", romDir.c_str(), errno, strerror(errno));
+    for (auto &name : LocalList(romDir, false))
+      if (name.size() >= 5 && Lower(name.substr(name.size() - 4)) == ".zip")
+        files.push_back(name);
     size_t listed = files.size();
     for (auto &g : games)
     {
       for (const std::string &name : { g.first + ".zip", g.first + ".ZIP" })
       {
-        struct stat st;
-        if (stat((romDir + "/" + name).c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
+        uint64_t sz;
+        if (LocalSize(romDir + "/" + name, &sz) &&
             std::find_if(files.begin(), files.end(), [&](const std::string &f) { return Lower(f) == Lower(name); }) == files.end())
           files.push_back(name);
       }
     }
-    printf("[ps5-menu] found by name from Games.xml: %zu\n", files.size() - listed);
+    printf("[ps5-menu] %s: %zu zips listed, %zu more found by name\n", romDir.c_str(), listed, files.size() - listed);
+    for (auto &name : files)
+      entries.push_back(makeEntry(name, false));
 
-    for (const std::string &name : files)
+    // NFS share
+    if (!src.nfsURL.empty())
     {
-      Entry en;
-      en.file = name;
-      std::string base = Lower(name.substr(0, name.size() - 4));
-      auto it = games.find(base);
-      if (it != games.end())
-      {
-        const Game &g = it->second;
-        en.title = g.title;
-        if (!g.version.empty())
-          en.title += " (" + g.version + ")";
-        if (g.year)
-          en.info = std::to_string(g.year) + "  ";
-        en.info += g.manufacturer + "   " + name;
-      }
+      StatusScreen("Connecting to the NFS share", src.nfsURL, -1.0f);
+      std::string err;
+      if (!PS5Nfs::Connect(src.nfsURL, &err))
+        nfsStatus = "NFS share not available: " + err;
       else
       {
-        en.title = name.substr(0, name.size() - 4);
-        en.info = name + "  (not in Games.xml)";
+        nfsFolder = src.nfsFolder;
+        const std::string cacheFile = src.configDir + "nfs-rom-folder.txt";
+        if (nfsFolder.empty())
+        {
+          std::vector<uint8_t> cached;
+          if (ReadLocal(cacheFile, &cached))
+          {
+            nfsFolder.assign(cached.begin(), cached.end());
+            while (!nfsFolder.empty() && (nfsFolder.back() == '\n' || nfsFolder.back() == '\r'))
+              nfsFolder.pop_back();
+            if (nfsFolder == "/")
+              nfsFolder.clear();
+          }
+          std::vector<PS5Nfs::Entry> probe;
+          if (cached.empty() || !PS5Nfs::List(nfsFolder, &probe))
+          {
+            nfsFolder = FindNfsRomFolder(games);
+            if (nfsFolder != "\x01")
+            {
+              if (FILE *f = fopen(cacheFile.c_str(), "w"))
+              {
+                fprintf(f, "%s\n", nfsFolder.empty() ? "/" : nfsFolder.c_str());
+                fclose(f);
+              }
+            }
+          }
+        }
+        if (nfsFolder == "\x01")
+        {
+          nfsFolder.clear();
+          nfsStatus = "No ROM sets found on " + PS5Nfs::Describe() + " (set NFSROMFolder in Supermodel.ini)";
+        }
+        else
+        {
+          std::vector<PS5Nfs::Entry> list;
+          PS5Nfs::List(nfsFolder, &list);
+          size_t added = 0;
+          for (auto &e : list)
+          {
+            std::string n = Lower(e.name);
+            if (e.dir || n.size() < 5 || n.compare(n.size() - 4, 4, ".zip") != 0)
+              continue;
+            bool local = std::find_if(files.begin(), files.end(), [&](const std::string &f) { return Lower(f) == n; }) != files.end();
+            if (local)
+              continue;
+            // a whole MAME folder holds thousands of zips: only the ones Supermodel runs
+            if (!games.count(n.substr(0, n.size() - 4)))
+              continue;
+            entries.push_back(makeEntry(e.name, true));
+            added++;
+          }
+          printf("[ps5-nfs] %s/%s: %zu ROM sets\n", PS5Nfs::Describe().c_str(), nfsFolder.c_str(), added);
+          AddMediaRoot(&mediaDirs, true, nfsFolder.empty() ? std::string("media") : nfsFolder + "/media");
+        }
       }
-      entries.push_back(en);
     }
-    std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) { return Lower(a.title) < Lower(b.title); });
 
+    // Skraper art: media/ next to the ROMs, or in the data folder
+    AddMediaRoot(&mediaDirs, false, romDir + "/media");
+    std::string root = romDir.substr(0, romDir.find_last_of('/'));
+    if (root != romDir)
+      AddMediaRoot(&mediaDirs, false, root + "/media");
+    std::stable_sort(mediaDirs.begin(), mediaDirs.end(), [](const MediaDir &a, const MediaDir &b) { return a.priority < b.priority; });
+
+    std::sort(entries.begin(), entries.end(), [](const PickEntry &a, const PickEntry &b) { return Lower(a.title) < Lower(b.title); });
     focus = 0;
     for (size_t i = 0; i < entries.size(); i++)
       if (entries[i].file == lastROM)
         focus = int(i);
-    printf("[ps5-menu] ROM picker: %zu zip files in %s\n", entries.size(), romDir.c_str());
+    printf("[ps5-menu] ROM picker: %zu ROM sets\n", entries.size());
     fflush(stdout);
   };
+
+  // Art for the game under the cursor, loaded once the cursor rests on it
+  std::map<std::string, Art> arts;
+  uint32_t artClock = 0;
+  auto loadArt = [&](const PickEntry &e) -> Art *
+  {
+    auto it = arts.find(e.base);
+    if (it != arts.end())
+    {
+      it->second.used = ++artClock;
+      return it->second.tex ? &it->second : nullptr;
+    }
+    // keep a few dozen
+    if (arts.size() >= 32)
+    {
+      auto oldest = arts.begin();
+      for (auto a = arts.begin(); a != arts.end(); ++a)
+        if (a->second.used < oldest->second.used)
+          oldest = a;
+      if (oldest->second.tex)
+        glDeleteTextures(1, &oldest->second.tex);
+      arts.erase(oldest);
+    }
+    Art &art = arts[e.base];
+    art.used = ++artClock;
+    std::vector<uint8_t> data;
+    std::string found;
+    for (const std::string &name : { e.base, e.parent })
+    {
+      if (name.empty() || !found.empty())
+        continue;
+      for (auto &d : mediaDirs)
+      {
+        for (const char *ext : { ".png", ".jpg", ".PNG", ".jpeg", ".JPG" })
+        {
+          std::string path = d.path + "/" + name + ext;
+          bool ok = d.nfs ? PS5Nfs::ReadAll(path, &data, 16u << 20) : ReadLocal(path, &data);
+          if (ok && !data.empty())
+          {
+            found = (d.nfs ? "nfs:" : "") + path;
+            break;
+          }
+        }
+        if (!found.empty())
+          break;
+      }
+    }
+    if (found.empty())
+      return nullptr;
+    int w = 0, h = 0, comp = 0;
+    unsigned char *pixels = stbi_load_from_memory(data.data(), int(data.size()), &w, &h, &comp, 4);
+    if (!pixels)
+    {
+      printf("[ps5-menu] art %s: not a PNG/JPEG it can read\n", found.c_str());
+      return nullptr;
+    }
+    GLint prev = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+    glGenTextures(1, &art.tex);
+    glBindTexture(GL_TEXTURE_2D, art.tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    glBindTexture(GL_TEXTURE_2D, GLuint(prev));
+    stbi_image_free(pixels);
+    art.w = w;
+    art.h = h;
+    printf("[ps5-menu] art %s (%dx%d)\n", found.c_str(), w, h);
+    fflush(stdout);
+    return &art;
+  };
+
   scan();
 
   int focusPending = 3;
   bool rescan = false;
+  int cursor = -1, cursorShown = -1;
+  int copyIndex = -1;
+  uint32_t cursorSince = 0;
+  Art *shownArt = nullptr;
   StartInput();
+
   std::string chosen;
   bool quit = false;
   while (chosen.empty() && !quit)
   {
-    SDL_Event e;
-    while (SDL_PollEvent(&e))   // ImGui gets them through the event watch
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev))   // ImGui gets them through the event watch
     {
-      if (e.type == SDL_QUIT)
+      if (ev.type == SDL_QUIT)
         quit = true;
+    }
+
+    // art: once the cursor has rested on a game for a moment
+    if (cursor != cursorShown && cursor >= 0 && cursor < int(entries.size()) && SDL_GetTicks() - cursorSince > 150)
+    {
+      cursorShown = cursor;
+      shownArt = mediaDirs.empty() ? nullptr : loadArt(entries[cursor]);
     }
 
     int w = 0, h = 0;
@@ -514,8 +920,9 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
 
     BeginFrame();
     ImGuiIO &io = ImGui::GetIO();
+    const bool artPanel = !mediaDirs.empty();
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(std::min(1400.0f, io.DisplaySize.x - 80), io.DisplaySize.y - 120), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(std::min(artPanel ? 1800.0f : 1400.0f, io.DisplaySize.x - 80), io.DisplaySize.y - 120), ImGuiCond_Always);
     if (focusPending > 0)
       ImGui::SetNextWindowFocus();   // only while placing the cursor: it would move the cursor out of the list
     ImGui::Begin("##picker", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -528,17 +935,19 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
     ImGui::Separator();
     if (!error.empty())
       ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.35f, 1.0f), "%s", error.c_str());
+    if (!nfsStatus.empty())
+      ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", nfsStatus.c_str());
 
     float footer = ImGui::GetFrameHeightWithSpacing() * 1.2f;
-    ImGui::BeginChild("##list", ImVec2(0, -footer), ImGuiChildFlags_NavFlattened, GateFlags());
+    float listW = artPanel ? ImGui::GetContentRegionAvail().x * 0.56f : 0.0f;
+    ImGui::BeginChild("##list", ImVec2(listW, -footer), ImGuiChildFlags_NavFlattened, GateFlags());
     if (entries.empty())
     {
       ImGui::Spacing();
-      ImGui::TextWrapped("No ROM sets found. Copy your own ROM zips (for example scud.zip) to %s over FTP, then choose Refresh.", romDir.c_str());
+      ImGui::TextWrapped("No ROM sets found. Copy your own ROM zips (for example scud.zip) to %s over FTP%s, then choose Refresh.",
+                         romDir.c_str(), src.nfsURL.empty() ? "" : ", or put them on the NFS share");
       ImGui::Spacing();
       FocusHere(&focusPending);
-      if (Row("Refresh"))
-        rescan = true;   // after this frame is finished
     }
     for (size_t i = 0; i < entries.size(); i++)
     {
@@ -550,26 +959,67 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
       bool activated = ImGui::Selectable("##game", false, 0, ImVec2(0, rowH));
       if (focusThis)
         ImGui::SetScrollHereY(0.5f);
+      if (ImGui::IsItemFocused() && cursor != int(i))
+      {
+        cursor = int(i);
+        cursorSince = SDL_GetTicks();
+      }
       ImVec2 min = ImGui::GetItemRectMin();
       ImDrawList *dl = ImGui::GetWindowDrawList();
       dl->AddText(ImVec2(min.x + 10, min.y + 4), ImGui::GetColorU32(ImGuiCol_Text), entries[i].title.c_str());
       dl->AddText(nullptr, kFontSize * 0.7f, ImVec2(min.x + 10, min.y + kFontSize + 8), ImGui::GetColorU32(ImGuiCol_TextDisabled), entries[i].info.c_str());
       if (activated)
-        chosen = romDir + "/" + entries[i].file;
+      {
+        if (entries[i].nfs)
+          copyIndex = int(i);   // copied after this frame (the copy draws its own frames)
+        else
+          chosen = romDir + "/" + entries[i].file;
+      }
       ImGui::PopID();
     }
     ImGui::Spacing();
+    if (Row("Refresh"))
+      rescan = true;   // after this frame is finished
     if (Row("Quit Supermodel"))
       quit = true;
     ImGui::EndChild();
+
+    if (artPanel)
+    {
+      ImGui::SameLine();
+      ImGui::BeginChild("##art", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar);
+      ImVec2 avail = ImGui::GetContentRegionAvail();
+      if (shownArt && cursorShown == cursor && shownArt->tex)
+      {
+        float s = std::min(avail.x / float(shownArt->w), avail.y / float(shownArt->h));
+        ImVec2 size(float(shownArt->w) * s, float(shownArt->h) * s);
+        ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + (avail.x - size.x) * 0.5f, ImGui::GetCursorPosY() + (avail.y - size.y) * 0.5f));
+        ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)shownArt->tex), size);
+      }
+      ImGui::EndChild();
+    }
+
     ImGui::TextDisabled("Cross: play   Touchpad in game: menu   Hold Options: quit");
     ImGui::End();
     EndFrame();
     SDL_GL_SwapWindow(s_window);
+    if (copyIndex >= 0)
+    {
+      std::string err;
+      if (CopyFromNfs(entries[copyIndex], nfsFolder, romDir, &err))
+        chosen = romDir + "/" + entries[copyIndex].file;
+      else
+        error = "Copy from the NFS share failed: " + err;
+      copyIndex = -1;
+    }
     if (rescan)
     {
       rescan = false;
+      PS5Nfs::Disconnect();
+      error.clear();
       scan();
+      cursor = cursorShown = -1;
+      shownArt = nullptr;
       focusPending = 3;
     }
 
@@ -587,6 +1037,9 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
   }
 
   s_takeInput = false;
+  for (auto &a : arts)
+    if (a.second.tex)
+      glDeleteTextures(1, &a.second.tex);
 
   // a cleared screen while the game loads
   glClear(GL_COLOR_BUFFER_BIT);
