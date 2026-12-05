@@ -911,8 +911,16 @@ void CSystem32Render::DrawSoftwareImage(const VideoFrame &frame)
     m_softwareWidth = w;
     m_softwareHeight = h;
   }
+  // filtered as the layers are (UpscaleMode: anything but nearest is bilinear here)
+  const GLint filter = m_upscaleMode == UpscaleMode::Nearest ? GL_NEAREST : GL_LINEAR;
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+  // through the pixel buffer (the PS5's driver converts a plain upload on the CPU)
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, frame.softwareImage.data());
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, m_uploadBuffer);
+  glBufferData(GL_PIXEL_UNPACK_BUFFER, size_t(w) * h * 4, frame.softwareImage.data(), GL_STREAM_DRAW);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, nullptr);
+  glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
   m_imageShader.EnableShader();
   glUniform1i(m_imageShader.GetUniformLocation("tex"), 0);
