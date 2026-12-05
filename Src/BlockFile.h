@@ -196,6 +196,22 @@ public:
   Result Create(const std::string &file, const std::string &headerName, const std::string &comment);
 
   /*
+   * Create(stream, headerName, comment):
+   *
+   * As above, into a stream already open for writing (such as one from
+   * fmemopen()). Close() closes it.
+   */
+  Result Create(FILE *stream, const std::string &headerName, const std::string &comment);
+
+  /*
+   * Tell(void):
+   *
+   * Returns:
+   *    The number of bytes written so far, while writing.
+   */
+  long Tell(void);
+
+  /*
    * Load(file):
    *
    * Open a block file file for reading.

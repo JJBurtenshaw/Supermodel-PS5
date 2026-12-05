@@ -72,6 +72,9 @@
 #include <memory>
 #include <vector>
 #include <algorithm>
+#include <atomic>
+#include <thread>
+#include <chrono>
 #include <GL/glew.h>
 #ifdef SUPERMODEL_PS5
 extern void PS5Crumb(const char *msg);
@@ -844,6 +847,65 @@ static void SaveNVRAM(IEmulator *Emu, bool quiet = false)
     InfoLog("Saved NVRAM to '%s'.", file_path.c_str());
 }
 
+#ifdef SUPERMODEL_PS5
+// The PS5's every-10-seconds NVRAM save: written to memory first (fast), and
+// to the file on a worker thread only when it changed. Writing the file on the
+// emulation thread held a frame for about 70 ms.
+static std::vector<char> s_nvramImage;		// what the file holds
+static std::atomic<bool> s_nvramWriting(false);
+
+static void WaitNVRAMWriter()
+{
+  while (s_nvramWriting)
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
+static void AutosaveNVRAM(IEmulator *Emu)
+{
+  if (s_nvramWriting)
+    return;                     // the last one is still being written
+
+  static std::vector<char> buffer(4 << 20);
+  FILE *stream = fmemopen(buffer.data(), buffer.size(), "w+b");
+  CBlockFile NVRAM;
+  if (Result::OKAY != NVRAM.Create(stream, "Supermodel NVRAM State", "Supermodel Version " + SupermodelVersion()))
+  {
+    if (stream)
+      fclose(stream);
+    SaveNVRAM(Emu, true);
+    return;
+  }
+  int32_t fileVersion = NVRAM_FILE_VERSION;
+  NVRAM.Write(&fileVersion, sizeof(fileVersion));
+  NVRAM.Write(Emu->GetGame().name);
+  Emu->SaveNVRAM(&NVRAM);
+  fflush(stream);
+  long size = NVRAM.Tell();
+  NVRAM.Close();
+  if (size <= 0 || (size_t)size >= buffer.size())
+  {
+    SaveNVRAM(Emu, true);
+    return;
+  }
+  if (s_nvramImage.size() == (size_t)size && std::equal(s_nvramImage.begin(), s_nvramImage.end(), buffer.begin()))
+    return;                     // unchanged
+  s_nvramImage.assign(buffer.begin(), buffer.begin() + size);
+
+  std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->GetGame().name << ".nv";
+  s_nvramWriting = true;
+  std::thread([file_path, image = s_nvramImage]()
+  {
+    FILE *fp = fopen(file_path.c_str(), "wb");
+    if (fp)
+    {
+      fwrite(image.data(), 1, image.size(), fp);
+      fclose(fp);
+    }
+    s_nvramWriting = false;
+  }).detach();
+}
+#endif
+
 static void LoadNVRAM(IEmulator *Emu)
 {
   CBlockFile  NVRAM;
@@ -1200,7 +1262,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       if (!paused && ++s_nvramFrames >= 600)
       {
         s_nvramFrames = 0;
-        SaveNVRAM(Emu, true);
+        AutosaveNVRAM(Emu);
       }
     }
 #endif
@@ -1567,16 +1629,28 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       s_swap += s_ps5SwapTicks;
       s_rest += now - ps5RunEnd;
       s_ps5SwapTicks = 0;
-      if (total > s_worst)
-        s_worst = total;
+      // the worst frame's own breakdown, to tell what a drop was
+      static uint64_t s_prevSections[10], s_worstSections[10];
+      static FrameTimings s_worstTimings;
+      static uint64_t s_worstRun = 0;
+      FrameTimings t = {};
       if (CModel3 *M = dynamic_cast<CModel3 *>(Emu))
       {
-        FrameTimings t = M->GetTimings();
+        t = M->GetTimings();
         s_ppc += t.ppcTicks;
         s_render += t.renderTicks;
         s_snd += t.sndTicks;
         s_m3frame += t.frameTicks;
       }
+      if (total > s_worst)
+      {
+        s_worst = total;
+        s_worstTimings = t;
+        s_worstRun = ps5RunEnd - ps5FrameStart;
+        for (int i = 0; i < 10; i++)
+          s_worstSections[i] = g_ps5RenderSectionUs[i] - s_prevSections[i];
+      }
+      memcpy(s_prevSections, g_ps5RenderSectionUs, sizeof(s_prevSections));
       if (now - s_start >= 2 * s_perfCounterFrequency && s_frames && !paused)
       {
         double ms = 1000.0 / double(s_perfCounterFrequency);
@@ -1595,7 +1669,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
                g_ps5RenderSectionUs[4] / n / 1000.0, g_ps5RenderSectionUs[5] / n / 1000.0,
                g_ps5RenderSectionUs[6] / n / 1000.0, g_ps5RenderSectionUs[7] / n / 1000.0,
                g_ps5RenderSectionUs[8] / n / 1000.0, g_ps5RenderSectionUs[9] / n / 1000.0);
+        printf("[ps5-worst] frame=%.1f run=%.1f | m3 ppc=%.1f render=%.1f snd=%.1f | 2d-pre=%.1f 2d-bottom=%.1f 3d-render=%.1f 2d-top=%.1f aa=%.1f ms\n",
+               double(s_worst) * ms, double(s_worstRun) * ms, double(s_worstTimings.ppcTicks), double(s_worstTimings.renderTicks), double(s_worstTimings.sndTicks),
+               s_worstSections[2] / 1000.0, s_worstSections[3] / 1000.0, s_worstSections[4] / 1000.0, s_worstSections[5] / 1000.0, s_worstSections[8] / 1000.0);
         memset(g_ps5RenderSectionUs, 0, sizeof(g_ps5RenderSectionUs));
+        memset(s_prevSections, 0, sizeof(s_prevSections));
         if (ps5_driver_wait_sites)
         {
           static unsigned long long s_prevNs[4], s_prevN[4];
@@ -1654,6 +1732,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #endif // SUPERMODEL_DEBUGGER
 
   // Save NVRAM
+#ifdef SUPERMODEL_PS5
+  WaitNVRAMWriter();
+#endif
   SaveNVRAM(Emu);
 
   // Close audio

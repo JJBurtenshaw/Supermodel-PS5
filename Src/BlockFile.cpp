@@ -240,6 +240,21 @@ Result CBlockFile::Create(const std::string &file, const std::string &headerName
   return Result::OKAY;
 }
   
+Result CBlockFile::Create(FILE *stream, const std::string &headerName, const std::string &comment)
+{
+  fp = stream;
+  if (NULL == fp)
+    return Result::FAIL;
+  mode = 'w';
+  WriteBlockHeader(headerName, comment);
+  return Result::OKAY;
+}
+
+long CBlockFile::Tell(void)
+{
+  return fp != nullptr ? ftell(fp) : 0;
+}
+
 Result CBlockFile::Load(const std::string &file)
 {
   fp = fopen(file.c_str(), "rb");
