@@ -3007,6 +3007,15 @@ Result CModel3::Init(const Game &game, const ROMSet &rom_set)
   }
   else
   {
+    // A wheel or joystick game whose zip lacks the drive board ROM may wait
+    // at boot for the board (Star Wars Trilogy: WAIT SETUP THIS FEEDBACK LEVER.)
+    if (game.driveboard_type == Game::DRIVE_BOARD_WHEEL || game.driveboard_type == Game::DRIVE_BOARD_JOYSTICK)
+    {
+      ErrorLog("No drive board ROM (driveboard_program) in the ROM set: the %s board is not emulated.",
+               game.driveboard_type == Game::DRIVE_BOARD_WHEEL ? "wheel" : "joystick");
+      printf("[ps5] drive board ROM missing from the ROM set: the %s board is not emulated\n",
+             game.driveboard_type == Game::DRIVE_BOARD_WHEEL ? "wheel" : "joystick");
+    }
     // Dummy drive board (presents itself as not attached)
     DriveBoard = new CDriveBoard(m_config);
     if (DriveBoard->Init() != Result::OKAY)
