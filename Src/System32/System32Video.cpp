@@ -1241,7 +1241,7 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
         if (pix == 0 && laynum != BACKGROUND)
           continue;
         const uint16_t c = (laynum == BACKGROUND && under[x] != 0xFFFF) ? m_mem.paletteRAM[screen][under[x]] : LayerColor(*layerInfo[laynum], pix);
-        dst[x] = 0xFF000000 | (uint32_t((c & 0x1F) << 3) << 16) | (uint32_t(((c >> 5) & 0x1F) << 3) << 8) | uint32_t(((c >> 10) & 0x1F) << 3);
+        dst[x] = 0xFF000000 | (uint32_t(((c >> 10) & 0x1F) << 3) << 16) | (uint32_t(((c >> 5) & 0x1F) << 3) << 8) | uint32_t((c & 0x1F) << 3);   // R, G, B, A bytes
       }
     }
   }
