@@ -3170,10 +3170,10 @@ inline int CSHARC::IF_CONDITION_CODE(int cond)
 		case 0x06:  return (m_core->astat & MN);      /* MS */
 		case 0x07:  return (m_core->astat & SV);      /* SV */
 		case 0x08:  return (m_core->astat & SZ);      /* SZ */
-		case 0x09:  return (m_core->flag[0] != 0);    /* FLAG0 */
-		case 0x0a:  return (m_core->flag[1] != 0);    /* FLAG1 */
-		case 0x0b:  return (m_core->flag[2] != 0);    /* FLAG2 */
-		case 0x0c:  return (m_core->flag[3] != 0);    /* FLAG3 */
+		case 0x09:  if (m_core->flag[0]) NoteFlagPoll(0); return (m_core->flag[0] != 0);    /* FLAG0 */
+		case 0x0a:  if (m_core->flag[1]) NoteFlagPoll(1); return (m_core->flag[1] != 0);    /* FLAG1 */
+		case 0x0b:  if (m_core->flag[2]) NoteFlagPoll(2); return (m_core->flag[2] != 0);    /* FLAG2 */
+		case 0x0c:  if (m_core->flag[3]) NoteFlagPoll(3); return (m_core->flag[3] != 0);    /* FLAG3 */
 		case 0x0d:  return (m_core->astat & BTF);     /* TF */
 		case 0x0e:  return 0;                         /* BM */
 		case 0x0f:  return (m_core->curlcntr != 1);   /* NOT LCE */
@@ -3186,10 +3186,10 @@ inline int CSHARC::IF_CONDITION_CODE(int cond)
 		case 0x16:  return !(m_core->astat & MN);     /* NOT MS */
 		case 0x17:  return !(m_core->astat & SV);     /* NOT SV */
 		case 0x18:  return !(m_core->astat & SZ);     /* NOT SZ */
-		case 0x19:  return (m_core->flag[0] == 0);    /* NOT FLAG0 */
-		case 0x1a:  return (m_core->flag[1] == 0);    /* NOT FLAG1 */
-		case 0x1b:  return (m_core->flag[2] == 0);    /* NOT FLAG2 */
-		case 0x1c:  return (m_core->flag[3] == 0);    /* NOT FLAG3 */
+		case 0x19:  if (m_core->flag[0]) NoteFlagPoll(0); return (m_core->flag[0] == 0);    /* NOT FLAG0 */
+		case 0x1a:  if (m_core->flag[1]) NoteFlagPoll(1); return (m_core->flag[1] == 0);    /* NOT FLAG1 */
+		case 0x1b:  if (m_core->flag[2]) NoteFlagPoll(2); return (m_core->flag[2] == 0);    /* NOT FLAG2 */
+		case 0x1c:  if (m_core->flag[3]) NoteFlagPoll(3); return (m_core->flag[3] == 0);    /* NOT FLAG3 */
 		case 0x1d:  return !(m_core->astat & BTF);    /* NOT TF */
 		case 0x1e:  return 1;                         /* NOT BM */
 		case 0x1f:  return 1;                         /* TRUE */
@@ -3210,10 +3210,10 @@ inline int CSHARC::DO_CONDITION_CODE(int cond)
 		case 0x06:  return (m_core->astat & MN);      /* MS */
 		case 0x07:  return (m_core->astat & SV);      /* SV */
 		case 0x08:  return (m_core->astat & SZ);      /* SZ */
-		case 0x09:  return (m_core->flag[0] != 0);    /* FLAG0 */
-		case 0x0a:  return (m_core->flag[1] != 0);    /* FLAG1 */
-		case 0x0b:  return (m_core->flag[2] != 0);    /* FLAG2 */
-		case 0x0c:  return (m_core->flag[3] != 0);    /* FLAG3 */
+		case 0x09:  if (m_core->flag[0]) NoteFlagPoll(0); return (m_core->flag[0] != 0);    /* FLAG0 */
+		case 0x0a:  if (m_core->flag[1]) NoteFlagPoll(1); return (m_core->flag[1] != 0);    /* FLAG1 */
+		case 0x0b:  if (m_core->flag[2]) NoteFlagPoll(2); return (m_core->flag[2] != 0);    /* FLAG2 */
+		case 0x0c:  if (m_core->flag[3]) NoteFlagPoll(3); return (m_core->flag[3] != 0);    /* FLAG3 */
 		case 0x0d:  return (m_core->astat & BTF);     /* TF */
 		case 0x0e:  return 0;                         /* BM */
 		case 0x0f:  return (m_core->curlcntr == 1);   /* LCE */
@@ -3226,10 +3226,10 @@ inline int CSHARC::DO_CONDITION_CODE(int cond)
 		case 0x16:  return !(m_core->astat & MN);     /* NOT MS */
 		case 0x17:  return !(m_core->astat & SV);     /* NOT SV */
 		case 0x18:  return !(m_core->astat & SZ);     /* NOT SZ */
-		case 0x19:  return (m_core->flag[0] == 0);    /* NOT FLAG0 */
-		case 0x1a:  return (m_core->flag[1] == 0);    /* NOT FLAG1 */
-		case 0x1b:  return (m_core->flag[2] == 0);    /* NOT FLAG2 */
-		case 0x1c:  return (m_core->flag[3] == 0);    /* NOT FLAG3 */
+		case 0x19:  if (m_core->flag[0]) NoteFlagPoll(0); return (m_core->flag[0] == 0);    /* NOT FLAG0 */
+		case 0x1a:  if (m_core->flag[1]) NoteFlagPoll(1); return (m_core->flag[1] == 0);    /* NOT FLAG1 */
+		case 0x1b:  if (m_core->flag[2]) NoteFlagPoll(2); return (m_core->flag[2] == 0);    /* NOT FLAG2 */
+		case 0x1c:  if (m_core->flag[3]) NoteFlagPoll(3); return (m_core->flag[3] == 0);    /* NOT FLAG3 */
 		case 0x1d:  return !(m_core->astat & BTF);    /* NOT TF */
 		case 0x1e:  return 1;                         /* NOT BM */
 		case 0x1f:  return 0;                         /* FALSE (FOREVER) */

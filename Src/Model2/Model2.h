@@ -77,6 +77,7 @@
 #include "Graphics/Model1Render.h"
 #include "Game.h"
 #include "Util/NewConfig.h"
+#include "OSD/Thread.h"
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -354,6 +355,15 @@ private:
   CModel1Render::VideoFrame m_video;
   Model2::CVideo::Memory m_videoMemory;     // what the renderer reads textures and colours from
   Timings   m_timings;
+  // Sound runs on its own thread while the frame is drawn (MultiThreaded):
+  // RunFrame() starts it after the CPUs' frame and waits for it before it
+  // returns, so it never runs alongside the CPUs
+  void RunSoundFrame(void);
+  void SoundThread(void);
+  void StopSoundThread(void);
+  std::thread m_soundThread;
+  Thread::Semaphore m_soundGo, m_soundDone;
+  bool m_soundThreadQuit = false;
   bool      m_softwareRender = false;       // MAME's software rasterizer instead of the GPU
 
   // Interrupts and timers

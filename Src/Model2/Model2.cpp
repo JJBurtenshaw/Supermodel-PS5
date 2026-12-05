@@ -43,6 +43,7 @@
 #include "Util/Format.h"
 #include <algorithm>
 #include <chrono>
+#include <system_error>
 #if defined(__x86_64__) || defined(_M_X64)
 #include <x86intrin.h>
 #endif
@@ -194,6 +195,8 @@ uint32_t CModel2::FIFOPop(CFIFO &fifo, CPUID reader, CPUID writer)
 
   uint32_t t = fifo.values.front();
   fifo.values.pop_front();
+  if (reader == CPU_COPRO && m_model2b)
+    m_sharc.ClearFlagPoll();
   if (!fifo.extra.empty())
   {
     fifo.values.push_back(fifo.extra.front());
@@ -2622,6 +2625,15 @@ void CModel2::RunLine(void)
       int cycles = (int) std::max<int64_t>(1, (limit - m_time[cpu] + unit - 1) / unit);
       int done = m_model2c ? m_tgpx4.Run(cycles) : m_model2b ? m_sharc.Run(cycles) : m_tgp.Run(cycles);
       m_time[cpu] += int64_t(std::max(done, 1)) * unit;
+      if (m_model2b && m_sharc.FlagPollIdle())
+      {
+        m_sharc.ClearFlagPoll();
+        if (m_fifoIn.values.empty() && !m_emptyTriggered[0])
+        {
+          m_emptyTriggered[0] = true;
+          Halt(CPU_COPRO);
+        }
+      }
       m_timings.copro += NowUs() - t0;
       m_timings.coproRuns++;
     }
@@ -2836,12 +2848,14 @@ void CModel2::RunFrame(void)
       m_model2c ? (unsigned) m_tgpx4.GetPC() : m_model2b ? (unsigned) m_sharc.GetPC() : (unsigned) m_tgp.GetPC(), m_halted[CPU_COPRO] ? " (halted)" : "", m_coproHeld ? " (held)" : "",
       (unsigned) m_fifoIn.values.size(), (unsigned) m_fifoOut.values.size(), m_intReq, m_intEna, m_videoControl, m_geoReadAddress, m_geoWriteAddress);
 
+  // Sound: on its thread while the frame is drawn below, else here
+  const bool soundThread = m_soundThread.joinable();
+  if (soundThread)
+    m_soundGo.Post();
+  else
   {
     const uint64_t t0 = NowUs();
-    if (m_soundBoard)
-      m_soundBoard->RunFrame();
-    if (m_m1SoundBoard && !m_m1SoundMixer)
-      m_m1SoundBoard->RunFrame();     // (mixed in by the SCSP board otherwise)
+    RunSoundFrame();
     m_timings.sound += NowUs() - t0;
   }
 
@@ -2870,11 +2884,47 @@ void CModel2::RunFrame(void)
     RenderFrame();
     m_timings.render += NowUs() - t0;
   }
+  if (soundThread)
+  {
+    // (sound: the time the frame waited for it)
+    const uint64_t t0 = NowUs();
+    m_soundDone.Wait();
+    m_timings.sound += NowUs() - t0;
+  }
   const uint64_t ticks = NowUs() - frameStart, us = ClockUs() - frameStartUs;
   if (ticks)
     for (uint64_t *t : { &m_timings.i960, &m_timings.copro, &m_timings.tiles, &m_timings.geo, &m_timings.build, &m_timings.sound, &m_timings.render })
       *t = uint64_t(double(*t) * double(us) / double(ticks));
   m_timings.frame = us;
+}
+
+void CModel2::RunSoundFrame(void)
+{
+  if (m_soundBoard)
+    m_soundBoard->RunFrame();
+  if (m_m1SoundBoard && !m_m1SoundMixer)
+    m_m1SoundBoard->RunFrame();     // (mixed in by the SCSP board otherwise)
+}
+
+void CModel2::SoundThread(void)
+{
+  for (;;)
+  {
+    m_soundGo.Wait();
+    if (m_soundThreadQuit)
+      return;
+    RunSoundFrame();
+    m_soundDone.Post();
+  }
+}
+
+void CModel2::StopSoundThread(void)
+{
+  if (!m_soundThread.joinable())
+    return;
+  m_soundThreadQuit = true;
+  m_soundGo.Post();
+  m_soundThread.join();
 }
 
 void CModel2::RenderFrame(void)
@@ -3537,6 +3587,11 @@ Result CModel2::Init(const Game &game, const ROMSet &rom_set)
     m_fifoIn.size = m_fifoOut.size = 16;
     m_sharc.AttachBus(this);
     m_sharc.SetBootMode(CSHARC::BOOT_MODE_HOST);
+    // Idle skip: the SHARC waits for the i960's next command by polling its
+    // "FIFO in empty" flag. After a few polls on an empty FIFO it's halted
+    // until the next push (it resumes at the push's time, as if it had spun)
+    if (m_config["IdleSkip"].ValueAsDefault<bool>(true) && getenv("SUPERMODEL_MODEL2_NO_IDLESKIP") == nullptr)
+      m_sharc.SetFlagPollLimit(0, 16);
     m_geoCompare = getenv("SUPERMODEL_MODEL2_GEO_COMPARE") != nullptr;
     m_geoLLE = !m_config["HighLevelGeometrizer"].ValueAsDefault<bool>(true) || getenv("SUPERMODEL_MODEL2_GEO_LLE") != nullptr || m_geoCompare;
     m_geoBus.board = this;
@@ -3707,6 +3762,19 @@ Result CModel2::Init(const Game &game, const ROMSet &rom_set)
   std::cout << "    Extra Hardware: " << Util::Format(", ").Join(extra_hw) << std::endl;
   std::cout << std::endl;
 
+  if ((m_soundBoard || m_m1SoundBoard) && m_config["MultiThreaded"].ValueAsDefault<bool>(true) && !m_soundThread.joinable())
+  {
+    try
+    {
+      m_soundThreadQuit = false;
+      m_soundThread = Thread::Start("Model2Sound", [this] { SoundThread(); });
+    }
+    catch (const std::system_error &e)
+    {
+      ErrorLog("Model 2: no sound thread (%s), sound runs on the main thread.", e.what());
+    }
+  }
+
   InfoLog("Model 2: %s initialized.", m_game.title.c_str());
   return Result::OKAY;
 }
@@ -3723,4 +3791,5 @@ CModel2::CModel2(Util::Config::Node &config, CInputs *inputs, COutputs *outputs,
 
 CModel2::~CModel2(void)
 {
+  StopSoundThread();
 }
