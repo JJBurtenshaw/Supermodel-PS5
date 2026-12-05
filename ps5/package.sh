@@ -64,12 +64,14 @@ if [[ ${LINK_LIBC_A:-1} == 0 ]]; then
 fi
 # The payload SDK's libc.a is meant for payloads: many of its members (mmap,
 # thr_*, ...) issue raw syscalls, which a native title may not make and which
-# end in SYSTEM_ILLEGAL_FUNCTION_CALL. Put the system module stubs first so
-# every symbol libkernel or libSceLibcInternal exports is imported from them,
-# and libc.a only fills in what the system modules lack.
-replace_once "$stage/tools/build.sh" '-e _start -o "$build/llvm-pie.elf" -L"$sdk_root/target/lib" "${link_inputs[@]}" \
-    --as-needed "$sdk_root"/target/lib/*.so' '-e _start -o "$build/llvm-pie.elf" -L"$sdk_root/target/lib" \
-    --as-needed "$sdk_root"/target/lib/*.so "${link_inputs[@]}"'
+# end in SYSTEM_ILLEGAL_FUNCTION_CALL. Put libkernel's stub ahead of the
+# runtime archives so every kernel call it exports is imported from it. Only
+# libkernel moves: other system stubs (libSceGLSlimVSH's EGL/GL,
+# libSceLibcInternal's C++ runtime) must not shadow the static libraries.
+replace_once "$stage/tools/build.sh" 'link_inputs+=(
+    --start-group' 'link_inputs+=(
+    "$sdk_root/target/lib/libkernel.so"
+    --start-group'
 cp "$stage/tooling/native/ps5-pie.ld" "$stage/tooling/native/ps5-pie-base.ld"
 cp "$DRIVER/native-app/ps5-pie.ld" "$DRIVER/native-app/app-symbols.map" "$stage/tooling/native/"
 for name in libSceAgc.so libSceAgcDriver.so; do
