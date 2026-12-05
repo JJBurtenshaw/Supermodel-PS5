@@ -11,7 +11,7 @@ on:
         description: ps5-opengl commit or tag to build
         default: 6b6bb2039f741287ed7f1bc6bc4b2c589709a0ba
       variant:
-        description: "stock, or async (ps5/patches/ps5-opengl-async.patch: queued multi-draws, prep workers)"
+        description: "stock; async (ps5/patches/ps5-opengl-async.patch: queued multi-draws, prep workers); or fast (async plus ps5-opengl-fast-tiling.patch)"
         default: stock
   push:
     branches: [main]
@@ -63,8 +63,11 @@ jobs:
           git -C driver fetch -q --depth 1 origin "$DRIVER_REF"
           git -C driver checkout -q FETCH_HEAD
           git -C driver log -1 --format='%H %ci %s'
-          if [[ $VARIANT == async ]]; then
+          if [[ $VARIANT == async || $VARIANT == fast ]]; then
             git -C driver apply --verbose "$GITHUB_WORKSPACE/supermodel/ps5/patches/ps5-opengl-async.patch"
+          fi
+          if [[ $VARIANT == fast ]]; then
+            git -C driver apply --verbose "$GITHUB_WORKSPACE/supermodel/ps5/patches/ps5-opengl-fast-tiling.patch"
           fi
 
       - uses: actions/cache@v4
@@ -88,7 +91,7 @@ jobs:
       # mip blits for every size, and no per-draw profiling counters (the SDK sets the
       # shader cache build id itself).
       - name: Build the OpenGL 4.6 SDK (async variant)
-        if: env.VARIANT == 'async'
+        if: env.VARIANT != 'stock'
         working-directory: driver
         env:
           PS5_ASYNC_NATIVE_PREP: "1"
