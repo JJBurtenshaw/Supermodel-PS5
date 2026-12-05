@@ -57,7 +57,7 @@ public:
     enum { SPRITE_RECORD_INTS = 40, SPRITE_RAM_WORDS = 0x8000, MAX_SPRITE_NEIGHBOURS = 8 };
     int width = 320;                      // 320 or 416, x 224
     bool displayEnable = false;
-    std::vector<uint32_t> layers;         // NUM_LAYERS slices of width x 224, 0xAARRGGBB (5 bit colours << 3), alpha 0 = transparent
+    std::vector<uint32_t> layers;         // NUM_LAYERS slices of width x 224, R, G, B, A bytes (0xAABBGGRR: 5 bit colours << 3), alpha 0 = transparent
     unsigned usedSlices = ~0u;            // the slices the mixer reads (the others aren't uploaded)
     const uint16_t *palette = nullptr;    // 0x4000 entries
 

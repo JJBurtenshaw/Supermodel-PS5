@@ -575,7 +575,7 @@ bool CSystem32Render::InitGPU()
   const GLint filter = m_upscaleMode == UpscaleMode::Nearest ? GL_NEAREST : GL_LINEAR;
   glGenTextures(1, &m_layers);
   glBindTexture(GL_TEXTURE_2D_ARRAY, m_layers);
-  glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 320, 224, GPUFrame::NUM_LAYERS, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, nullptr);
+  glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 320, 224, GPUFrame::NUM_LAYERS, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
   m_layersWidth = 320;
   glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, filter);
   glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, filter);
@@ -846,18 +846,20 @@ void CSystem32Render::DrawGPUFrame(const GPUFrame &f, SpriteState &s, bool flipY
   glBindTexture(GL_TEXTURE_2D_ARRAY, m_layers);
   if (f.width != m_layersWidth)   // the texture is the frame's size, so the filters clamp at its edges
   {
-    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, f.width, 224, GPUFrame::NUM_LAYERS, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, nullptr);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, f.width, 224, GPUFrame::NUM_LAYERS, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     m_layersWidth = f.width;
   }
   // through a pixel buffer (the PS5's driver converts a plain upload to its
-  // texture layout on the CPU, a pixel at a time), only the slices in use
+  // texture layout on the CPU, a pixel at a time), in the texture's own byte
+  // order (RGBA: a BGRA upload is converted on the CPU even from a pixel
+  // buffer, after waiting for the GPU), only the slices in use
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   const size_t sliceBytes = size_t(f.width) * 224 * 4;
   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, m_uploadBuffer);
   glBufferData(GL_PIXEL_UNPACK_BUFFER, sliceBytes * GPUFrame::NUM_LAYERS, f.layers.data(), GL_STREAM_DRAW);
   for (int slice = 0; slice < GPUFrame::NUM_LAYERS; slice++)
     if (f.usedSlices & (1 << slice))
-      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, slice, f.width, 224, 1, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, reinterpret_cast<const void *>(sliceBytes * slice));
+      glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, slice, f.width, 224, 1, GL_RGBA, GL_UNSIGNED_BYTE, reinterpret_cast<const void *>(sliceBytes * slice));
   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
   glActiveTexture(GL_TEXTURE0 + UNIT_TAPS);
   glBindTexture(GL_TEXTURE_2D, s.taps[s.front]);
