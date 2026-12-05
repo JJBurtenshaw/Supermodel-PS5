@@ -28,6 +28,9 @@
 // having 2 sets of shaders to maintain is really less than ideal
 // but hopefully not too many breaking changes at this point
 
+#ifdef SUPERMODEL_PS5
+extern int g_ps5Test3D;
+#endif
 namespace New3D {
 
 namespace {
@@ -667,8 +670,18 @@ void R3DShader::SetViewportUniforms(const Viewport *vp)
 	glUniform3fv(m_locLighting, 2, vp->lightingParams);
 	glUniform1i(m_locSunClamp, vp->sunClamp);
 	glUniform1i(m_locIntensityClamp, vp->intensityClamp);
+#ifdef SUPERMODEL_PS5
+	if (g_ps5Test3D == 6) {
+		const float noEllipse[4] = { -100000.f, -100000.f, 1.f, 1.f };
+		const float noRange[2] = { 1e30f, 0.f };
+		glUniform4fv(m_locSpotEllipse, 1, noEllipse);
+		glUniform2fv(m_locSpotRange, 1, noRange);
+	} else
+#endif
+	{
 	glUniform4fv(m_locSpotEllipse, 1, vp->spotEllipse);
 	glUniform2fv(m_locSpotRange, 1, vp->spotRange);
+	}
 	glUniform3fv(m_locSpotColor, 1, vp->spotColor);
 	glUniform3fv(m_locSpotFogColor, 1, vp->spotFogColor);
 

@@ -40,6 +40,14 @@
 
 #define NEAR_PLANE 1e-3f
 
+#ifdef SUPERMODEL_PS5
+// PS5 test switch, changed live from the menu: 0 normal, 1 no scroll fog, 2 no ambient fog,
+// 3 no fog layers, 4 no stencil test, 5 no depth test, 6 no spotlight
+int g_ps5Test3D = 0;
+static unsigned s_ps5ScrollFogDraws = 0;
+static float s_ps5ScrollFog[4] = {};
+#endif
+
 namespace New3D {
 
 CNew3D::CNew3D(const Util::Config::Node &config, const std::string& gameName) : 
@@ -495,6 +503,10 @@ void CNew3D::DrawScrollFog()
 
 					glViewport(vp.x, vp.y, vp.width, vp.height);
 
+#ifdef SUPERMODEL_PS5
+					s_ps5ScrollFogDraws++;
+					memcpy(s_ps5ScrollFog, rgba, sizeof(rgba));
+#endif
 					m_r3dScrollFog.DrawScrollFog(rgba, fogAttentuation, n.viewport.fogAmbient, n.viewport.spotFogColor, n.viewport.spotEllipse);
 					break;
 				}
@@ -703,6 +715,10 @@ void CNew3D::SetRenderStates()
 
 	glEnable		(GL_STENCIL_TEST);
 	glStencilMask	(0xFF);
+#ifdef SUPERMODEL_PS5
+	if (g_ps5Test3D == 4) glDisable(GL_STENCIL_TEST);
+	if (g_ps5Test3D == 5) glDepthFunc(GL_ALWAYS);
+#endif
 
 	glBlendFunc		(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glDisable		(GL_BLEND);
@@ -792,8 +808,13 @@ void CNew3D::RenderFrame(void)
 	m_r3dFrameBuffers.ClearColour();
 	m_r3dFrameBuffers.Bind(false);
 
+#ifdef SUPERMODEL_PS5
+	if (g_ps5Test3D != 2 && g_ps5Test3D != 3) DrawAmbientFog();
+	if (g_ps5Test3D != 1 && g_ps5Test3D != 3) DrawScrollFog();
+#else
 	DrawAmbientFog();
 	DrawScrollFog();								// fog layer if applicable must be drawn here
+#endif
 
 	// As the Real3D: every polygon in one pass, in the game's order. Translucent pixels are drawn on their layer's
 	// half of a checkerboard (see WriteOutputs() in R3DShaderCommon.h) and blended with their neighbours by Draw()
@@ -853,9 +874,10 @@ void CNew3D::RenderFrame(void)
 				}
 			}
 			GLenum err = glGetError();
-			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d mxcsr=%04x\n",
+			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d mxcsr=%04x scrollfog=%u (%.2f %.2f %.2f a%.2f) test=%d\n",
 				viewports, models, emptyModels, meshes, verts, m_polyBufferRom.size(), m_polyBufferRam.size(),
-				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling, _mm_getcsr());
+				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling, _mm_getcsr(), s_ps5ScrollFogDraws, s_ps5ScrollFog[0], s_ps5ScrollFog[1], s_ps5ScrollFog[2], s_ps5ScrollFog[3], g_ps5Test3D);
+			s_ps5ScrollFogDraws = 0;
 			fflush(stdout);
 		}
 	}

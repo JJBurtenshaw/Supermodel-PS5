@@ -34,6 +34,8 @@
 #include "Pkgs/stb_image.h"
 #include "PS5Logo.h"
 
+extern int g_ps5Test3D;   // Src/Graphics/New3D/New3D.cpp
+
 namespace
 {
   SDL_Window *s_window = nullptr;
@@ -376,6 +378,19 @@ namespace
       { "Multi-threaded", "MultiThreaded", { "Off", "On" }, 1 },
       { "GPU multi-threaded", "GPUMultiThreaded", { "Off", "On" }, 1 },
     };
+    {
+      // live: the 3D renderer reads it every frame (New3D.cpp)
+      static const char *tests[] = { "Normal", "No scroll fog", "No ambient fog", "No fog layers",
+                                     "No stencil test", "No depth test", "No spotlight" };
+      const int n = int(sizeof(tests) / sizeof(tests[0]));
+      ImGui::Spacing();
+      ImGui::TextDisabled("3D test (changes at once, not saved)");
+      if (int d = ValueRow("3D test", tests[g_ps5Test3D]))
+      {
+        g_ps5Test3D = (g_ps5Test3D + d + n) % n;
+        printf("[ps5-menu] 3D test: %s\n", tests[g_ps5Test3D]);
+      }
+    }
     ImGui::Spacing();
     ImGui::TextDisabled("Debug (used from the next game start)");
     for (auto &r : rows)
