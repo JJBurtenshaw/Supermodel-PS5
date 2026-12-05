@@ -13,6 +13,7 @@
 #include <cerrno>
 
 #include <algorithm>
+#include <map>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -193,6 +194,7 @@ namespace
     ImGuiIO &io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(width, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, io.DisplaySize.y - 60));   // taller pages scroll
     if (s_focusFirst > 0)
       ImGui::SetNextWindowFocus();
     return ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -345,11 +347,54 @@ namespace
     }
   }
 
+  // Temporary test switches, saved to Supermodel.ini and used from the next
+  // game start (the renderers read them when a game starts). The rows show
+  // the saved choice.
+  std::map<std::string, int> s_debugChoice;
+
+  void DebugRows(const PS5Menu::Context &ctx)
+  {
+    Util::Config::Node &cfg = *ctx.config;
+    struct Debug { const char *label, *key; std::vector<const char *> names; int def; };
+    static const Debug rows[] = {
+      { "Batched draws", "BatchedDraws", { "Off", "Multi-draw", "Indirect" }, 1 },
+      { "Quad rendering", "QuadRendering", { "Off", "On" }, 0 },
+      { "2D upload buffer", "UploadBuffer2D", { "Off", "On" }, 1 },
+      { "Multi-threaded", "MultiThreaded", { "Off", "On" }, 1 },
+      { "GPU multi-threaded", "GPUMultiThreaded", { "Off", "On" }, 1 },
+    };
+    ImGui::Spacing();
+    ImGui::TextDisabled("Debug (used from the next game start)");
+    for (auto &r : rows)
+    {
+      auto it = s_debugChoice.find(r.key);
+      if (it == s_debugChoice.end())
+      {
+        const Util::Config::Node *n = cfg.TryGet(r.key);
+        int v = r.def;
+        if (n)
+          v = r.names.size() == 2 ? int(n->ValueAs<bool>()) : n->ValueAs<int>();
+        it = s_debugChoice.emplace(r.key, v).first;
+      }
+      int n = int(r.names.size());
+      int v = std::max(0, std::min(n - 1, it->second));
+      int d = ValueRow(r.label, r.names[v]);
+      if (d)
+      {
+        v = (v + d + n) % n;
+        it->second = v;
+        Save(ctx, r.key, std::to_string(v));
+        PS5Menu::SetStatus(std::string(r.label) + ": used from the next game start");
+      }
+    }
+  }
+
   void DrawSettings(const PS5Menu::Context &ctx)
   {
     Heading("Settings");
     FocusHere(&s_focusFirst);
     SettingsRows(ctx);
+    DebugRows(ctx);
 
     if (Row("Back") || BackPressed())
       SetPage(Page::Main);
@@ -1633,6 +1678,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
   bool editShare = false, editFolder = false;
   s_status.clear();
   s_refreshChoice = 0.0f;
+  s_debugChoice.clear();
   StartInput();
 
   auto setPage = [&](MPage p, int row) {
@@ -1663,6 +1709,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
     float width = page == MPage::Main ? 820.0f : 1240.0f;
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(std::min(width, io.DisplaySize.x - 80), 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(io.DisplaySize.x, io.DisplaySize.y - 60));   // taller pages scroll
     if (focusPending > 0)
       ImGui::SetNextWindowFocus();
     ImGui::Begin("##mainmenu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -1719,6 +1766,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
         if (ValueRow("NFS ROM folder", nfsFolder.empty() ? "(search)" : nfsFolder.c_str()))
           editFolder = true;
       }
+      DebugRows(ctx);
       ImGui::Spacing();
       if (Row("Back") || BackPressed())
         setPage(MPage::Main, 1);
