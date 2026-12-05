@@ -322,8 +322,24 @@ static Result CreateGLScreen(bool coreContext, const std::string &caption, bool 
   }
 
   // Set video mode
+#ifdef SUPERMODEL_PS5
+  {
+    // The PS5 OpenGL driver's SDL backend takes exactly one 1920x1080 OpenGL
+    // window that is not resizable; full screen is implicit.
+    char msg[160];
+    snprintf(msg, sizeof(msg), "CreateGLScreen: SDL_CreateWindow requested %ux%u fullscreen=%d core=%d",
+             *xResPtr, *yResPtr, fullScreen ? 1 : 0, coreContext ? 1 : 0);
+    PS5_CRUMB(msg);
+    *xResPtr = 1920;
+    *yResPtr = 1080;
+    s_window = SDL_CreateWindow(caption.c_str(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 1920, 1080, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
+    if (s_window == nullptr)
+      PS5_CRUMB((std::string("CreateGLScreen: SDL_CreateWindow failed: ") + SDL_GetError()).c_str());
+  }
+#else
   PS5_CRUMB("CreateGLScreen: SDL_CreateWindow");
   s_window = SDL_CreateWindow(caption.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, *xResPtr, *yResPtr, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | (fullScreen ? SDL_WINDOW_FULLSCREEN : 0));
+#endif
   if (nullptr == s_window)
   {
     ErrorLog("Unable to create an OpenGL display: %s\n", SDL_GetError());
@@ -338,6 +354,10 @@ static Result CreateGLScreen(bool coreContext, const std::string &caption, bool 
   // Create OpenGL context
   PS5_CRUMB("CreateGLScreen: SDL_GL_CreateContext");
   SDL_GLContext context = SDL_GL_CreateContext(s_window);
+#ifdef SUPERMODEL_PS5
+  if (nullptr == context)
+    PS5_CRUMB((std::string("CreateGLScreen: SDL_GL_CreateContext failed: ") + SDL_GetError()).c_str());
+#endif
   if (nullptr == context)
   {
     ErrorLog("Unable to create OpenGL context: %s\n", SDL_GetError());
