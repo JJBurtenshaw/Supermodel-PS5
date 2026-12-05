@@ -11,7 +11,7 @@
  *     previous one kept as console.prev.txt) so console output can be fetched
  *     over FTP.
  *  3. Seeds <root>/Config with the default Games.xml, Music.xml and
- *     Supermodel.ini shipped in the app (/app0/Config) when they are missing.
+ *     Supermodel.ini shipped in the app (/app0/assets/Config) when they are missing.
  *  4. Reads arguments from <root>/args.txt (one per line or space separated,
  *     '#' starts a comment). Without that file it boots <root>/ROMs/scud.zip
  *     when present, otherwise the built-in ROM picker.
@@ -107,11 +107,11 @@ int main(int, char **)
   mkdir(configDir.c_str(), 0777);
   mkdir((root + "/ROMs").c_str(), 0777);
   for (const char *name : { "Games.xml", "Music.xml", "Supermodel.ini" })
-    CopyIfMissing(std::string("/app0/Config/") + name, configDir + "/" + name);
+    CopyIfMissing(std::string("/app0/assets/Config/") + name, configDir + "/" + name);
   const std::string assetsDir = root + "/Assets";
   mkdir(assetsDir.c_str(), 0777);
   for (const char *name : { "p1crosshair.bmp", "p2crosshair.bmp" })
-    CopyIfMissing(std::string("/app0/Assets/") + name, assetsDir + "/" + name);
+    CopyIfMissing(std::string("/app0/assets/Assets/") + name, assetsDir + "/" + name);
 
   std::vector<std::string> args = { "supermodel" };
   const std::string argsFile = root + "/args.txt";

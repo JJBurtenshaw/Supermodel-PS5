@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Link Supermodel for PS5 and assemble the native folder app.
+#
+# Follows the PS5 OpenGL SDL2 integration recipe (integration/SDL2/folder.py in
+# ps5-opengl): the starter kit's native-app tooling links and signs, the driver
+# supplies app_heap.c/runtime_shims.c, its linker script and its malloc wrap set.
+#
+# Usage: ps5/package.sh
+# Environment:
+#   KIT                PS5 Native SDL2 Starter checkout, after "make deps"
+#   DRIVER             ps5-opengl source checkout (for native-app/ files)
+#   PS5_OPENGL_PREFIX  installed OpenGL 4.6 SDK (ps5-opengl-gl46/)
+#   SDL2_LIB           libSDL2.a built with the driver's SDL2 bridge
+#   TITLE_ID           default PPSA99030
+#   VERSION            default 0.1.0 (goes into the title name and delivery zip)
+set -Eeuo pipefail
+
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+: "${KIT:?set KIT}" "${DRIVER:?set DRIVER}" "${PS5_OPENGL_PREFIX:?set PS5_OPENGL_PREFIX}" "${SDL2_LIB:?set SDL2_LIB}"
+TITLE_ID=${TITLE_ID:-PPSA99030}
+VERSION=${VERSION:-0.1.0}
+KIT=$(cd "$KIT" && pwd); DRIVER=$(cd "$DRIVER" && pwd)
+PS5_OPENGL_PREFIX=$(cd "$PS5_OPENGL_PREFIX" && pwd)
+SDL2_LIB=$(realpath -e "$SDL2_LIB")
+lib="$repo/bin-ps5/libsupermodel-ps5.a"; main_obj="$repo/bin-ps5/PS5Main.o"
+for f in "$lib" "$main_obj" "$KIT/runtime/libc.prx" "$DRIVER/native-app/app_heap.c"; do
+  [[ -f $f ]] || { echo "missing: $f" >&2; exit 2; }
+done
+(cd "$PS5_OPENGL_PREFIX" && sha256sum --check --strict --quiet manifest.sha256)
+
+stage="$repo/build-ps5/app"
+rm -rf -- "$stage"; mkdir -p "$stage/.deps"
+# Private copy of the kit's tooling: build.sh and the module writer are patched below.
+tar -C "$KIT" --exclude=./.git --exclude=./.deps --exclude=./build --exclude=./dist \
+    --exclude=./src --exclude=./sce_sys --exclude=./assets --exclude='__pycache__' -cf - . | tar -C "$stage" -xf -
+cp -a "$KIT/.deps/native" "$stage/.deps/native"
+cp -al "$KIT/.deps/pacbrew" "$stage/.deps/pacbrew" 2>/dev/null || cp -a "$KIT/.deps/pacbrew" "$stage/.deps/pacbrew"
+sdk="$stage/.deps/native/ps5-payload-sdk"
+
+replace_once() { # file old new
+  python3 - "$@" <<'PY'
+import sys
+path, old, new = sys.argv[1:]
+text = open(path).read()
+if text.count(old) != 1:
+    raise SystemExit(f"starter kit layout changed: {path}: {old!r}")
+open(path, "w").write(text.replace(old, new))
+PY
+}
+replace_once "$stage/tooling/native/sce_module_writer.cpp" \
+  'write_u64(result.data, result.heap_size, std::numeric_limits<std::uint64_t>::max());' \
+  'write_u64(result.data, result.heap_size, 0x10000000ULL);'
+replace_once "$stage/tools/build.sh" '--eh-frame-hdr \' \
+  '--eh-frame-hdr --wrap=malloc --wrap=calloc --wrap=realloc --wrap=free --wrap=posix_memalign --wrap=malloc_usable_size \'
+cp "$stage/tooling/native/ps5-pie.ld" "$stage/tooling/native/ps5-pie-base.ld"
+cp "$DRIVER/native-app/ps5-pie.ld" "$DRIVER/native-app/app-symbols.map" "$stage/tooling/native/"
+for name in libSceAgc.so libSceAgcDriver.so; do
+  [[ -f $PS5_OPENGL_PREFIX/lib/$name ]] && cp "$PS5_OPENGL_PREFIX/lib/$name" "$sdk/target/lib/$name"
+done
+
+mkdir -p "$stage/src" "$stage/vendor" "$stage/sce_sys" "$stage/assets"
+cp "$DRIVER/native-app/app_heap.c" "$stage/src/"
+cp "$repo/ps5/native/supermodel_shims.c" "$stage/src/"
+
+# Presentation: our own icon and a title-specific param.json.
+cp "$repo/ps5/sce_sys/icon0.png" "$stage/sce_sys/icon0.png"
+python3 - "$DRIVER/native-app/param.json" "$stage/sce_sys/param.json" "$TITLE_ID" "$VERSION" <<'PY'
+import json, sys
+src, dst, title, version = sys.argv[1:]
+p = json.load(open(src))
+digits = title[4:]
+p["titleId"] = title
+p["conceptId"] = digits
+p["contentId"] = f"UP9000-{title}_00-SUPERMODELPS5000"
+lang = p["localizedParameters"]["defaultLanguage"]
+p["localizedParameters"][lang]["titleName"] = f"Supermodel PS5 {version}"
+json.dump(p, open(dst, "w"), indent=2)
+open(dst, "a").write("\n")
+PY
+python3 "$DRIVER/tools/native-display-metadata.py" "$stage/sce_sys/param.json" --fps 60
+
+# Files Supermodel copies to /data/supermodel on first launch.
+mkdir -p "$stage/assets/Config" "$stage/assets/Assets"
+cp "$repo/Config/Games.xml" "$repo/Config/Music.xml" "$stage/assets/Config/"
+[[ -f $repo/ps5/Supermodel.ini ]] && cp "$repo/ps5/Supermodel.ini" "$stage/assets/Config/"
+cp "$repo/Assets/p1crosshair.bmp" "$repo/Assets/p2crosshair.bmp" "$stage/assets/Assets/"
+cp "$repo/Docs/LICENSE.txt" "$stage/assets/LICENSE.txt"
+
+# One linker-script "archive" carries every link input, as folder.py does.
+hb="$KIT/.deps/pacbrew/v0.40.2/sysroot/user/homebrew/lib"
+clang_rt=$(clang-18 --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64.a
+gl_lib="$PS5_OPENGL_PREFIX/lib/libPS5OpenGL.a"
+[[ -f $gl_lib ]] || gl_lib="$PS5_OPENGL_PREFIX/lib/libPS5OpenGLCore33.a"
+inputs=("$main_obj" "$lib" "$SDL2_LIB" "$hb/libSDL2_net.a" "$hb/libz.a" "$hb/libiconv.a" "$gl_lib"
+        "$sdk/target/lib/libunwind.a" "$sdk/target/lib/libc++abi.a" "$sdk/target/lib/libc++.a" "$clang_rt")
+for f in "${inputs[@]}"; do [[ -f $f ]] || { echo "missing link input: $f" >&2; exit 2; }; done
+{
+  printf 'SEARCH_DIR("%s")\nSEARCH_DIR("%s")\nGROUP (\n' "$sdk/target/lib" "$PS5_OPENGL_PREFIX/lib"
+  printf '  "%s"\n' "${inputs[@]}"
+  printf ')\n'
+} > "$stage/vendor/libsupermodel.a"
+
+# The starter's build.sh reads the title from sce_sys/param.json.
+APP_STATIC_ARCHIVES=vendor/libsupermodel.a APP_DEFINITIONS= APP_INCLUDE_PATHS= \
+PACBREW_PACKAGES= PACBREW_INCLUDE_PATHS= PACBREW_STATIC_ARCHIVES= APP_RUNTIME_MODULES= \
+  bash -c 'cd "$1" && bash tools/build.sh Folder' _ "$stage"
+
+echo "App folder: $stage/dist/$TITLE_ID"
