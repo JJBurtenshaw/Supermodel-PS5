@@ -1,0 +1,79 @@
+##
+## Supermodel PS5 port: cross-compiles Supermodel into a static PS5 ELF
+## (bin-ps5/supermodel.elf) that ps5/package.sh turns into a native folder app.
+##
+## Required:
+##   PS5_PAYLOAD_SDK    ps5-payload-sdk v0.42 (e.g. <starter kit>/.deps/native/ps5-payload-sdk)
+##   PACBREW_SYSROOT    PacBrew v0.40.2 sysroot (<starter kit>/.deps/pacbrew/v0.40.2/sysroot)
+##   PS5_OPENGL_PREFIX  installed PS5 OpenGL 4.6 SDK (ps5-opengl-gl46/)
+## Optional:
+##   SDL2_INCLUDE       SDL2 headers to compile against (default: PacBrew's)
+##
+## Usage:
+##   make -f Makefiles/Makefile.PS5 -j8 PS5_PAYLOAD_SDK=... PACBREW_SYSROOT=... PS5_OPENGL_PREFIX=...
+##
+
+DELETE = rm -d -r -f
+include Makefiles/Options.inc
+
+PS5_PAYLOAD_SDK ?= $(error Set PS5_PAYLOAD_SDK)
+PACBREW_SYSROOT ?= $(error Set PACBREW_SYSROOT)
+PS5_OPENGL_PREFIX ?=
+PS5_GL_INCLUDE ?= $(PS5_OPENGL_PREFIX)/include
+HB = $(PACBREW_SYSROOT)/user/homebrew
+SDL2_INCLUDE ?= $(HB)/include/SDL2
+
+# The prospero wrappers add the PS5 target, sysroot and libc.
+CC  = env PS5_PAYLOAD_SDK=$(PS5_PAYLOAD_SDK) $(PS5_PAYLOAD_SDK)/bin/prospero-clang
+CXX = env PS5_PAYLOAD_SDK=$(PS5_PAYLOAD_SDK) $(PS5_PAYLOAD_SDK)/bin/prospero-clang++
+LD  = $(CXX)
+
+# Rules.inc names its output directories obj$(BITS) and bin$(BITS).
+BITS = -ps5
+
+PLATFORM_CXXFLAGS = \
+	-ISrc/OSD/PS5/shim \
+	-isystem $(PS5_GL_INCLUDE) \
+	-isystem $(SDL2_INCLUDE) \
+	-isystem $(HB)/include \
+	-DSUPERMODEL_PS5 -DSUPERMODEL_NO_LEGACY3D -D_REENTRANT -DSDL_MAIN_HANDLED \
+	-fPIC -Wno-unused-command-line-argument
+
+# Linking is done by ps5/package.sh (it needs the starter kit's native-app
+# tooling); this Makefile stops at a relocatable archive of all objects.
+PLATFORM_LDFLAGS =
+PLATFORM_TEST_LDFLAGS =
+PLATFORM_BINARY_EXTENSION = .elf
+
+PLATFORM_SRC_FILES = \
+	Src/OSD/PS5/FileSystemPath.cpp \
+	Src/OSD/PS5/PS5Main.cpp
+
+.DEFAULT_GOAL := ps5
+
+include Makefiles/Rules.inc
+
+# GLEW is replaced by Src/OSD/PS5/shim/GL/glew.h; the legacy (fixed-function)
+# renderer needs the compatibility profile and GLU, so it is left out.
+SRC_FILES := $(filter-out Src/Pkgs/glew.cpp Src/Graphics/Legacy3D/%,$(SRC_FILES))
+CFLAGS += -DSUPERMODEL_PS5 -fPIC -Wno-unused-command-line-argument -isystem $(HB)/include
+
+# Upstream's SDL main() becomes SupermodelMain(); Src/OSD/PS5/PS5Main.cpp is main().
+$(OBJ_DIR)/Main.o: CXXFLAGS += -Dmain=SupermodelMain
+
+# The Musashi opcode generator runs on the build machine, not the PS5.
+$(MUSASHI_OUTFILE): CC = cc
+$(MUSASHI_OUTFILE): CFLAGS = -c -O2 -ISrc/CPU/68K/Musashi -I$(OBJ_DIR) -w
+$(MUSASHI_OUTFILE): LD = cc
+
+.PHONY: ps5 clean
+ps5: $(BIN_DIR)/libsupermodel-ps5.a
+
+$(BIN_DIR)/libsupermodel-ps5.a: $(OBJ_FILES) | $(BIN_DIR)
+	$(info Archiving              : $@)
+	$(SILENT)rm -f $@
+	$(SILENT)$(PS5_PAYLOAD_SDK)/bin/llvm-ar rcs $@ $(filter-out $(OBJ_DIR)/PS5Main.o,$(OBJ_FILES))
+	$(SILENT)cp $(OBJ_DIR)/PS5Main.o $(BIN_DIR)/PS5Main.o
+
+clean:
+	$(SILENT)$(DELETE) $(BIN_DIR) $(OBJ_DIR)

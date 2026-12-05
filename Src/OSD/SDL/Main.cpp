@@ -90,7 +90,7 @@
 #include "SDLInputSystem.h"
 #include "SDLIncludes.h"
 #include "Debugger/SupermodelDebugger.h"
-#ifndef SUPERMODEL_OSX
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
 #include "Graphics/Legacy3D/Legacy3D.h"
 #endif
 #include "Graphics/New3D/New3D.h"
@@ -963,7 +963,7 @@ static IRender3D *CreateRender3D(IEmulator *Emu)
 #endif
   if (!real3D)
     return nullptr;
-#ifndef SUPERMODEL_OSX
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
   if (!s_runtime_config["New3DEngine"].ValueAs<bool>())
     return new Legacy3D::CLegacy3D(s_runtime_config);
 #endif
@@ -1616,7 +1616,7 @@ Util::Config::Node DefaultConfig()
   config["Transparency"].GetValue()->GetValueRange()->SetNote("Model 1/2 only");
   config.Set<std::string>("ROMDirectory", FileSystemPath::GetPath(FileSystemPath::ROMs), "Core", "", ""); // where the GUI looks for <romset>.zip
   // 2D and 3D graphics engines
-#ifndef SUPERMODEL_OSX
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
   config.Set("MultiTexture", false, "Legacy3D");
   config.Set<std::string>("VertexShader", "", "Legacy3D", "", "");
   config.Set<std::string>("FragmentShader", "", "Legacy3D", "", "");
@@ -2001,18 +2001,18 @@ static void Help(void)
   puts("  -crosshairs=<n>         Crosshairs configuration for gun games:");
   puts("                          0=none [Default], 1=P1 only, 2=P2 only, 3=P1 & P2");
   puts("  -crosshair-style=<s>    Crosshair style: vector or bmp. [Default: vector]");
-#ifndef SUPERMODEL_OSX
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
   puts("  -new3d                  New 3D engine by Ian Curtis [Default]");
 #endif
   puts("  -quad-rendering         Enable proper quad rendering [Default]");
   puts("  -no-quad-rendering      Render quads as triangles");
-#ifndef SUPERMODEL_OSX
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
   puts("  -legacy3d               Legacy 3D engine (faster but less accurate)");
   puts("  -multi-texture          Use 8 texture maps for decoding (legacy engine)");
   puts("  -no-multi-texture       Decode to single texture (legacy engine) [Default]");
 #endif
   puts("  -no-white-flash         Disables white flash when games disable 3D rendering");
-#ifndef SUPERMODEL_OSX
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
   puts("  -vert-shader=<file>     Load Real3D vertex shader for 3D rendering (legacy");
   puts("                          engine)");
   puts("  -frag-shader=<file>     Load Real3D fragment shader for 3D rendering (legacy");
@@ -2136,7 +2136,7 @@ static ParsedCommandLine ParseCommandLine(int argc, char **argv)
     { "-no-stretch",          { "Stretch",          false } },
     { "-wide-bg",             { "WideBackground",   true } },
     { "-no-wide-bg",          { "WideBackground",   false } },
-#ifndef SUPERMODEL_OSX
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
     { "-no-multi-texture",    { "MultiTexture",     false } },
     { "-multi-texture",       { "MultiTexture",     true } },
 #endif
@@ -2149,7 +2149,7 @@ static ParsedCommandLine ParseCommandLine(int argc, char **argv)
     { "-new3d",               { "New3DEngine",      true } },
     { "-quad-rendering",      { "QuadRendering",    true } },
     { "-no-quad-rendering",   { "QuadRendering",    false } },
-#ifndef SUPERMODEL_OSX
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
     { "-legacy3d",            { "New3DEngine",      false } },
 #endif
     { "-no-flip-stereo",      { "FlipStereo",       false } },

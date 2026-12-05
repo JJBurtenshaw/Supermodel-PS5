@@ -378,3 +378,7 @@ pkg/
 
 
 
+
+# PS5 build output
+bin-ps5/
+obj-ps5/
