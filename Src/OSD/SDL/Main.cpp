@@ -73,6 +73,12 @@
 #include <vector>
 #include <algorithm>
 #include <GL/glew.h>
+#ifdef SUPERMODEL_PS5
+extern void PS5Crumb(const char *msg);
+#define PS5_CRUMB(msg) PS5Crumb(msg)
+#else
+#define PS5_CRUMB(msg) do {} while (0)
+#endif
 
 #ifdef SUPERMODEL_WIN32
 #include "DirectInputSystem.h"
@@ -289,6 +295,7 @@ static Result CreateGLScreen(bool coreContext, const std::string &caption, bool 
   }
 
   // Initialize video subsystem
+  PS5_CRUMB("CreateGLScreen: SDL_Init(VIDEO)");
   if (SDL_Init(SDL_INIT_VIDEO) != 0)
     return ErrorLog("Unable to initialize SDL video subsystem: %s\n", SDL_GetError());
 
@@ -315,6 +322,7 @@ static Result CreateGLScreen(bool coreContext, const std::string &caption, bool 
   }
 
   // Set video mode
+  PS5_CRUMB("CreateGLScreen: SDL_CreateWindow");
   s_window = SDL_CreateWindow(caption.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, *xResPtr, *yResPtr, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | (fullScreen ? SDL_WINDOW_FULLSCREEN : 0));
   if (nullptr == s_window)
   {
@@ -328,6 +336,7 @@ static Result CreateGLScreen(bool coreContext, const std::string &caption, bool 
   }
 
   // Create OpenGL context
+  PS5_CRUMB("CreateGLScreen: SDL_GL_CreateContext");
   SDL_GLContext context = SDL_GL_CreateContext(s_window);
   if (nullptr == context)
   {
@@ -356,6 +365,7 @@ static Result CreateGLScreen(bool coreContext, const std::string &caption, bool 
   }
 
   // print some basic GPU info
+  PS5_CRUMB("CreateGLScreen: context current");
   GLint profile = 0;
   glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
 
@@ -2419,8 +2429,10 @@ int main(int argc, char **argv)
     }
   }
 
+  PS5_CRUMB("Supermodel main: start");
   Title();
   WriteDefaultConfigurationFileIfNotPresent();
+  PS5_CRUMB("Supermodel main: config file ready");
 
   bool loadGUI = false;
   if (argc <= 1)
@@ -2534,6 +2546,7 @@ int main(int argc, char **argv)
   LogConfig(s_runtime_config);
 
   // Initialize SDL (individual subsystems get initialized later)
+  PS5_CRUMB("Supermodel main: SDL_Init(0)");
   if (SDL_Init(0) != 0)
   {
     ErrorLog("Unable to initialize SDL: %s\n", SDL_GetError());

@@ -28,11 +28,44 @@
 #include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 extern int SupermodelMain(int argc, char **argv);
 
 extern "C" int sceSystemServiceLoadExec(const char *path, char *const *args);
 extern "C" int sceSystemServiceHideSplashScreen(void);
+
+// Boot breadcrumbs: raw, unbuffered writes that work before stdio, static
+// constructors or our own logging are set up. Written to both /data and the
+// title's /download0 so at least one is reachable over FTP.
+static const char *const kCrumbFiles[] = { "/data/supermodel-boot.txt", "/download0/supermodel-boot.txt" };
+
+void PS5Crumb(const char *msg)
+{
+  for (const char *path : kCrumbFiles)
+  {
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0)
+    {
+      write(fd, msg, strlen(msg));
+      write(fd, "\n", 1);
+      fsync(fd);
+      close(fd);
+    }
+  }
+}
+
+__attribute__((constructor(101))) static void PS5EarlyCrumb()
+{
+  for (const char *path : kCrumbFiles)
+    unlink(path);
+  PS5Crumb("1 first constructor");
+}
+
+__attribute__((constructor(65535))) static void PS5LateCrumb()
+{
+  PS5Crumb("2 constructors done (if no Main.cpp statics ran after this)");
+}
 
 static bool IsFile(const std::string &path)
 {
@@ -81,6 +114,7 @@ static std::vector<std::string> ReadArgs(const std::string &path)
 
 int main(int, char **)
 {
+  PS5Crumb("3 main entered");
   std::string root = "/data/supermodel";
   if (!Writable(root))
   {
@@ -99,6 +133,7 @@ int main(int, char **)
   if (freopen(logFile.c_str(), "a", stderr))
     setvbuf(stderr, nullptr, _IONBF, 0);
   printf("[ps5] Supermodel starting, data root %s\n", root.c_str());
+  PS5Crumb("4 console log opened");
 
   if (chdir(root.c_str()) != 0)
     printf("[ps5] chdir(%s) failed: %s\n", root.c_str(), strerror(errno));
@@ -144,7 +179,10 @@ int main(int, char **)
   }
   argv.push_back(nullptr);
 
+  fflush(stdout);
+  PS5Crumb("5 calling Supermodel main");
   int rc = SupermodelMain((int)args.size(), argv.data());
+  PS5Crumb("6 Supermodel main returned");
   printf("[ps5] Supermodel exited with %d\n", rc);
   fflush(stdout);
   sceSystemServiceLoadExec("exit", nullptr);

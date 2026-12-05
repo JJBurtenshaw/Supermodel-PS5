@@ -13,6 +13,7 @@
 #   SDL2_LIB           libSDL2.a built with the driver's SDL2 bridge
 #   TITLE_ID           default PPSA99030
 #   VERSION            default 0.1.0 (goes into the title name and delivery zip)
+#   LINK_LIBC_A        1 (default) links the SDK's static libc.a like the kit; 0 leaves it out
 set -Eeuo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -55,6 +56,12 @@ replace_once "$stage/tools/build.sh" '--eh-frame-hdr \' \
 # The payload SDK copy gains the driver's AGC import stubs below, so only the
 # PacBrew tree keeps its pinned hash.
 replace_once "$stage/tools/build.sh" '--require-cache --tree all' '--require-cache --tree pacbrew'
+# LINK_LIBC_A=0 leaves the payload SDK's static libc.a out of the link (as the
+# driver's own showcase does) so libc comes only from libSceLibcInternal.
+if [[ ${LINK_LIBC_A:-1} == 0 ]]; then
+  replace_once "$stage/tools/build.sh" '    "$sdk_root/target/lib/libc.a"
+' ''
+fi
 cp "$stage/tooling/native/ps5-pie.ld" "$stage/tooling/native/ps5-pie-base.ld"
 cp "$DRIVER/native-app/ps5-pie.ld" "$DRIVER/native-app/app-symbols.map" "$stage/tooling/native/"
 for name in libSceAgc.so libSceAgcDriver.so; do
