@@ -52,6 +52,9 @@ replace_once "$stage/tooling/native/sce_module_writer.cpp" \
   'write_u64(result.data, result.heap_size, 0x10000000ULL);'
 replace_once "$stage/tools/build.sh" '--eh-frame-hdr \' \
   '--eh-frame-hdr --wrap=malloc --wrap=calloc --wrap=realloc --wrap=free --wrap=posix_memalign --wrap=malloc_usable_size \'
+# The payload SDK copy gains the driver's AGC import stubs below, so only the
+# PacBrew tree keeps its pinned hash.
+replace_once "$stage/tools/build.sh" '--require-cache --tree all' '--require-cache --tree pacbrew'
 cp "$stage/tooling/native/ps5-pie.ld" "$stage/tooling/native/ps5-pie-base.ld"
 cp "$DRIVER/native-app/ps5-pie.ld" "$DRIVER/native-app/app-symbols.map" "$stage/tooling/native/"
 for name in libSceAgc.so libSceAgcDriver.so; do
@@ -95,7 +98,7 @@ inputs=("$main_obj" "$lib" "$SDL2_LIB" "$hb/libSDL2_net.a" "$hb/libz.a" "$hb/lib
         "$sdk/target/lib/libunwind.a" "$sdk/target/lib/libc++abi.a" "$sdk/target/lib/libc++.a" "$clang_rt")
 for f in "${inputs[@]}"; do [[ -f $f ]] || { echo "missing link input: $f" >&2; exit 2; }; done
 {
-  printf 'SEARCH_DIR("%s")\nSEARCH_DIR("%s")\nGROUP (\n' "$sdk/target/lib" "$PS5_OPENGL_PREFIX/lib"
+  printf 'SEARCH_DIR("%s")\nSEARCH_DIR("%s")\nEXTERN(ps5_agc_gate2_run)\nGROUP (\n' "$sdk/target/lib" "$PS5_OPENGL_PREFIX/lib"
   printf '  "%s"\n' "${inputs[@]}"
   printf ')\n'
 } > "$stage/vendor/libsupermodel.a"

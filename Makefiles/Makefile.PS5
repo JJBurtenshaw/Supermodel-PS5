@@ -36,6 +36,7 @@ PLATFORM_CXXFLAGS = \
 	-isystem $(PS5_GL_INCLUDE) \
 	-isystem $(SDL2_INCLUDE) \
 	-isystem $(HB)/include \
+	-idirafter $(HB)/include/SDL2 \
 	-DSUPERMODEL_PS5 -DSUPERMODEL_NO_LEGACY3D -D_REENTRANT -DSDL_MAIN_HANDLED \
 	-fPIC -Wno-unused-command-line-argument
 
