@@ -40,6 +40,8 @@ public:
 	~R3DFrameBuffers();
 
 	Result	CreateFBO(int width, int height);
+	int		Width() const { return m_width; }
+	int		Height() const { return m_height; }
 	void	DestroyFBO();
 
 	// Draws to our frame: the colour, and with marker the translucent marker

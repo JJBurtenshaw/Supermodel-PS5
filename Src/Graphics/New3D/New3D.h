@@ -242,6 +242,9 @@ private:
 	void CopyVertexData(const R3DPoly& r3dPoly, std::vector<FVertex>& vertexArray);
 	void GetCoordinates(int width, int height, UINT16 uIn, UINT16 vIn, float uvScale, float& uOut, float& vOut) const;
 
+#ifdef SUPERMODEL_PS5
+	bool Ps5Viewport(const Viewport& vp);
+#endif
 	bool RenderScene(int priority, bool renderOverlay);			// returns if has overlay plane
 	bool IsDynamicModel(UINT32 *data) const;				// check if the model has a colour palette
 	bool IsVROMModel(UINT32 modelAddr) const;

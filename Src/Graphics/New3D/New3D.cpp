@@ -42,10 +42,13 @@
 
 #ifdef SUPERMODEL_PS5
 // PS5 test switch, changed live from the menu: 0 normal, 1 no scroll fog, 2 no ambient fog,
-// 3 no fog layers, 4 no stencil test, 5 no depth test, 6 no spotlight, 7 no line of sight read-back
+// 3 no fog layers, 4 no stencil test, 5 no depth test, 6 no spotlight, 7 no line of sight read-back,
+// 8 skip views reaching off the frame, 9 views clamped to the frame, 10 depth cleared with glClearBufferfi,
+// 11 full-frame viewport and no scissor for the depth clear
 int g_ps5Test3D = 0;
 static unsigned s_ps5ScrollFogDraws = 0;
 static unsigned s_ps5LosReads = 0;
+static unsigned s_ps5OffViews = 0;
 static float s_ps5ScrollFog[4] = {};
 #endif
 
@@ -579,6 +582,26 @@ void CNew3D::DrawAmbientFog()
 	}
 }
 
+#ifdef SUPERMODEL_PS5
+// Sets the view's viewport, as the 3D test asks; false to skip the view
+bool CNew3D::Ps5Viewport(const Viewport& vp)
+{
+	const int w = m_r3dFrameBuffers.Width(), h = m_r3dFrameBuffers.Height();
+	const bool off = vp.x < 0 || vp.y < 0 || vp.x + vp.width > w || vp.y + vp.height > h;
+	if (off) s_ps5OffViews++;
+	if (off && g_ps5Test3D == 8) return false;
+	if (off && g_ps5Test3D == 9) {
+		const int x0 = std::max(0, vp.x), y0 = std::max(0, vp.y);
+		const int x1 = std::min(w, vp.x + vp.width), y1 = std::min(h, vp.y + vp.height);
+		if (x1 <= x0 || y1 <= y0) return false;
+		glViewport(x0, y0, x1 - x0, y1 - y0);
+		return true;
+	}
+	glViewport(vp.x, vp.y, vp.width, vp.height);
+	return true;
+}
+#endif
+
 bool CNew3D::RenderScene(int priority, bool renderOverlay)
 {
 	glActiveTexture(GL_TEXTURE0);
@@ -608,7 +631,14 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay)
 			}
 
 			CalcViewport(&n.viewport);
+#ifdef SUPERMODEL_PS5
+			if (!Ps5Viewport(n.viewport)) {
+				while (nextBatch < batches.size() && batches[nextBatch].node == nodeIndex) nextBatch++;
+				continue;
+			}
+#else
 			glViewport(n.viewport.x, n.viewport.y, n.viewport.width, n.viewport.height);
+#endif
 			m_r3dShader.SetViewportUniforms(&n.viewport);
 
 			for (; nextBatch < batches.size() && batches[nextBatch].node == nodeIndex; nextBatch++) {
@@ -648,7 +678,11 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay)
 		}
 
 		CalcViewport(&n.viewport);
+#ifdef SUPERMODEL_PS5
+		if (!Ps5Viewport(n.viewport)) continue;
+#else
 		glViewport(n.viewport.x, n.viewport.y, n.viewport.width, n.viewport.height);
+#endif
 
 		m_r3dShader.SetViewportUniforms(&n.viewport);
 
@@ -831,8 +865,24 @@ void CNew3D::RenderFrame(void)
 
 			SetRenderStates();
 
+#ifdef SUPERMODEL_PS5
+			if (g_ps5Test3D == 10) {
+				glClearBufferfi(GL_DEPTH_STENCIL, 0, 0.0f, 0);
+			}
+			else if (g_ps5Test3D == 11) {
+				GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+				glDisable(GL_SCISSOR_TEST);
+				glViewport(0, 0, m_r3dFrameBuffers.Width(), m_r3dFrameBuffers.Height());
+				glClearDepth(0.0);
+				glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+				if (scissor) glEnable(GL_SCISSOR_TEST);
+			}
+			else
+#endif
+			{
 			glClearDepth(0.0);
 			glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+			}
 
 			bool hasOverlay = RenderScene(pri, renderOverlay);
 
@@ -875,9 +925,10 @@ void CNew3D::RenderFrame(void)
 				}
 			}
 			GLenum err = glGetError();
-			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d mxcsr=%04x scrollfog=%u (%.2f %.2f %.2f a%.2f) los=%u test=%d\n",
+			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d mxcsr=%04x scrollfog=%u (%.2f %.2f %.2f a%.2f) los=%u offviews=%u fb=%dx%d test=%d\n",
 				viewports, models, emptyModels, meshes, verts, m_polyBufferRom.size(), m_polyBufferRam.size(),
-				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling, _mm_getcsr(), s_ps5ScrollFogDraws, s_ps5ScrollFog[0], s_ps5ScrollFog[1], s_ps5ScrollFog[2], s_ps5ScrollFog[3], s_ps5LosReads, g_ps5Test3D);
+				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling, _mm_getcsr(), s_ps5ScrollFogDraws, s_ps5ScrollFog[0], s_ps5ScrollFog[1], s_ps5ScrollFog[2], s_ps5ScrollFog[3], s_ps5LosReads, s_ps5OffViews, m_r3dFrameBuffers.Width(), m_r3dFrameBuffers.Height(), g_ps5Test3D);
+			s_ps5OffViews = 0;
 			s_ps5LosReads = 0;
 			s_ps5ScrollFogDraws = 0;
 			fflush(stdout);
