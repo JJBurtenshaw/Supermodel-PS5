@@ -58,6 +58,7 @@ public:
     int width = 320;                      // 320 or 416, x 224
     bool displayEnable = false;
     std::vector<uint32_t> layers;         // NUM_LAYERS slices of width x 224, 0xAARRGGBB (5 bit colours << 3), alpha 0 = transparent
+    unsigned usedSlices = ~0u;            // the slices the mixer reads (the others aren't uploaded)
     const uint16_t *palette = nullptr;    // 0x4000 entries
 
     // The sprite engine, drawn by the GPU into its own pair of frame buffers
@@ -133,6 +134,7 @@ private:
   void DrawSoftwareImage(const VideoFrame &frame);
   void SpriteTargets(SpriteState &s, int width, int viewW, int viewH);
   void SpriteCommands(SpriteState &s, const GPUFrame &f);
+  void UploadSprites(const uint16_t *data);
 
   unsigned m_xOffset = 0, m_yOffset = 0, m_xPixels = 0, m_yPixels = 0;
   unsigned m_totalXPixels = 0, m_totalYPixels = 0;
@@ -153,6 +155,7 @@ private:
          UNIT_RAM = 15, UNIT_ROWENDS = 16, UNIT_TAPS = 17, UNIT_WEIGHTS = 18 };
   GLSLShader  m_mixShader;
   GLuint      m_layers = 0, m_sprites = 0, m_palette = 0, m_paletteBuffer = 0;
+  GLuint      m_uploadBuffer = 0;         // pixel buffer the textures are uploaded through
   int         m_layersWidth = 320;
 
   // The sprites: the drawing shaders and their buffers, and each screen's frame buffers
