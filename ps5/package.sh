@@ -62,6 +62,14 @@ if [[ ${LINK_LIBC_A:-1} == 0 ]]; then
   replace_once "$stage/tools/build.sh" '    "$sdk_root/target/lib/libc.a"
 ' ''
 fi
+# The payload SDK's libc.a is meant for payloads: many of its members (mmap,
+# thr_*, ...) issue raw syscalls, which a native title may not make and which
+# end in SYSTEM_ILLEGAL_FUNCTION_CALL. Put the system module stubs first so
+# every symbol libkernel or libSceLibcInternal exports is imported from them,
+# and libc.a only fills in what the system modules lack.
+replace_once "$stage/tools/build.sh" '-e _start -o "$build/llvm-pie.elf" -L"$sdk_root/target/lib" "${link_inputs[@]}" \
+    --as-needed "$sdk_root"/target/lib/*.so' '-e _start -o "$build/llvm-pie.elf" -L"$sdk_root/target/lib" \
+    --as-needed "$sdk_root"/target/lib/*.so "${link_inputs[@]}"'
 cp "$stage/tooling/native/ps5-pie.ld" "$stage/tooling/native/ps5-pie-base.ld"
 cp "$DRIVER/native-app/ps5-pie.ld" "$DRIVER/native-app/app-symbols.map" "$stage/tooling/native/"
 for name in libSceAgc.so libSceAgcDriver.so; do
