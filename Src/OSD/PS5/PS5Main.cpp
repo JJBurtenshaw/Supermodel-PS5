@@ -33,6 +33,7 @@
 #include <EGL/egl.h>
 
 #include "PS5IniEdit.h"
+#include "OSD/Thread.h"
 
 extern int SupermodelMain(int argc, char **argv);
 
@@ -245,6 +246,7 @@ static std::vector<std::string> ReadArgs(const std::string &path)
 
 int main(int, char **)
 {
+  Thread::UseIEEEDenormals();   // the PS5 starts threads with flush-to-zero on
   PS5Crumb("main entered");
   std::string root = "/data/supermodel";
   if (!Writable(root))

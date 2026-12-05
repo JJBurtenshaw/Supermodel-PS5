@@ -39,6 +39,9 @@
 #endif
 
 #include <utility>
+#if defined(__x86_64__) || defined(_M_X64) || defined(__SSE__)
+#include <xmmintrin.h>
+#endif
 
 namespace
 {
@@ -79,10 +82,18 @@ void Thread::SetCurrentName(const std::string &name)
 #endif
 }
 
+void Thread::UseIEEEDenormals()
+{
+#if defined(__x86_64__) || defined(_M_X64) || defined(__SSE__)
+  _mm_setcsr(_mm_getcsr() & ~0x8040u);   // FTZ (bit 15) and DAZ (bit 6) off
+#endif
+}
+
 std::thread Thread::Start(const std::string &name, std::function<void()> body)
 {
   return std::thread([name, body = std::move(body)]
   {
+    UseIEEEDenormals();
     BlockAsynchronousSignals();
     SetCurrentName(name);
     body();

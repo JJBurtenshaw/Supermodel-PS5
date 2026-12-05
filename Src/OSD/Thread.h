@@ -52,6 +52,15 @@ namespace Thread
    * Starts a named thread for emulation work, which leaves asynchronous signals
    * to the main thread. Throws std::system_error if the thread can't be created.
    */
+  /*
+   * Float maths as the emulated CPUs expect: denormals kept (no flush to
+   * zero). The PS5 starts threads with flush-to-zero and denormals-are-zero
+   * on, which breaks games' physics (Sega Rally 2 and Emergency Call
+   * Ambulance lose their 3D in a race). Start() calls this; the main thread
+   * should too.
+   */
+  void UseIEEEDenormals();
+
   std::thread Start(const std::string &name, std::function<void()> body);
 
   /*
