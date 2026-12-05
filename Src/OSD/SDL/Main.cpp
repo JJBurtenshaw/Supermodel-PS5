@@ -1828,6 +1828,7 @@ Util::Config::Node DefaultConfig()
   config.Set("New3DEngine", true, "Video");
   config["New3DEngine"].GetValue()->GetValueRange()->SetNote("Model 3 only");
   config.Set("QuadRendering", true, "Video");
+  config.Set("BatchedDraws", true, "Video");    // New3D: one multi-draw per viewport instead of a draw per mesh
   config.Set("XResolution", 496, "Video");
   config.Set("YResolution", 384, "Video");
   config.SetEmpty("WindowXPosition");

@@ -320,6 +320,33 @@ private:
 	TextureBank			m_textureBank[2];
 
 	GLuint m_vao;
+
+	// Batched drawing (R3DShader::Batched()): every draw of the frame in RenderScene()'s order, built once per frame
+	struct DrawArraysIndirectCommand
+	{
+		GLuint count;
+		GLuint instanceCount;
+		GLuint first;
+		GLuint baseInstance;			// index of the draw's PerDraw record (attribute inDrawID, divisor 1)
+	};
+	struct DrawBatch
+	{
+		size_t	node;					// index in m_nodes
+		int		stencilState;			// R3DShader::SetStencilState()
+		GLuint	firstCommand;
+		GLsizei	commandCount;
+	};
+	void BuildBatches();
+	void EnsureDrawIDCapacity(size_t draws);
+	std::vector<PerDraw>					m_perDraw;
+	std::vector<DrawArraysIndirectCommand>	m_drawCommands;
+	std::vector<DrawBatch>					m_batches[4][2];	// [priority][overlay]
+	bool									m_hasOverlay[4] = {};
+	GLuint m_perDrawBuffer = 0;
+	GLuint m_indirectBuffer = 0;
+	GLuint m_drawIDBuffer = 0;
+	size_t m_drawIDCapacity = 0;
+
 	VBO m_vbo;								// large VBO to hold our poly data, start of VBO is ROM data, ram polys follow
 	R3DShader m_r3dShader;
 	R3DScrollFog m_r3dScrollFog;

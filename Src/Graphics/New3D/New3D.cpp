@@ -103,13 +103,142 @@ CNew3D::CNew3D(const Util::Config::Node &config, const std::string& gameName) :
 	glVertexAttribPointer(m_r3dShader.GetVertexAttribPos("inFixedShade"), 1, GL_FLOAT, GL_FALSE, sizeof(FVertex), (void*)offsetof(FVertex, base.fixedShade));
 	glVertexAttribPointer(m_r3dShader.GetVertexAttribPos("inTextureNP"), 1, GL_FLOAT, GL_FALSE, sizeof(FVertex), (void*)offsetof(FVertex, textureNP));
 
+	if (m_r3dShader.Batched()) {
+		glGenBuffers(1, &m_perDrawBuffer);
+		glGenBuffers(1, &m_indirectBuffer);
+		glGenBuffers(1, &m_drawIDBuffer);
+		EnsureDrawIDCapacity(4096);
+	}
+
 	glBindVertexArray(0);
 	m_vbo.Bind(false);
+}
+
+// The draw ID attribute: a buffer holding 0, 1, 2 ... read once per draw (divisor 1), so that a draw's base instance
+// selects its PerDraw record. Expects the VAO to be bound.
+void CNew3D::EnsureDrawIDCapacity(size_t draws)
+{
+	if (draws <= m_drawIDCapacity) {
+		return;
+	}
+
+	size_t capacity = std::max<size_t>(draws, m_drawIDCapacity * 2);
+	std::vector<GLuint> ids(capacity);
+	for (size_t i = 0; i < capacity; i++) {
+		ids[i] = (GLuint)i;
+	}
+
+	GLint loc = m_r3dShader.GetVertexAttribPos("inDrawID");
+	glBindBuffer(GL_ARRAY_BUFFER, m_drawIDBuffer);
+	glBufferData(GL_ARRAY_BUFFER, capacity * sizeof(GLuint), ids.data(), GL_STATIC_DRAW);
+	if (loc >= 0) {
+		glEnableVertexAttribArray(loc);
+		glVertexAttribIPointer(loc, 1, GL_UNSIGNED_INT, sizeof(GLuint), 0);
+		glVertexAttribDivisor(loc, 1);
+	}
+	m_vbo.Bind(true);			// GL_ARRAY_BUFFER back to the vertex data
+	m_drawIDCapacity = capacity;
+}
+
+// Collects every draw of the frame, in the order the per-mesh path draws them, into PerDraw records and indirect
+// commands, split into batches at viewport and stencil state changes, and uploads both in one go.
+void CNew3D::BuildBatches()
+{
+	m_perDraw.clear();
+	m_drawCommands.clear();
+
+	for (int pri = 0; pri < 4; pri++) {
+
+		m_hasOverlay[pri] = false;
+
+		for (int overlay = 0; overlay < 2; overlay++) {
+
+			auto& batches = m_batches[pri][overlay];
+			batches.clear();
+
+			for (size_t nodeIndex = 0; nodeIndex < m_nodes.size(); nodeIndex++) {
+
+				const auto& n = m_nodes[nodeIndex];
+
+				if (n.viewport.priority != pri || n.models.empty()) {
+					continue;
+				}
+
+				// The stencil state SetMeshUniforms() would leave for each mesh: its cache is dirty at the start of every
+				// RenderScene() call (SetRenderStates() -> SetShader() -> Start())
+				bool dirty = true;
+				bool layered = false, noLosReturn = false;
+				int stencil = 0;
+				bool newBatch = true;		// first draw of a viewport
+
+				for (int layeredPass = 0; layeredPass < 2; layeredPass++) {
+					for (const auto& m : n.models) {
+
+						if (m.meshes->empty()) {
+							continue;
+						}
+
+						for (const auto& mesh : *m.meshes) {
+
+							if (mesh.highPriority) {
+								m_hasOverlay[pri] = true;
+							}
+
+							if (mesh.layered != (layeredPass == 1)) continue;
+							if (mesh.highPriority != (overlay == 1)) continue;
+
+							int newStencil = stencil;
+							if (dirty || mesh.noLosReturn != noLosReturn) {
+								noLosReturn = mesh.noLosReturn;
+								newStencil = noLosReturn ? 1 : 0;
+							}
+							if (dirty || mesh.layered != layered) {
+								layered = mesh.layered;
+								newStencil = layered ? 2 : (noLosReturn ? 1 : 0);
+							}
+							dirty = false;
+
+							if (newBatch || newStencil != stencil) {
+								batches.push_back({ nodeIndex, newStencil, (GLuint)m_drawCommands.size(), 0 });
+								newBatch = false;
+							}
+							stencil = newStencil;
+
+							PerDraw pd;
+							R3DShader::FillPerDraw(&m, &mesh, pd);
+							m_perDraw.push_back(pd);
+							m_drawCommands.push_back({ (GLuint)mesh.vertexCount, 1, (GLuint)mesh.vboOffset, (GLuint)(m_perDraw.size() - 1) });
+							batches.back().commandCount++;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if (m_perDraw.empty()) {
+		return;
+	}
+
+	glBindVertexArray(m_vao);
+	EnsureDrawIDCapacity(m_perDraw.size());
+	glBindVertexArray(0);
+
+	// fresh storage every frame: no wait for the previous frame's draws
+	glBindBuffer(GL_SHADER_STORAGE_BUFFER, m_perDrawBuffer);
+	glBufferData(GL_SHADER_STORAGE_BUFFER, m_perDraw.size() * sizeof(PerDraw), m_perDraw.data(), GL_STREAM_DRAW);
+	glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, m_indirectBuffer);
+	glBufferData(GL_DRAW_INDIRECT_BUFFER, m_drawCommands.size() * sizeof(DrawArraysIndirectCommand), m_drawCommands.data(), GL_STREAM_DRAW);
+	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 }
 
 CNew3D::~CNew3D()
 {
 	m_vbo.Destroy();
+	if (m_perDrawBuffer) glDeleteBuffers(1, &m_perDrawBuffer);
+	if (m_indirectBuffer) glDeleteBuffers(1, &m_indirectBuffer);
+	if (m_drawIDBuffer) glDeleteBuffers(1, &m_drawIDBuffer);
 	if (m_vao) {
 		glDeleteVertexArrays(1, &m_vao);
 		m_vao = 0;
@@ -369,6 +498,40 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay)
 	m_textureBank[1].Bind();
 	glActiveTexture(GL_TEXTURE0);
 
+	if (m_r3dShader.Batched()) {
+
+		const auto& batches = m_batches[priority][renderOverlay ? 1 : 0];
+		size_t nextBatch = 0;
+
+		m_r3dShader.SetTextureUnits();
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, m_perDrawBuffer);
+		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, m_indirectBuffer);
+
+		for (size_t nodeIndex = 0; nodeIndex < m_nodes.size(); nodeIndex++) {
+
+			auto& n = m_nodes[nodeIndex];
+
+			if (n.viewport.priority != priority || n.models.empty()) {
+				continue;
+			}
+
+			CalcViewport(&n.viewport);
+			glViewport(n.viewport.x, n.viewport.y, n.viewport.width, n.viewport.height);
+			m_r3dShader.SetViewportUniforms(&n.viewport);
+
+			for (; nextBatch < batches.size() && batches[nextBatch].node == nodeIndex; nextBatch++) {
+				const auto& b = batches[nextBatch];
+				m_r3dShader.SetStencilState(b.stencilState);
+				glMultiDrawArraysIndirect(m_primType, (const void*)(b.firstCommand * sizeof(DrawArraysIndirectCommand)), b.commandCount, 0);
+			}
+		}
+
+		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
+
+		return m_hasOverlay[priority];
+	}
+
 	bool hasOverlay = false;		// (high priority polys)
 
 	for (auto& n : m_nodes) {
@@ -518,6 +681,10 @@ void CNew3D::RenderFrame(void)
 				m_vbo.AppendData(size, &m_polyBufferRom[vboBytes / sizeof(FVertex)]);
 			}
 		}
+	}
+
+	if (m_r3dShader.Batched()) {
+		BuildBatches();
 	}
 
 	// Our frame: cleared (with the translucent marker), then the fog layers if any, which only write the colour

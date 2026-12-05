@@ -29,6 +29,32 @@
 
 namespace New3D {
 
+// Batched drawing (see CNew3D::BuildBatches): the per-model and per-mesh
+// uniforms of each draw live in one record of a shader storage buffer, indexed
+// by a per-draw vertex attribute taken from the draw's base instance, so a whole
+// viewport's meshes can go out in a single glMultiDrawArraysIndirect.
+// Layout matches std430 "PerDraw" in R3DShader.cpp (144 bytes).
+struct PerDraw
+{
+	float	modelMat[16];
+	int		baseTexInfo[4];
+	int		textureWrapMode[2];
+	float	modelScale;
+	float	nodeAlpha;
+	int		flags;
+	int		texturePage;
+	int		microTextureID;
+	int		baseTexType;
+	float	microTextureMinLOD;
+	float	specularValue;
+	float	shininess;
+	float	fogIntensity;
+	float	layerDepthBias;
+	float	pad[3];
+};
+static_assert(sizeof(PerDraw) == 144, "PerDraw must match the std430 layout");
+
+
 class R3DShader
 {
 public:
@@ -42,6 +68,10 @@ public:
 	void	Start				();
 	void	SetShader			(bool enable = true);
 	GLint	GetVertexAttribPos	(const std::string& attrib);
+	bool	Batched				() const { return m_batched; }
+	static void FillPerDraw		(const Model* model, const Mesh* m, PerDraw& out);
+	void	SetStencilState		(int state);
+	void	SetTextureUnits		();				// batched path: textureBank[0], [1] = units 0, 1 (SetMeshUniforms() does this when dirty)	// batched path: 0 = non-layered, 1 = non-layered no-LOS-return, 2 = layered
 
 private:
 
@@ -50,6 +80,7 @@ private:
 
 	// run-time config
 	const Util::Config::Node &m_config;
+	bool m_batched = false;
 
 	// shader IDs
 	GLuint m_shaderProgram;

@@ -22,11 +22,218 @@
 #include "R3DShaderQuads.h"
 #include "R3DShaderTriangles.h"
 #include "R3DShaderCommon.h"
+#include <cstring>
 
 // having 2 sets of shaders to maintain is really less than ideal
 // but hopefully not too many breaking changes at this point
 
 namespace New3D {
+
+namespace {
+
+// Per-draw uniforms that the batched path reads from the PerDraw buffer instead.
+const char* const kPerDrawNames[] = {
+	"modelMat", "modelScale", "nodeAlpha", "translatorMap",
+	"textureEnabled", "microTexture", "microTextureMinLOD", "microTextureID", "baseTexInfo", "baseTexType",
+	"textureInverted", "textureAlpha", "alphaTest", "transLayer", "transEdge", "textureWrapMode", "texturePage",
+	"lightEnabled", "specularEnabled", "specularValue", "shininess", "fogIntensity", "fixedShading",
+	"smoothShading", "layerDepthBias",
+};
+
+const char* const kPerDrawBlock = R"glsl(
+struct PerDraw
+{
+	mat4	pdModelMat;
+	ivec4	pdBaseTexInfo;
+	ivec2	pdTextureWrapMode;
+	float	pdModelScale;
+	float	pdNodeAlpha;
+	int		pdFlags;
+	int		pdTexturePage;
+	int		pdMicroTextureID;
+	int		pdBaseTexType;
+	float	pdMicroTextureMinLOD;
+	float	pdSpecularValue;
+	float	pdShininess;
+	float	pdFogIntensity;
+	float	pdLayerDepthBias;
+};
+layout(std430, binding = 0) readonly buffer PerDrawBuffer { PerDraw perDraw[]; };
+#define modelMat			(PD.pdModelMat)
+#define modelScale			(PD.pdModelScale)
+#define nodeAlpha			(PD.pdNodeAlpha)
+#define translatorMap		((PD.pdFlags & 1) != 0)
+#define textureEnabled		((PD.pdFlags & 2) != 0)
+#define microTexture		((PD.pdFlags & 4) != 0)
+#define textureInverted		((PD.pdFlags & 8) != 0)
+#define textureAlpha		((PD.pdFlags & 16) != 0)
+#define alphaTest			((PD.pdFlags & 32) != 0)
+#define transLayer			((PD.pdFlags & 64) != 0)
+#define transEdge			((PD.pdFlags & 128) != 0)
+#define lightEnabled		((PD.pdFlags & 256) != 0)
+#define specularEnabled		((PD.pdFlags & 512) != 0)
+#define fixedShading		((PD.pdFlags & 1024) != 0)
+#define smoothShading		((PD.pdFlags & 2048) != 0)
+#define microTextureMinLOD	(PD.pdMicroTextureMinLOD)
+#define microTextureID		(PD.pdMicroTextureID)
+#define baseTexInfo			(PD.pdBaseTexInfo)
+#define baseTexType			(PD.pdBaseTexType)
+#define textureWrapMode		(PD.pdTextureWrapMode)
+#define texturePage			(PD.pdTexturePage)
+#define specularValue		(PD.pdSpecularValue)
+#define shininess			(PD.pdShininess)
+#define fogIntensity		(PD.pdFogIntensity)
+#define layerDepthBias		(PD.pdLayerDepthBias)
+)glsl";
+
+// True for a line declaring one of the per-draw uniforms ("uniform <type> <name>;").
+bool IsPerDrawUniformLine(const std::string& line)
+{
+	size_t p = line.find_first_not_of(" \t");
+	if (p == std::string::npos || line.compare(p, 8, "uniform ") != 0) {
+		return false;
+	}
+	size_t semi = line.find(';', p);
+	if (semi == std::string::npos) {
+		return false;
+	}
+	size_t end = line.find_last_not_of(" \t", semi - 1);
+	size_t start = line.find_last_of(" \t", end);
+	if (end == std::string::npos || start == std::string::npos) {
+		return false;
+	}
+	std::string name = line.substr(start + 1, end - start);
+	for (const char* n : kPerDrawNames) {
+		if (name == n) {
+			return true;
+		}
+	}
+	return false;
+}
+
+enum class Stage { Vertex, VertexToGeometry, Geometry, Fragment, FragmentTail };
+
+// Rewrites one shader source string for the batched path: GLSL 4.30, the
+// per-draw uniforms removed and replaced by the PerDraw block, and the draw
+// index carried from the vertex shader (attribute inDrawID) to the fragment
+// shader (flat fsDrawID), through the geometry shader when there is one.
+std::string MakeBatchedSource(const char* source, Stage stage)
+{
+	std::string out;
+	std::string text(source);
+	size_t pos = 0;
+	while (pos <= text.size()) {
+		size_t nl = text.find('\n', pos);
+		std::string line = text.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+		if (!line.empty() && line.back() == '\r') {
+			line.pop_back();
+		}
+		if (line.find("#version") != std::string::npos) {
+			out += "#version 430 core\n";
+			if (stage == Stage::Vertex || stage == Stage::VertexToGeometry) {
+				out += "in uint inDrawID;\n";
+				out += stage == Stage::Vertex ? "flat out uint fsDrawID;\n" : "flat out uint vsDrawID;\n";
+				out += "#define PD perDraw[inDrawID]\n";
+			}
+			else if (stage == Stage::Geometry) {
+				out += "flat in uint vsDrawID[];\nflat out uint fsDrawID;\n";
+				out += "#define PD perDraw[vsDrawID[0]]\n";
+				out += "#define EmitVertex() { fsDrawID = vsDrawID[0]; EmitVertex(); }\n";
+			}
+			else {
+				out += "flat in uint fsDrawID;\n";
+				out += "#define PD perDraw[fsDrawID]\n";
+			}
+			out += kPerDrawBlock;
+		}
+		else if (line.find("texBiLinear(textureBank[") != std::string::npos) {
+			// The bank index now varies within a multi-draw, and a sampler array may only be indexed with a
+			// dynamically uniform value: select the bank with a branch instead.
+			//   x = texBiLinear(textureBank[EXPR], ARGS);  ->  x = ((EXPR) == 0 ? texBiLinear(textureBank[0], ARGS) : texBiLinear(textureBank[1], ARGS));
+			size_t call = line.find("texBiLinear(textureBank[");
+			size_t open = call + std::strlen("texBiLinear(textureBank[");
+			int depth = 1;
+			size_t close = open;
+			for (; close < line.size() && depth; close++) {
+				if (line[close] == '[') depth++;
+				if (line[close] == ']') depth--;
+			}
+			close--;	// at the matching ']'
+			size_t end = line.rfind(");");
+			std::string expr = line.substr(open, close - open);
+			std::string args = line.substr(close + 1, end - (close + 1));	// ", ARGS"
+			out += line.substr(0, call);
+			out += "((" + expr + ") == 0 ? texBiLinear(textureBank[0]" + args + ") : texBiLinear(textureBank[1]" + args + "));\n";
+		}
+		else if (IsPerDrawUniformLine(line)) {
+			// dropped: comes from the PerDraw block
+		}
+		else if ((stage == Stage::Vertex || stage == Stage::VertexToGeometry) && line.find("void main(") != std::string::npos) {
+			out += "void mainBody();\nvoid main(void)\n{\n\tmainBody();\n";
+			out += stage == Stage::Vertex ? "\tfsDrawID = inDrawID;\n}\n" : "\tvsDrawID = inDrawID;\n}\n";
+			out += "void mainBody()\n";
+		}
+		else {
+			out += line;
+			out += '\n';
+		}
+		if (nl == std::string::npos) {
+			break;
+		}
+		pos = nl + 1;
+	}
+	return out;
+}
+
+} // namespace
+
+void R3DShader::FillPerDraw(const Model* model, const Mesh* m, PerDraw& out)
+{
+	std::memcpy(out.modelMat, model->modelMat, sizeof(out.modelMat));
+	out.baseTexInfo[0]		= m->x + model->textureOffsetX;
+	out.baseTexInfo[1]		= m->y + model->textureOffsetY;
+	out.baseTexInfo[2]		= m->width;
+	out.baseTexInfo[3]		= m->height;
+	out.textureWrapMode[0]	= m->wrapModeU;
+	out.textureWrapMode[1]	= m->wrapModeV;
+	out.modelScale			= model->scale;
+	out.nodeAlpha			= model->alpha;
+	out.flags				= (m->translatorMap ? 1 : 0) | (m->textured ? 2 : 0) | (m->microTexture ? 4 : 0) |
+							  (m->inverted ? 8 : 0) | (m->textureAlpha ? 16 : 0) | (m->alphaTest ? 32 : 0) |
+							  (m->transLSelect ? 64 : 0) | (m->transEdge ? 128 : 0) | (m->lighting ? 256 : 0) |
+							  (m->specular ? 512 : 0) | (m->fixedShading ? 1024 : 0) | (m->smoothShading ? 2048 : 0);
+	out.texturePage			= m->page ^ model->page;
+	out.microTextureID		= m->microTextureID;
+	out.baseTexType			= m->format;
+	out.microTextureMinLOD	= m->microTextureMinLOD;
+	out.specularValue		= m->specularValue;
+	out.shininess			= m->shininess;
+	out.fogIntensity		= m->fogIntensity;
+	out.layerDepthBias		= m->layered ? 1.0f + 1.0f / 512.0f : 1.0f;	// as SetMeshUniforms()
+	out.pad[0] = out.pad[1] = out.pad[2] = 0.0f;
+}
+
+void R3DShader::SetTextureUnits()
+{
+	glUniform1i(m_locTextureBank[0], 0);
+	glUniform1i(m_locTextureBank[1], 1);
+}
+
+void R3DShader::SetStencilState(int state)
+{
+	// the same states SetMeshUniforms() sets for noLosReturn and layered
+	if (state == 2) {
+		glStencilFunc(GL_EQUAL, 0, 0b01111111);
+		glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+		glStencilMask(0b01111111);
+	}
+	else {
+		glStencilFunc(GL_ALWAYS, (state == 1 ? 1 : 0) << 7, 0b10000000);
+		glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+		glStencilMask(0b10000000);
+	}
+}
+
 
 R3DShader::R3DShader(const Util::Config::Node &config)
 	: m_config(config)
@@ -94,11 +301,31 @@ bool R3DShader::LoadShader(const char* vertexShader, const char* fragmentShader)
 		fShader = fragmentShaderR3DQuads;
 	}
 
+	// Batched drawing needs SSBOs (GLSL 4.30) and indirect multi-draw; it is
+	// on unless BatchedDraws = 0 in Supermodel.ini.
+	const Util::Config::Node* batchedNode = m_config.TryGet("BatchedDraws");
+	m_batched = batchedNode ? batchedNode->ValueAs<bool>() : true;
+
+	std::string vBatched, gBatched, fBatched, fTailBatched;
+	const char* fShaderTail = fragmentShaderR3DCommon;
+	if (m_batched) {
+		vBatched		= MakeBatchedSource(vShader, quads ? Stage::VertexToGeometry : Stage::Vertex);
+		gBatched		= MakeBatchedSource(gShader, Stage::Geometry);
+		fBatched		= MakeBatchedSource(fShader, Stage::Fragment);
+		fTailBatched	= MakeBatchedSource(fragmentShaderR3DCommon, Stage::FragmentTail);
+		vShader			= vBatched.c_str();
+		if (quads) {
+			gShader		= gBatched.c_str();
+		}
+		fShader			= fBatched.c_str();
+		fShaderTail		= fTailBatched.c_str();
+	}
+
 	m_shaderProgram		= glCreateProgram();
 	m_vertexShader		= glCreateShader(GL_VERTEX_SHADER);
 	m_fragmentShader	= glCreateShader(GL_FRAGMENT_SHADER);
 
-	const char* shaderArray[] = { fShader, fragmentShaderR3DCommon };
+	const char* shaderArray[] = { fShader, fShaderTail };
 
 	glShaderSource(m_vertexShader, 1, (const GLchar **)&vShader, nullptr);
 	glShaderSource(m_fragmentShader, (GLsizei)std::size(shaderArray), shaderArray, nullptr);
