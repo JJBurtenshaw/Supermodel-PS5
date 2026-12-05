@@ -655,6 +655,126 @@ namespace
   }
 }
 
+bool PS5Menu::EditText(const std::string &title, const std::string &hint, std::string *text)
+{
+  if (!s_ready)
+    return false;
+  static const char *rowsLower[] = { "1234567890", "qwertyuiop", "asdfghjkl:", "zxcvbnm./-", "_@~" };
+  static const char *rowsUpper[] = { "!*$%&'()=+", "QWERTYUIOP", "ASDFGHJKL;", "ZXCVBNM,?\\", "_@~" };
+  std::string value = *text;
+  bool shift = false;
+  int focusPending = 3;
+  int result = 0;   // 1 done, -1 cancelled
+  StartInput();
+  while (!result)
+  {
+    SDL_Event e;
+    while (SDL_PollEvent(&e))
+    {
+      if (e.type == SDL_QUIT)
+        result = -1;
+    }
+    int w = 0, h = 0;
+    SDL_GetWindowSize(s_window, &w, &h);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, w, h);
+    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    BeginFrame();
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(1300.0f, 0), ImGuiCond_Always);
+    if (focusPending > 0)
+      ImGui::SetNextWindowFocus();
+    ImGui::Begin("##osk", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | GateFlags());
+    Heading(title.c_str());
+    if (!hint.empty())
+    {
+      ImGui::PushTextWrapPos(0.0f);
+      ImGui::TextDisabled("%s", hint.c_str());
+      ImGui::PopTextWrapPos();
+    }
+    // the text, with a cursor at the end
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.5f));
+    ImGui::BeginChild("##value", ImVec2(0, kFontSize * 1.8f), ImGuiChildFlags_None, ImGuiWindowFlags_NoNav);
+    ImGui::SetCursorPos(ImVec2(10, kFontSize * 0.35f));
+    ImGui::Text("%s%s", value.c_str(), (SDL_GetTicks() / 500) % 2 ? "_" : " ");
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+
+    const float key = kFontSize * 1.9f;
+    const char **rows = shift ? rowsUpper : rowsLower;
+    for (int r = 0; r < 5; r++)
+    {
+      for (const char *c = rows[r]; *c; c++)
+      {
+        char label[8];
+        snprintf(label, sizeof(label), "%c##k%d%d", *c, r, int(c - rows[r]));
+        if (c != rows[r])
+          ImGui::SameLine();
+        if (r == 1 && c == rows[r])
+          FocusHere(&focusPending);
+        if (ImGui::Button(label, ImVec2(key, key)))
+          value += *c;
+      }
+      if (r == 4)
+      {
+        ImGui::SameLine();
+        if (ImGui::Button("Space", ImVec2(key * 2 + 8, key)))
+          value += ' ';
+        ImGui::SameLine();
+        if (ImGui::Button(shift ? "abc" : "ABC", ImVec2(key * 2 + 8, key)))
+          shift = !shift;
+        ImGui::SameLine();
+        if (ImGui::Button("Delete", ImVec2(key * 2 + 8, key)) && !value.empty())
+          value.pop_back();
+        ImGui::SameLine();
+        if (ImGui::Button("Clear", ImVec2(key * 2 + 8, key)))
+          value.clear();
+      }
+    }
+    ImGui::Spacing();
+    if (ImGui::Button("Done", ImVec2(key * 4, key)))
+      result = 1;
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(key * 4, key)))
+      result = -1;
+    ImGui::TextDisabled("Square: delete   Triangle: capitals   Options: done   Circle: cancel");
+
+    if (!s_gate)
+    {
+      if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace))
+      {
+        if (!value.empty())
+          value.pop_back();
+      }
+      if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false))
+        shift = !shift;
+      if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false) || ImGui::IsKeyPressed(ImGuiKey_F2, false))
+        result = 1;
+      if (BackPressed())
+        result = -1;
+      // a keyboard works too
+      for (int i = 0; i < io.InputQueueCharacters.Size; i++)
+        if (io.InputQueueCharacters[i] >= 32 && io.InputQueueCharacters[i] < 127)
+          value += char(io.InputQueueCharacters[i]);
+    }
+    ImGui::End();
+    EndFrame();
+    SDL_GL_SwapWindow(s_window);
+  }
+  s_takeInput = false;
+  if (result == 1)
+    *text = value;
+  printf("[ps5-menu] \"%s\": %s\n", title.c_str(), result == 1 ? value.c_str() : "(cancelled)");
+  fflush(stdout);
+  return result == 1;
+}
+
 std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Game> &games,
                              const std::string &lastROM, const std::string &errorIn)
 {
@@ -663,6 +783,32 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
 
   const std::string &romDir = src.romDir;
   std::string error = errorIn;
+  std::string source = src.source, nfsURL = src.nfsURL, nfsFolderSetting = src.nfsFolder;
+
+  // First start: where are the ROMs?
+  if (source != "local" && source != "nfs" && source != "both")
+  {
+    int c = Ask("Where are your ROM sets?",
+                "Choose where the game list comes from. You can change this, and the NFS share's address, "
+                "at the bottom of the game list.\n\nOn the PS5: zips in " + romDir + ".\n"
+                "On an NFS share: a network folder (NFSv3); a chosen game is copied to the PS5 first.",
+                { "On the PS5", "On an NFS share", "Both" });
+    if (c < 0)
+      return std::string();
+    source = c == 0 ? "local" : c == 1 ? "nfs" : "both";
+    PS5Ini::SetGlobal(src.iniPath, { { "ROMSource", source } });
+    if (source != "local")
+    {
+      std::string url = nfsURL.empty() ? std::string("nfs://") : nfsURL;
+      if (EditText("NFS share", "nfs://server/export/folder/  (for a Synology: nfs://<NAS address>/volume1/<shared folder>/)", &url))
+      {
+        nfsURL = url;
+        PS5Ini::SetGlobal(src.iniPath, { { "NFSShare", "\"" + nfsURL + "\"" } });
+      }
+    }
+  }
+  const bool useLocal = source != "nfs";
+  auto useNfs = [&]() { return source != "local" && !nfsURL.empty() && nfsURL != "nfs://"; };
   std::vector<PickEntry> entries;
   std::vector<MediaDir> mediaDirs;
   std::string nfsFolder, nfsStatus;
@@ -683,7 +829,9 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
         en.title += " (" + g.version + ")";
       if (g.year)
         en.info = std::to_string(g.year) + "  ";
-      en.info += g.manufacturer + "   " + name;
+      static const char *platforms[] = { "Model 3", "PRO-1000", "Model 1", "Model 2", "System 32" };
+      int pf = int(g.platform);
+      en.info += g.manufacturer + "   " + (pf >= 0 && pf < 5 ? platforms[pf] : "") + "   " + name;
     }
     else
     {
@@ -708,12 +856,14 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
     // game in Games.xml (the PS5's directory listing has returned nothing for
     // a folder that holds zips).
     std::vector<std::string> files;
-    for (auto &name : LocalList(romDir, false))
+    for (auto &name : useLocal ? LocalList(romDir, false) : std::vector<std::string>())
       if (name.size() >= 5 && Lower(name.substr(name.size() - 4)) == ".zip")
         files.push_back(name);
     size_t listed = files.size();
     for (auto &g : games)
     {
+      if (!useLocal)
+        break;
       for (const std::string &name : { g.first + ".zip", g.first + ".ZIP" })
       {
         uint64_t sz;
@@ -727,15 +877,15 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       entries.push_back(makeEntry(name, false));
 
     // NFS share
-    if (!src.nfsURL.empty())
+    if (useNfs())
     {
-      StatusScreen("Connecting to the NFS share", src.nfsURL, -1.0f);
+      StatusScreen("Connecting to the NFS share", nfsURL, -1.0f);
       std::string err;
-      if (!PS5Nfs::Connect(src.nfsURL, &err))
+      if (!PS5Nfs::Connect(nfsURL, &err))
         nfsStatus = "NFS share not available: " + err;
       else
       {
-        nfsFolder = src.nfsFolder;
+        nfsFolder = nfsFolderSetting;
         const std::string cacheFile = src.configDir + "nfs-rom-folder.txt";
         if (nfsFolder.empty())
         {
@@ -888,6 +1038,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
   bool rescan = false;
   int cursor = -1, cursorShown = -1;
   int copyIndex = -1;
+  bool editShare = false, editFolder = false;
   uint32_t cursorSince = 0;
   Art *shownArt = nullptr;
   StartInput();
@@ -945,7 +1096,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
     {
       ImGui::Spacing();
       ImGui::TextWrapped("No ROM sets found. Copy your own ROM zips (for example scud.zip) to %s over FTP%s, then choose Refresh.",
-                         romDir.c_str(), src.nfsURL.empty() ? "" : ", or put them on the NFS share");
+                         romDir.c_str(), useNfs() ? ", or put them on the NFS share" : "");
       ImGui::Spacing();
       FocusHere(&focusPending);
     }
@@ -980,6 +1131,26 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
     ImGui::Spacing();
     if (Row("Refresh"))
       rescan = true;   // after this frame is finished
+    {
+      const char *names[] = { "PS5 and NFS share", "PS5 only", "NFS share only" };
+      const char *keys[] = { "both", "local", "nfs" };
+      int cur = source == "local" ? 1 : source == "nfs" ? 2 : 0;
+      int d = ValueRow("Games from", names[cur]);
+      if (d)
+      {
+        source = keys[(cur + d + 3) % 3];
+        PS5Ini::SetGlobal(src.iniPath, { { "ROMSource", source } });
+        rescan = true;
+      }
+    }
+    if (source != "local")
+    {
+      std::string shown = nfsURL.empty() ? std::string("(not set)") : nfsURL;
+      if (ValueRow("NFS share", shown.c_str()))
+        editShare = true;
+      if (ValueRow("NFS ROM folder", nfsFolderSetting.empty() ? "(search)" : nfsFolderSetting.c_str()))
+        editFolder = true;
+    }
     if (Row("Quit Supermodel"))
       quit = true;
     ImGui::EndChild();
@@ -1011,6 +1182,32 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       else
         error = "Copy from the NFS share failed: " + err;
       copyIndex = -1;
+    }
+    if (editShare)
+    {
+      editShare = false;
+      std::string url = nfsURL.empty() ? std::string("nfs://") : nfsURL;
+      if (EditText("NFS share", "nfs://server/export/folder/  (for a Synology: nfs://<NAS address>/volume1/<shared folder>/)", &url) && url != nfsURL)
+      {
+        nfsURL = url;
+        PS5Ini::SetGlobal(src.iniPath, { { "NFSShare", "\"" + nfsURL + "\"" } });
+        remove((src.configDir + "nfs-rom-folder.txt").c_str());   // search the new share
+        rescan = true;
+      }
+      focusPending = 3;
+    }
+    if (editFolder)
+    {
+      editFolder = false;
+      std::string folder = nfsFolderSetting;
+      if (EditText("NFS ROM folder", "The folder under the share that holds the zips, e.g. Games/MAME/roms. Clear it to search the share.", &folder) && folder != nfsFolderSetting)
+      {
+        nfsFolderSetting = folder;
+        PS5Ini::SetGlobal(src.iniPath, { { "NFSROMFolder", "\"" + folder + "\"" } });
+        remove((src.configDir + "nfs-rom-folder.txt").c_str());
+        rescan = true;
+      }
+      focusPending = 3;
     }
     if (rescan)
     {

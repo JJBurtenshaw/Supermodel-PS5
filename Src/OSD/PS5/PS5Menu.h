@@ -37,7 +37,12 @@ namespace PS5Menu
     std::string configDir;   // ends with '/'
     std::string nfsURL;      // nfs://server/export/folder, or "" for none
     std::string nfsFolder;   // ROM folder under it, or "" to search for it
+    std::string source;      // "local", "nfs", "both", or "" to ask
+    std::string iniPath;     // the choices above are saved here
   };
+
+  // On-screen keyboard (blocking). True if Done, with *text changed.
+  bool EditText(const std::string &title, const std::string &hint, std::string *text);
   std::string PickROM(const Sources &src, const std::map<std::string, Game> &games,
                       const std::string &lastROM, const std::string &error);
 

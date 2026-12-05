@@ -3172,6 +3172,8 @@ int main(int argc, char **argv)
         src.configDir = FileSystemPath::GetPath(FileSystemPath::Config);
         src.nfsURL = PS5Ini::GetGlobal(s_configFilePath, "NFSShare");
         src.nfsFolder = PS5Ini::GetGlobal(s_configFilePath, "NFSROMFolder");
+        src.source = PS5Ini::GetGlobal(s_configFilePath, "ROMSource");
+        src.iniPath = s_configFilePath;
         rom = PS5Menu::PickROM(src, loader.GetGames(), last, error);
       }
       if (rom.empty())

@@ -309,13 +309,13 @@ int main(int, char **)
       // (WideScreen and WideBackground are on from version 6 on: an older file's 0 is not kept)
       const bool keepWide = IniVersion(installed + ".bak") >= 6;   // (0.1.23 shipped version 6 with both on)
       for (const char *key : { "WideScreen", "WideBackground", "Stretch", "RefreshRate", "MusicVolume", "SoundVolume",
-                               "Supersampling", "UpscaleMode", "CRTcolors", "NFSShare", "NFSROMFolder" })
+                               "Supersampling", "UpscaleMode", "CRTcolors", "NFSShare", "NFSROMFolder", "ROMSource" })
       {
         if (!keepWide && (!strcmp(key, "WideScreen") || !strcmp(key, "WideBackground")))
           continue;
         std::string v = PS5Ini::GetGlobal(installed + ".bak", key);
         if (!v.empty())
-          keep.push_back({ key, strncmp(key, "NFS", 3) ? v : "\"" + v + "\"" });   // text settings stay quoted
+          keep.push_back({ key, strncmp(key, "NFS", 3) && strcmp(key, "ROMSource") ? v : "\"" + v + "\"" });   // text settings stay quoted
       }
       if (!keep.empty() && PS5Ini::SetGlobal(installed, keep))
         printf("[ps5] kept %zu menu settings from the old Supermodel.ini\n", keep.size());
