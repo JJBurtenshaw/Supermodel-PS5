@@ -58,6 +58,9 @@ struct PerDraw
 	float	pdShininess;
 	float	pdFogIntensity;
 	float	pdLayerDepthBias;
+	int		pdFirstVertex;
+	int		pdRunFirst;
+	int		pdRunLast;
 };
 @PERDRAW_DECL@
 #define modelMat			(PD.pdModelMat)
@@ -135,7 +138,8 @@ std::string MakeBatchedSource(const char* source, Stage stage, bool indirect)
 				// direct multi-draw: the draw's index within the call, plus the call's first PerDraw index
 				out += "#extension GL_ARB_shader_draw_parameters : require\n";
 				out += "uniform int drawIDBase;\n";
-				out += "#define inDrawID uint(drawIDBase + gl_DrawIDARB)\n";
+				out += "uint gDrawID;\n";
+				out += "#define inDrawID gDrawID\n";
 			}
 			if (stage == Stage::Vertex || stage == Stage::VertexToGeometry) {
 				if (indirect) {
@@ -185,7 +189,23 @@ std::string MakeBatchedSource(const char* source, Stage stage, bool indirect)
 			// dropped: comes from the PerDraw block
 		}
 		else if ((stage == Stage::Vertex || stage == Stage::VertexToGeometry) && line.find("void main(") != std::string::npos) {
-			out += "void mainBody();\nvoid main(void)\n{\n\tmainBody();\n";
+			out += "void mainBody();\n";
+			if (!indirect) {
+				// a draw is a run of meshes next to each other in the VBO: find this vertex's mesh by its first vertex
+				out += "uint FindDrawID()\n{\n"
+					"\tint run = drawIDBase + gl_DrawIDARB;\n"
+					"\tint lo = perDraw[run].pdRunFirst, hi = perDraw[run].pdRunLast;\n"
+					"\twhile (lo < hi) {\n"
+					"\t\tint mid = (lo + hi + 1) >> 1;\n"
+					"\t\tif (perDraw[mid].pdFirstVertex <= gl_VertexID) lo = mid; else hi = mid - 1;\n"
+					"\t}\n"
+					"\treturn uint(lo);\n}\n";
+			}
+			out += "void main(void)\n{\n";
+			if (!indirect) {
+				out += "\tgDrawID = FindDrawID();\n";
+			}
+			out += "\tmainBody();\n";
 			out += stage == Stage::Vertex ? "\tfsDrawID = inDrawID;\n}\n" : "\tvsDrawID = inDrawID;\n}\n";
 			out += "void mainBody()\n";
 		}
@@ -226,7 +246,9 @@ void R3DShader::FillPerDraw(const Model* model, const Mesh* m, PerDraw& out)
 	out.shininess			= m->shininess;
 	out.fogIntensity		= m->fogIntensity;
 	out.layerDepthBias		= m->layered ? 1.0f + 1.0f / 512.0f : 1.0f;	// as SetMeshUniforms()
-	out.pad[0] = out.pad[1] = out.pad[2] = 0.0f;
+	out.firstVertex			= m->vboOffset;
+	out.runFirst			= 0;
+	out.runLast				= 0;
 }
 
 void R3DShader::SetDrawIDBase(int base)

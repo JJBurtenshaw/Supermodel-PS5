@@ -157,6 +157,9 @@ void CNew3D::BuildBatches()
 	m_drawCommands.clear();
 	m_drawFirst.clear();
 	m_drawCount.clear();
+	m_calls.clear();
+	m_runFirst.clear();
+	m_runCount.clear();
 
 	for (int pri = 0; pri < 4; pri++) {
 
@@ -210,7 +213,7 @@ void CNew3D::BuildBatches()
 							dirty = false;
 
 							if (newBatch || newStencil != stencil) {
-								batches.push_back({ nodeIndex, newStencil, (GLuint)m_drawCommands.size(), 0 });
+								batches.push_back({ nodeIndex, newStencil, (GLuint)m_drawCommands.size(), 0, 0, 0 });
 								newBatch = false;
 							}
 							stencil = newStencil;
@@ -233,6 +236,16 @@ void CNew3D::BuildBatches()
 		return;
 	}
 
+	if (!m_r3dShader.BatchedIndirect()) {
+		for (auto& priBatches : m_batches) {
+			for (auto& batches : priBatches) {
+				for (auto& b : batches) {
+					BuildCalls(b);
+				}
+			}
+		}
+	}
+
 	if (m_r3dShader.BatchedIndirect()) {
 		glBindVertexArray(m_vao);
 		EnsureDrawIDCapacity(m_perDraw.size());
@@ -249,6 +262,45 @@ void CNew3D::BuildBatches()
 		glBufferData(GL_DRAW_INDIRECT_BUFFER, m_drawCommands.size() * sizeof(DrawArraysIndirectCommand), m_drawCommands.data(), GL_STREAM_DRAW);
 		glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 	}
+}
+
+// Splits a batch into calls that each read at most kUniformDraws records from an aligned uniform range, and merges each
+// call's meshes that follow each other in the VBO into one draw. Run N's record bounds go in the call's Nth record.
+void CNew3D::BuildCalls(DrawBatch& b)
+{
+	b.firstCall = (GLuint)m_calls.size();
+	GLuint first = b.firstCommand;
+	GLuint left = (GLuint)b.commandCount;
+
+	while (left) {
+		DrawCall call;
+		call.rangeBase	= first - first % m_perDrawAlign;
+		call.drawIDBase	= first - call.rangeBase;
+		call.drawCount	= std::min<GLuint>(left, (GLuint)R3DShader::kUniformDraws - call.drawIDBase);
+		call.firstRun	= (GLuint)m_runFirst.size();
+		call.runCount	= 0;
+
+		const GLuint end = first + call.drawCount;
+		for (GLuint d = first; d < end; ) {
+			GLuint e = d;
+			while (e + 1 < end && m_drawFirst[e] + m_drawCount[e] == m_drawFirst[e + 1]) {
+				e++;
+			}
+			PerDraw& runRecord = m_perDraw[first + call.runCount];
+			runRecord.runFirst	= (int)(d - call.rangeBase);
+			runRecord.runLast	= (int)(e - call.rangeBase);
+			m_runFirst.push_back(m_drawFirst[d]);
+			m_runCount.push_back(m_drawFirst[e] + m_drawCount[e] - m_drawFirst[d]);
+			call.runCount++;
+			d = e + 1;
+		}
+
+		m_calls.push_back(call);
+		first = end;
+		left -= call.drawCount;
+	}
+
+	b.callCount = (GLuint)m_calls.size() - b.firstCall;
 }
 
 CNew3D::~CNew3D()
@@ -547,18 +599,11 @@ bool CNew3D::RenderScene(int priority, bool renderOverlay)
 					glMultiDrawArraysIndirect(m_primType, (const void*)(b.firstCommand * sizeof(DrawArraysIndirectCommand)), b.commandCount, 0);
 				}
 				else {
-					// the uniform block holds up to kUniformDraws records from an aligned first record: split the batch
-					GLuint first = b.firstCommand;
-					GLuint left = b.commandCount;
-					while (left) {
-						const GLuint base = first - first % m_perDrawAlign;
-						const GLuint rel = first - base;
-						const GLuint count = std::min<GLuint>(left, (GLuint)R3DShader::kUniformDraws - rel);
-						glBindBufferRange(GL_UNIFORM_BUFFER, 0, m_perDrawBuffer, (GLintptr)(base * sizeof(PerDraw)), (GLsizeiptr)((rel + count) * sizeof(PerDraw)));
-						m_r3dShader.SetDrawIDBase((int)rel);
-						glMultiDrawArrays(m_primType, &m_drawFirst[first], &m_drawCount[first], (GLsizei)count);
-						first += count;
-						left -= count;
+					for (GLuint c = b.firstCall; c < b.firstCall + b.callCount; c++) {
+						const DrawCall& call = m_calls[c];
+						glBindBufferRange(GL_UNIFORM_BUFFER, 0, m_perDrawBuffer, (GLintptr)(call.rangeBase * sizeof(PerDraw)), (GLsizeiptr)((call.drawIDBase + call.drawCount) * sizeof(PerDraw)));
+						m_r3dShader.SetDrawIDBase((int)call.drawIDBase);
+						glMultiDrawArrays(m_primType, &m_runFirst[call.firstRun], &m_runCount[call.firstRun], call.runCount);
 					}
 				}
 			}

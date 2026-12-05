@@ -208,6 +208,7 @@ private:
 
 	GLuint m_vao;
 	GLuint m_textureIDs[4];		// bottom, top: two sets, used on alternate frames so an upload never waits for the GPU to finish the last frame's draw
+	GLuint m_uploadBuffer = 0;	// pixel buffer the layers are uploaded through (UploadBuffer2D = 1, the default)
 	int m_textureSet = 0;		// the set this frame uses: m_textureIDs[m_textureSet * 2 + layer]
 	GLSLShader m_drawShader;
 	std::shared_ptr<TileGenBuffer> m_drawBuffers[2];

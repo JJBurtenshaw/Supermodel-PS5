@@ -1842,6 +1842,7 @@ Util::Config::Node DefaultConfig()
   config.Set("New3DEngine", true, "Video");
   config["New3DEngine"].GetValue()->GetValueRange()->SetNote("Model 3 only");
   config.Set("QuadRendering", true, "Video");
+  config.Set("UploadBuffer2D", true, "Video"); // upload the 2D layers through a pixel buffer
   config.Set("BatchedDraws", 1, "Video", 0, 2); // New3D: 0 = a draw per mesh, 1 = one glMultiDrawArrays per viewport, 2 = glMultiDrawArraysIndirect
   config.Set("XResolution", 496, "Video");
   config.Set("YResolution", 384, "Video");

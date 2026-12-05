@@ -335,13 +335,30 @@ private:
 		int		stencilState;			// R3DShader::SetStencilState()
 		GLuint	firstCommand;
 		GLsizei	commandCount;
+		GLuint	firstCall;				// BatchedDraws = 1: its calls in m_calls
+		GLuint	callCount;
+	};
+	// BatchedDraws = 1: one glMultiDrawArrays. Its draws are PerDraw records [rangeBase + drawIDBase, + drawCount), read
+	// through a uniform range from rangeBase; meshes next to each other in the VBO are merged into one draw (a run), and
+	// the vertex shader finds each vertex's mesh from the run's records (pdRunFirst, pdRunLast, pdFirstVertex).
+	struct DrawCall
+	{
+		GLuint	rangeBase;
+		GLuint	drawIDBase;
+		GLuint	drawCount;
+		GLuint	firstRun;				// in m_runFirst, m_runCount
+		GLsizei	runCount;
 	};
 	void BuildBatches();
+	void BuildCalls(DrawBatch& batch);
 	void EnsureDrawIDCapacity(size_t draws);
 	std::vector<PerDraw>					m_perDraw;
 	std::vector<DrawArraysIndirectCommand>	m_drawCommands;	// BatchedDraws = 2
 	std::vector<GLint>						m_drawFirst;	// BatchedDraws = 1 (glMultiDrawArrays)
 	std::vector<GLsizei>					m_drawCount;
+	std::vector<DrawCall>					m_calls;
+	std::vector<GLint>						m_runFirst;
+	std::vector<GLsizei>					m_runCount;
 	std::vector<DrawBatch>					m_batches[4][2];	// [priority][overlay]
 	bool									m_hasOverlay[4] = {};
 	GLuint m_perDrawBuffer = 0;

@@ -364,7 +364,17 @@ void CRender2D::PreRenderFrame(void)
 	for (int i = 0; i < 2; i++) {
 		if (!m_drawBuffers[i]) continue;		// we don't have a draw buffer yet
 		glBindTexture(GL_TEXTURE_2D, m_textureIDs[m_textureSet * 2 + i]);
-		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 496, 384, GL_RGBA, GL_UNSIGNED_BYTE, m_drawBuffers[i]->data);
+		if (m_uploadBuffer) {
+			// through a pixel buffer, which lets the driver convert to its texture layout on the GPU
+			// (the PS5 driver does it on the CPU a pixel at a time otherwise: about 5 ms a frame)
+			glBindBuffer(GL_PIXEL_UNPACK_BUFFER, m_uploadBuffer);
+			glBufferData(GL_PIXEL_UNPACK_BUFFER, sizeof(m_drawBuffers[i]->data), m_drawBuffers[i]->data, GL_STREAM_DRAW);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 496, 384, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+			glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+		}
+		else {
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 496, 384, GL_RGBA, GL_UNSIGNED_BYTE, m_drawBuffers[i]->data);
+		}
 	}
 
 	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
@@ -465,6 +475,11 @@ CRender2D::CRender2D(const Util::Config::Node& config)
 
 	// create textures
 	glGenTextures(4, m_textureIDs);
+
+	const Util::Config::Node* pbo = config.TryGet("UploadBuffer2D");
+	if (!pbo || pbo->ValueAs<bool>()) {
+		glGenBuffers(1, &m_uploadBuffer);
+	}
 }
 
 CRender2D::~CRender2D(void)
@@ -477,5 +492,10 @@ CRender2D::~CRender2D(void)
 	for (auto& t : m_textureIDs) {
 		glDeleteTextures(1, &t);
 		t = 0;
+	}
+
+	if (m_uploadBuffer) {
+		glDeleteBuffers(1, &m_uploadBuffer);
+		m_uploadBuffer = 0;
 	}
 }

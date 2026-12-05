@@ -50,7 +50,9 @@ struct PerDraw
 	float	shininess;
 	float	fogIntensity;
 	float	layerDepthBias;
-	float	pad[3];
+	int		firstVertex;	// BatchedDraws = 1: the mesh's first vertex in the VBO
+	int		runFirst;		// BatchedDraws = 1, in the record of a call's run N (its Nth record): the run's records,
+	int		runLast;		// relative to the uniform range
 };
 static_assert(sizeof(PerDraw) == 144, "PerDraw must match the std430 layout");
 
