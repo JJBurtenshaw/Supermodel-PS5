@@ -8,6 +8,8 @@
 #include <SDL.h>
 #include <GL/glew.h>
 #include <dirent.h>
+#include <sys/stat.h>
+#include <cerrno>
 
 #include <algorithm>
 #include <cctype>
@@ -388,13 +390,47 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
 
   struct Entry { std::string file, title, info; };
   std::vector<Entry> entries;
-  if (DIR *d = opendir(romDir.c_str()))
+  int focus = 0;
+  auto scan = [&]()
   {
-    while (dirent *e = readdir(d))
+    entries.clear();
+    // Two ways, joined: the directory listing, and a check for <name>.zip of
+    // every game in Games.xml (the PS5's directory listing has returned
+    // nothing for a folder that holds zips).
+    std::vector<std::string> files;
+    errno = 0;
+    if (DIR *d = opendir(romDir.c_str()))
     {
-      std::string name = e->d_name;
-      if (name.size() < 5 || Lower(name.substr(name.size() - 4)) != ".zip")
-        continue;
+      int n = 0;
+      while (dirent *e = readdir(d))
+      {
+        n++;
+        std::string name = e->d_name;
+        if (n <= 6)
+          printf("[ps5-menu]   entry \"%s\" (%zu chars)\n", name.c_str(), name.size());
+        if (name.size() >= 5 && Lower(name.substr(name.size() - 4)) == ".zip")
+          files.push_back(name);
+      }
+      closedir(d);
+      printf("[ps5-menu] listing %s: %d entries, %zu zip\n", romDir.c_str(), n, files.size());
+    }
+    else
+      printf("[ps5-menu] listing %s failed: errno %d (%s)\n", romDir.c_str(), errno, strerror(errno));
+    size_t listed = files.size();
+    for (auto &g : games)
+    {
+      for (const std::string &name : { g.first + ".zip", g.first + ".ZIP" })
+      {
+        struct stat st;
+        if (stat((romDir + "/" + name).c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
+            std::find_if(files.begin(), files.end(), [&](const std::string &f) { return Lower(f) == Lower(name); }) == files.end())
+          files.push_back(name);
+      }
+    }
+    printf("[ps5-menu] found by name from Games.xml: %zu\n", files.size() - listed);
+
+    for (const std::string &name : files)
+    {
       Entry en;
       en.file = name;
       std::string base = Lower(name.substr(0, name.size() - 4));
@@ -416,19 +452,19 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
       }
       entries.push_back(en);
     }
-    closedir(d);
-  }
-  std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) { return Lower(a.title) < Lower(b.title); });
+    std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) { return Lower(a.title) < Lower(b.title); });
 
-  int focus = 0;
-  for (size_t i = 0; i < entries.size(); i++)
-    if (entries[i].file == lastROM)
-      focus = int(i);
-
-  printf("[ps5-menu] ROM picker: %zu zip files in %s\n", entries.size(), romDir.c_str());
-  fflush(stdout);
+    focus = 0;
+    for (size_t i = 0; i < entries.size(); i++)
+      if (entries[i].file == lastROM)
+        focus = int(i);
+    printf("[ps5-menu] ROM picker: %zu zip files in %s\n", entries.size(), romDir.c_str());
+    fflush(stdout);
+  };
+  scan();
 
   int focusPending = 3;
+  bool rescan = false;
   StartInput();
   std::string chosen;
   bool quit = false;
@@ -475,7 +511,7 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
       ImGui::Spacing();
       FocusHere(&focusPending);
       if (Row("Refresh"))
-        return PickROM(romDir, games, lastROM, error);
+        rescan = true;   // after this frame is finished
     }
     for (size_t i = 0; i < entries.size(); i++)
     {
@@ -503,6 +539,12 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
     ImGui::End();
     EndFrame();
     SDL_GL_SwapWindow(s_window);
+    if (rescan)
+    {
+      rescan = false;
+      scan();
+      focusPending = 3;
+    }
 
     // Holding Options for 2 seconds quits here too
     static uint32_t s_optionsSince = 0;
