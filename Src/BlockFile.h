@@ -32,6 +32,7 @@
 #include <string>
 #include <type_traits>
 #include "Types.h"
+#include <vector>
 
 /*
  * CBlockFile:
@@ -196,20 +197,13 @@ public:
   Result Create(const std::string &file, const std::string &headerName, const std::string &comment);
 
   /*
-   * Create(stream, headerName, comment):
+   * CreateInMemory(headerName, comment):
    *
-   * As above, into a stream already open for writing (such as one from
-   * fmemopen()). Close() closes it.
+   * As Create(), into memory instead of a file: Memory() then holds what
+   * the file would. Close() keeps it.
    */
-  Result Create(FILE *stream, const std::string &headerName, const std::string &comment);
-
-  /*
-   * Tell(void):
-   *
-   * Returns:
-   *    The number of bytes written so far, while writing.
-   */
-  long Tell(void);
+  Result CreateInMemory(const std::string &headerName, const std::string &comment);
+  const std::vector<uint8_t> &Memory(void) const { return memory; }
 
   /*
    * Load(file):
@@ -253,9 +247,16 @@ private:
   void      WriteDWord(uint32_t data);
   void      WriteBytes(const void *data, uint32_t numBytes);
   void      WriteBlockHeader(const std::string &name, const std::string &comment);
+  bool      Writable(void) const { return fp != nullptr || inMemory; }
+  long int  WritePos(void);
+  void      Put(const void *data, size_t numBytes);
+  void      PutAt(long int pos, const void *data, size_t numBytes);
 
   // File state data
   FILE      *fp;
+  bool      inMemory = false;     // writing to memory (CreateInMemory())
+  std::vector<uint8_t> memory;
+  long int  memoryPos = 0;
   int       mode;           // 'r' for read, 'w' for write
   long int  fileSize;       // size of file in bytes
   long int  blockStartPos;  // points to beginning of current block (or file) header

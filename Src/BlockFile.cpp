@@ -31,6 +31,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include <algorithm>
 #include "Supermodel.h"
 
 
@@ -74,51 +75,79 @@ unsigned CBlockFile::ReadDWord(uint32_t *data)
   return 4;
 }
   
+long int CBlockFile::WritePos(void)
+{
+  return inMemory ? memoryPos : ftell(fp);
+}
+
+void CBlockFile::Put(const void *data, size_t numBytes)
+{
+  if (!inMemory)
+  {
+    fwrite(data, sizeof(uint8_t), numBytes, fp);
+    return;
+  }
+  if (memory.size() < memoryPos + numBytes)
+    memory.resize(memoryPos + numBytes);
+  std::memcpy(memory.data() + memoryPos, data, numBytes);
+  memoryPos += (long int)numBytes;
+}
+
+void CBlockFile::PutAt(long int pos, const void *data, size_t numBytes)
+{
+  if (inMemory)
+  {
+    long int saved = memoryPos;
+    memoryPos = pos;
+    Put(data, numBytes);
+    memoryPos = std::max(saved, memoryPos);
+    return;
+  }
+  long int curPos = ftell(fp);
+  fseek(fp, pos, SEEK_SET);
+  fwrite(data, sizeof(uint8_t), numBytes, fp);
+  fseek(fp, curPos, SEEK_SET);  // go back
+}
+
 void CBlockFile::UpdateBlockSize(void)
 {
-  long int  curPos;
-  unsigned  newBlockSize;
-  
-  if (NULL == fp)
+  if (!Writable())
     return;
-  curPos = ftell(fp);       // save current file position
-  fseek(fp, blockStartPos, SEEK_SET);
-  newBlockSize = curPos - blockStartPos;
-  fwrite(&newBlockSize, sizeof(uint32_t), 1, fp);
-  fseek(fp, curPos, SEEK_SET);  // go back
+  uint32_t newBlockSize = (uint32_t)(WritePos() - blockStartPos);
+  PutAt(blockStartPos, &newBlockSize, sizeof(newBlockSize));
 }
 
 void CBlockFile::WriteByte(uint8_t data)
 {
-  if (NULL == fp)
+  if (!Writable())
     return;
-  fwrite(&data, sizeof(uint8_t), 1, fp);
+  Put(&data, sizeof(uint8_t));
   UpdateBlockSize();
 }
 
 void CBlockFile::WriteDWord(uint32_t data)
 {
-  if (NULL == fp)
+  if (!Writable())
     return;
-  fwrite(&data, sizeof(uint32_t), 1, fp);
+  Put(&data, sizeof(uint32_t));
   UpdateBlockSize();
 }
 
 void CBlockFile::WriteBytes(const void *data, uint32_t numBytes)
 {
-  if (NULL == fp)
+  if (!Writable())
     return;
-  fwrite(data, sizeof(uint8_t), numBytes, fp);
+  Put(data, numBytes);
   UpdateBlockSize();
 }
 
 void CBlockFile::WriteBlockHeader(const std::string &name, const std::string &comment)
 {
-  if (NULL == fp)
+  if (!Writable())
     return;
   
   // Record current block starting position
-  blockStartPos = ftell(fp);
+  blockStartPos = WritePos();
 
   // Write the total block length field
   WriteDWord(0);  // will be automatically updated as we write the file
@@ -130,9 +159,8 @@ void CBlockFile::WriteBlockHeader(const std::string &name, const std::string &co
   Write(comment);
   
   // Record the start of the current data section
-  dataStartPos = ftell(fp);
+  dataStartPos = WritePos();
 } 
-
 
 /******************************************************************************
  Block Format Container File Implementation
@@ -232,6 +260,7 @@ Result CBlockFile::FindBlock(const std::string &name)
 
 Result CBlockFile::Create(const std::string &file, const std::string &headerName, const std::string &comment)
 {
+  inMemory = false;
   fp = fopen(file.c_str(), "wb");
   if (NULL == fp)
     return Result::FAIL;
@@ -240,19 +269,14 @@ Result CBlockFile::Create(const std::string &file, const std::string &headerName
   return Result::OKAY;
 }
   
-Result CBlockFile::Create(FILE *stream, const std::string &headerName, const std::string &comment)
+Result CBlockFile::CreateInMemory(const std::string &headerName, const std::string &comment)
 {
-  fp = stream;
-  if (NULL == fp)
-    return Result::FAIL;
+  inMemory = true;
+  memory.clear();
+  memoryPos = 0;
   mode = 'w';
   WriteBlockHeader(headerName, comment);
   return Result::OKAY;
-}
-
-long CBlockFile::Tell(void)
-{
-  return fp != nullptr ? ftell(fp) : 0;
 }
 
 Result CBlockFile::Load(const std::string &file)

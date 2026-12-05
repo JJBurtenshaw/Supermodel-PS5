@@ -851,7 +851,7 @@ static void SaveNVRAM(IEmulator *Emu, bool quiet = false)
 // The PS5's every-10-seconds NVRAM save: written to memory first (fast), and
 // to the file on a worker thread only when it changed. Writing the file on the
 // emulation thread held a frame for about 70 ms.
-static std::vector<char> s_nvramImage;		// what the file holds
+static std::vector<uint8_t> s_nvramImage;		// what the file holds
 static std::atomic<bool> s_nvramWriting(false);
 
 static void WaitNVRAMWriter()
@@ -865,31 +865,17 @@ static void AutosaveNVRAM(IEmulator *Emu)
   if (s_nvramWriting)
     return;                     // the last one is still being written
 
-  static std::vector<char> buffer(4 << 20);
-  FILE *stream = fmemopen(buffer.data(), buffer.size(), "w+b");
   CBlockFile NVRAM;
-  if (Result::OKAY != NVRAM.Create(stream, "Supermodel NVRAM State", "Supermodel Version " + SupermodelVersion()))
-  {
-    if (stream)
-      fclose(stream);
-    SaveNVRAM(Emu, true);
-    return;
-  }
+  NVRAM.CreateInMemory("Supermodel NVRAM State", "Supermodel Version " + SupermodelVersion());
   int32_t fileVersion = NVRAM_FILE_VERSION;
   NVRAM.Write(&fileVersion, sizeof(fileVersion));
   NVRAM.Write(Emu->GetGame().name);
   Emu->SaveNVRAM(&NVRAM);
-  fflush(stream);
-  long size = NVRAM.Tell();
   NVRAM.Close();
-  if (size <= 0 || (size_t)size >= buffer.size())
-  {
-    SaveNVRAM(Emu, true);
-    return;
-  }
-  if (s_nvramImage.size() == (size_t)size && std::equal(s_nvramImage.begin(), s_nvramImage.end(), buffer.begin()))
+  const std::vector<uint8_t> &image = NVRAM.Memory();
+  if (image.size() == s_nvramImage.size() && std::equal(image.begin(), image.end(), s_nvramImage.begin()))
     return;                     // unchanged
-  s_nvramImage.assign(buffer.begin(), buffer.begin() + size);
+  s_nvramImage = image;
 
   std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->GetGame().name << ".nv";
   s_nvramWriting = true;
