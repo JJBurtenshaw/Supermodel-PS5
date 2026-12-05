@@ -120,3 +120,76 @@ ssize_t readlink(const char *path, char *buf, size_t size)
   errno = EINVAL;
   return -1;
 }
+
+/* geteuid/getegid (linked with --wrap): the real IDs. Mesa's disk shader cache
+ * is off when they differ from getuid/getgid, as they may after a jailbreak
+ * (tattoohanz/Supermodel-PS5's PS5App.cpp). */
+#include <unistd.h>
+uid_t __wrap_geteuid(void) { return getuid(); }
+gid_t __wrap_getegid(void) { return getgid(); }
+
+/* libnfs (PacBrew) names these; the PS5's libc has none. Each fails as on a
+ * system without the databases: libnfs then uses its defaults. */
+#include <netdb.h>
+#include <pwd.h>
+struct protoent *getprotobyname(const char *name) { (void)name; return NULL; }
+struct servent *getservbyport(int port, const char *proto) { (void)port; (void)proto; return NULL; }
+struct passwd *getpwnam(const char *name) { (void)name; return NULL; }
+
+/*
+ * gethostbyname and getnameinfo only live in libScePosixForWebKit, and
+ * importing that library stops the title from launching. These versions
+ * handle numeric IPv4/IPv6 addresses only, which is all the netboard and
+ * NFS settings use on the PS5.
+ */
+#include <netdb.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+
+struct hostent *gethostbyname(const char *name)
+{
+  static struct hostent h;
+  static struct in_addr addr;
+  static char *addrs[2];
+  static char *aliases[1];
+  static char hname[256];
+  if (!name || inet_pton(AF_INET, name, &addr) != 1)
+    return NULL;
+  snprintf(hname, sizeof(hname), "%s", name);
+  addrs[0] = (char *)&addr;
+  addrs[1] = NULL;
+  aliases[0] = NULL;
+  h.h_name = hname;
+  h.h_aliases = aliases;
+  h.h_addrtype = AF_INET;
+  h.h_length = sizeof(addr);
+  h.h_addr_list = addrs;
+  return &h;
+}
+
+int getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host,
+                size_t hostlen, char *serv, size_t servlen, int flags)
+{
+  (void)flags;
+  if (!sa)
+    return EAI_FAIL;
+  const void *src;
+  unsigned port;
+  if (sa->sa_family == AF_INET && salen >= (socklen_t)sizeof(struct sockaddr_in)) {
+    const struct sockaddr_in *in = (const struct sockaddr_in *)sa;
+    src = &in->sin_addr;
+    port = ntohs(in->sin_port);
+  } else if (sa->sa_family == AF_INET6 && salen >= (socklen_t)sizeof(struct sockaddr_in6)) {
+    const struct sockaddr_in6 *in6 = (const struct sockaddr_in6 *)sa;
+    src = &in6->sin6_addr;
+    port = ntohs(in6->sin6_port);
+  } else {
+    return EAI_FAMILY;
+  }
+  if (host && hostlen && !inet_ntop(sa->sa_family, src, host, (socklen_t)hostlen))
+    return EAI_OVERFLOW;
+  if (serv && servlen)
+    snprintf(serv, servlen, "%u", port);
+  return 0;
+}

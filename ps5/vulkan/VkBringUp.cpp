@@ -48,9 +48,6 @@ extern "C" int sceSystemServiceLoadExec(const char *path, char *const *args);
 extern "C" int sceSystemServiceHideSplashScreen(void);
 extern "C" int sceKernelUsleep(unsigned int microseconds);
 
-// RADV's disk cache compares the real and effective IDs (linked with --wrap).
-extern "C" uid_t __wrap_geteuid(void) { return getuid(); }
-extern "C" gid_t __wrap_getegid(void) { return getgid(); }
 
 static const char *kRoot = "/data/supermodel";
 static const char *kLog = "/data/supermodel/Log/vulkan-bringup.txt";

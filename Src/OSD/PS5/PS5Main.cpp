@@ -30,7 +30,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
+#ifndef SUPERMODEL_PS5_VULKAN
 #include <EGL/egl.h>
+#endif
 
 #include "PS5IniEdit.h"
 #include "OSD/Thread.h"
@@ -189,12 +191,17 @@ static std::string IniValue(const std::string &path, const std::string &key)
 // runtime display modes, or a display without 120 Hz, stays at 60 Hz.
 static void RequestOutputRate(int hz)
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  // The Vulkan screen picks its mode itself (Ps5Output120Hz, VkPresenter).
+  printf("[ps5] output %d Hz: chosen by the Vulkan screen\n", hz);
+#else
   typedef EGLBoolean (*SetRefresh)(EGLDisplay, EGLint);
   SetRefresh set = (SetRefresh)eglGetProcAddress("eglSetDisplayRefreshPS5");
   EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
   EGLBoolean ok = set && display != EGL_NO_DISPLAY ? set(display, hz) : EGL_FALSE;
   printf("[ps5] output %d Hz requested: %s\n", hz,
          !set ? "driver has no runtime display modes" : ok ? "ok" : "refused");
+#endif
 }
 
 // The TV's resolution, read before the driver opens the video output: a

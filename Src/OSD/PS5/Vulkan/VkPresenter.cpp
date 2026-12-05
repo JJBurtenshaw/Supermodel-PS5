@@ -76,7 +76,7 @@ namespace PS5Vk
   X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdBindPipeline) \
   X(vkCmdBindDescriptorSets) X(vkCmdPushConstants) X(vkCmdDraw) X(vkCmdSetViewport) \
   X(vkCmdSetScissor) X(vkCreateFence) X(vkDestroyFence) X(vkWaitForFences) X(vkResetFences) \
-  X(vkCreateSemaphore) X(vkDestroySemaphore)
+  X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkQueueWaitIdle) X(vkFreeCommandBuffers)
 
 #define DECLARE(name) static PFN_##name name;
 INSTANCE_FUNCS(DECLARE)
@@ -100,6 +100,7 @@ struct Slot
   VkImageView view = VK_NULL_HANDLE;
   VkDescriptorSet set[2] = {};      // [0] bilinear, [1] nearest
   int width = 0, height = 0;
+  VkFormat format = VK_FORMAT_UNDEFINED;
   bool used = false;
 };
 
@@ -639,18 +640,19 @@ static void DestroySourceImage(Slot &slot)
   slot.image = VK_NULL_HANDLE;
   slot.imageMemory = VK_NULL_HANDLE;
   slot.width = slot.height = 0;
+  slot.format = VK_FORMAT_UNDEFINED;
   slot.used = false;
 }
 
 // The slot's sampled image at the frame's size (made again when it changes).
-static bool SourceImage(Slot &slot, int width, int height)
+static bool SourceImage(Slot &slot, int width, int height, VkFormat format)
 {
-  if (slot.image && slot.width == width && slot.height == height)
+  if (slot.image && slot.width == width && slot.height == height && slot.format == format)
     return true;
   DestroySourceImage(slot);
   VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
   ii.imageType = VK_IMAGE_TYPE_2D;
-  ii.format = VK_FORMAT_R8G8B8A8_UNORM;
+  ii.format = format;
   ii.extent = { (uint32_t)width, (uint32_t)height, 1 };
   ii.mipLevels = 1;
   ii.arrayLayers = 1;
@@ -668,7 +670,7 @@ static bool SourceImage(Slot &slot, int width, int height)
   VkImageViewCreateInfo v = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
   v.image = slot.image;
   v.viewType = VK_IMAGE_VIEW_TYPE_2D;
-  v.format = VK_FORMAT_R8G8B8A8_UNORM;
+  v.format = format;
   v.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
   v.subresourceRange.levelCount = 1;
   v.subresourceRange.layerCount = 1;
@@ -686,6 +688,7 @@ static bool SourceImage(Slot &slot, int width, int height)
   }
   slot.width = width;
   slot.height = height;
+  slot.format = format;
   return true;
 }
 
@@ -756,8 +759,28 @@ bool IsOpen()
 
 bool PresentRGBA(const uint32_t *pixels, int width, int height, int pitch, float aspect, bool smooth)
 {
-  if (!S.open || width <= 0 || height <= 0 || width > kMaxSource || height > kMaxSource)
+  Picture p;
+  p.pixels = pixels;
+  p.width = width;
+  p.height = height;
+  p.pitch = pitch;
+  p.aspect = aspect;
+  p.smooth = smooth;
+  return Present(p);
+}
+
+bool Present(const Picture &picture, OverlayFn overlay, void *user)
+{
+  const uint32_t *pixels = picture.pixels;
+  const int width = picture.width, height = picture.height;
+  const int pitch = picture.pitch ? picture.pitch : picture.width;
+  if (!S.open)
     return false;
+  if (pixels && (width <= 0 || height <= 0 || width > kMaxSource || height > kMaxSource))
+  {
+    Log("vulkan: a %dx%d picture can't be shown", width, height);
+    pixels = nullptr;
+  }
   Slot &slot = S.slots[S.slot];
   S.slot = (S.slot + 1) % kFrames;
 
@@ -776,23 +799,30 @@ bool PresentRGBA(const uint32_t *pixels, int width, int height, int pitch, float
   }
   vkResetFences(S.device, 1, &slot.fence);
 
-  if (!SourceImage(slot, width, height))
+  // 0xAARRGGBB words are B, G, R, A bytes in memory: a BGRA image, no conversion.
+  const VkFormat format = picture.argb ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
+  if (pixels && !SourceImage(slot, width, height, format))
   {
     Log("vulkan: can't make a %dx%d image", width, height);
-    return false;
+    pixels = nullptr;
   }
-  uint8_t *dst = (uint8_t *)slot.mapped;
-  if (pitch == width)
-    memcpy(dst, pixels, (size_t)width * height * 4);
-  else
-    for (int y = 0; y < height; y++)
-      memcpy(dst + (size_t)y * width * 4, pixels + (size_t)y * pitch, (size_t)width * 4);
+  if (pixels)
+  {
+    uint8_t *dst = (uint8_t *)slot.mapped;
+    if (pitch == width)
+      memcpy(dst, pixels, (size_t)width * height * 4);
+    else
+      for (int y = 0; y < height; y++)
+        memcpy(dst + (size_t)y * width * 4, pixels + (size_t)y * pitch, (size_t)width * 4);
+  }
 
   VkCommandBuffer cb = slot.cmd;
   vkResetCommandBuffer(cb, 0);
   VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
   bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
   vkBeginCommandBuffer(cb, &bi);
+  if (pixels)
+  {
   Barrier(cb, slot.image, slot.used ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
           VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -805,6 +835,7 @@ bool PresentRGBA(const uint32_t *pixels, int width, int height, int pitch, float
           VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
           VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
   slot.used = true;
+  }
 
   VkClearValue clear = {};
   clear.color.float32[3] = 1.0f;
@@ -819,21 +850,27 @@ bool PresentRGBA(const uint32_t *pixels, int width, int height, int pitch, float
   VkRect2D scissor = { { 0, 0 }, S.extent };
   vkCmdSetViewport(cb, 0, 1, &viewport);
   vkCmdSetScissor(cb, 0, 1, &scissor);
-  vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, S.pipeline);
-  vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, S.layout, 0, 1, &slot.set[smooth ? 0 : 1], 0, nullptr);
-  // The picture fitted to the screen at its aspect ratio, centred.
-  float sx = 1.0f, sy = 1.0f;
-  if (aspect > 0)
+  if (pixels)
   {
-    float screen = (float)S.extent.width / (float)S.extent.height;
-    if (aspect < screen)
-      sx = aspect / screen;
-    else
-      sy = screen / aspect;
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, S.pipeline);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, S.layout, 0, 1, &slot.set[picture.smooth ? 0 : 1], 0, nullptr);
+    // The picture fitted to the screen at its aspect ratio, centred.
+    float sx = 1.0f, sy = 1.0f;
+    if (picture.aspect > 0)
+    {
+      float screen = (float)S.extent.width / (float)S.extent.height;
+      if (picture.aspect < screen)
+        sx = picture.aspect / screen;
+      else
+        sy = screen / picture.aspect;
+    }
+    float v0 = picture.flipY ? 1.0f : 0.0f, v1 = picture.flipY ? 0.0f : 1.0f;
+    float push[8] = { -sx, -sy, sx, sy, 0.0f, v0, 1.0f, v1 };
+    vkCmdPushConstants(cb, S.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), push);
+    vkCmdDraw(cb, 4, 1, 0, 0);
   }
-  float push[8] = { -sx, -sy, sx, sy, 0.0f, 0.0f, 1.0f, 1.0f };
-  vkCmdPushConstants(cb, S.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), push);
-  vkCmdDraw(cb, 4, 1, 0, 0);
+  if (overlay)
+    overlay((void *)cb, user);
   vkCmdEndRenderPass(cb);
   vkEndCommandBuffer(cb);
 
@@ -890,6 +927,144 @@ int ScreenHeight()
 const char *Describe()
 {
   return S.description;
+}
+
+Handles GetHandles()
+{
+  Handles h;
+  h.instance = (void *)S.instance;
+  h.gpu = (void *)S.gpu;
+  h.device = (void *)S.device;
+  h.queue = (void *)S.queue;
+  h.renderPass = (void *)S.pass;
+  h.queueFamily = S.family;
+  h.imageCount = S.imageCount;
+  return h;
+}
+
+void *GetInstanceProcAddr()
+{
+  return (void *)&GetInstanceProc;
+}
+
+bool CreateTexture(const uint8_t *rgba, int width, int height, Texture *out)
+{
+  *out = Texture();
+  if (!S.open || width <= 0 || height <= 0)
+    return false;
+  const VkDeviceSize bytes = (VkDeviceSize)width * height * 4;
+  VkBuffer staging = VK_NULL_HANDLE;
+  VkDeviceMemory stagingMemory = VK_NULL_HANDLE;
+  VkImage image = VK_NULL_HANDLE;
+  VkDeviceMemory memory = VK_NULL_HANDLE;
+  VkImageView view = VK_NULL_HANDLE;
+  VkCommandBuffer cb = VK_NULL_HANDLE;
+  bool ok = false;
+  do
+  {
+    VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+    bi.size = bytes;
+    bi.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    if (vkCreateBuffer(S.device, &bi, nullptr, &staging) != VK_SUCCESS)
+      break;
+    VkMemoryRequirements req;
+    vkGetBufferMemoryRequirements(S.device, staging, &req);
+    if (!Allocate(req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &stagingMemory))
+      break;
+    vkBindBufferMemory(S.device, staging, stagingMemory, 0);
+    void *mapped = nullptr;
+    if (vkMapMemory(S.device, stagingMemory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS)
+      break;
+    memcpy(mapped, rgba, (size_t)bytes);
+    vkUnmapMemory(S.device, stagingMemory);
+
+    VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    ii.imageType = VK_IMAGE_TYPE_2D;
+    ii.format = VK_FORMAT_R8G8B8A8_UNORM;
+    ii.extent = { (uint32_t)width, (uint32_t)height, 1 };
+    ii.mipLevels = 1;
+    ii.arrayLayers = 1;
+    ii.samples = VK_SAMPLE_COUNT_1_BIT;
+    ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ii.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (vkCreateImage(S.device, &ii, nullptr, &image) != VK_SUCCESS)
+      break;
+    vkGetImageMemoryRequirements(S.device, image, &req);
+    if (!Allocate(req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &memory) && !Allocate(req, 0, &memory))
+      break;
+    vkBindImageMemory(S.device, image, memory, 0);
+    VkImageViewCreateInfo v = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+    v.image = image;
+    v.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    v.format = VK_FORMAT_R8G8B8A8_UNORM;
+    v.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    v.subresourceRange.levelCount = 1;
+    v.subresourceRange.layerCount = 1;
+    if (vkCreateImageView(S.device, &v, nullptr, &view) != VK_SUCCESS)
+      break;
+
+    VkCommandBufferAllocateInfo ca = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+    ca.commandPool = S.commandPool;
+    ca.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    ca.commandBufferCount = 1;
+    if (vkAllocateCommandBuffers(S.device, &ca, &cb) != VK_SUCCESS)
+      break;
+    VkCommandBufferBeginInfo begin = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &begin);
+    Barrier(cb, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkBufferImageCopy copy = {};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = { (uint32_t)width, (uint32_t)height, 1 };
+    vkCmdCopyBufferToImage(cb, staging, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    Barrier(cb, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    vkEndCommandBuffer(cb);
+    VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+    si.commandBufferCount = 1;
+    si.pCommandBuffers = &cb;
+    if (vkQueueSubmit(S.queue, 1, &si, VK_NULL_HANDLE) != VK_SUCCESS)
+      break;
+    vkQueueWaitIdle(S.queue);
+    ok = true;
+  } while (false);
+
+  if (cb)
+    vkFreeCommandBuffers(S.device, S.commandPool, 1, &cb);
+  if (staging)
+    vkDestroyBuffer(S.device, staging, nullptr);
+  if (stagingMemory)
+    vkFreeMemory(S.device, stagingMemory, nullptr);
+  if (!ok)
+  {
+    if (view) vkDestroyImageView(S.device, view, nullptr);
+    if (image) vkDestroyImage(S.device, image, nullptr);
+    if (memory) vkFreeMemory(S.device, memory, nullptr);
+    Log("vulkan: can't make a %dx%d texture", width, height);
+    return false;
+  }
+  out->view = (void *)view;
+  out->sampler = (void *)S.linear;
+  out->image = (void *)image;
+  out->memory = (void *)memory;
+  out->width = width;
+  out->height = height;
+  return true;
+}
+
+void FreeTexture(Texture *texture)
+{
+  if (S.open && texture->image)
+  {
+    vkDeviceWaitIdle(S.device);
+    vkDestroyImageView(S.device, (VkImageView)texture->view, nullptr);
+    vkDestroyImage(S.device, (VkImage)texture->image, nullptr);
+    vkFreeMemory(S.device, (VkDeviceMemory)texture->memory, nullptr);
+  }
+  *texture = Texture();
 }
 
 Stats TakeStats()

@@ -7,66 +7,141 @@
 # link recipe. Linked as StubStation's tools/build.sh does with APP_VULKAN=1
 # and as tattoohanz/Supermodel-PS5's ps5/build-title.sh does.
 #
-# Usage: ps5/vulkan/build-vk.sh <StubStation checkout> [VERSION]
+# Usage: ps5/vulkan/build-vk.sh <StubStation checkout> [VERSION] [TARGET]
+#   TARGET: emulator (default): Supermodel, packages in ps5/vulkan/packages.txt
+#           bringup: the bring-up test (VkBringUp.cpp), packages-bringup.txt
 #   In the StubStation checkout, once:
 #     bash tools/setup-native-dependencies.sh
 #     bash tools/fetch-radv.sh              (needs gh, or the two .tar.zst in
 #                                            .deps/native/radv-download/<tag>/)
 #     bash tools/setup-pacbrew-dependencies.sh --resolve sdl2
 #     bash tools/build-host-tools.sh && bash tools/rebuild-libc.sh
-# Output: build-vk/delivery/supermodel-ps5-vk-<VERSION>.zip, holding one folder
-# for each package in ps5/vulkan/packages.txt.
-#
-# The first target is the bring-up test (ps5/vulkan/VkBringUp.cpp); the
-# emulator follows on the same recipe.
+#   On the build machine: clang-18, lld-18, llvm-18 tools, libclang-rt-18-dev,
+#   ninja, python3, zstd.
+# Output: build-vk/<target>/delivery/supermodel-ps5-vk-<VERSION>.zip (one
+# folder per package).
 set -Eeuo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 station=$(cd "${1:?StubStation checkout}" && pwd)
 version=${2:-dev}
+target=${3:-emulator}
+case $target in emulator|bringup) ;; *) echo "TARGET is emulator or bringup" >&2; exit 2;; esac
 sdk=$station/.deps/native/ps5-payload-sdk
 radv=$station/.deps/native/radv-release
 pacbrew=$station/.deps/pacbrew/v0.40.2/sysroot/user/homebrew
+zlib_include=$station/.deps/native/zlib/root/usr/include
 tool=$station/build/host/ps5-native-tool
 native=$station/tooling/native
 clang=$(command -v "${PS5_CLANG:-clang-18}")
-out=$repo/build-vk
+out=$repo/build-vk/$target
 obj=$out/obj
-mkdir -p "$obj" "$out/stubs"
+gen=$out/gen
+mkdir -p "$obj" "$gen" "$out/stubs"
 
 for f in "$sdk/bin/prospero-lld" "$sdk/target/lib/libps5platform.a" "$radv/lib/libvulkan_radeon.ps5.a" \
     "$radv/include/vulkan/vulkan_core.h" "$pacbrew/lib/libSDL2.a" "$tool" "$station/runtime/libc.prx" \
-    "$station/tooling/radv/radv-link.sh"; do
+    "$station/tooling/radv/radv-link.sh" "$zlib_include/zlib.h"; do
   [[ -e $f ]] || { echo "missing $f (see the usage at the top of this script)" >&2; exit 2; }
 done
+command -v ninja > /dev/null || { echo "ninja was not found" >&2; exit 2; }
 
 cc() { PS5_PAYLOAD_SDK="$sdk" PS5_CLANG="$clang" sh "$station/tooling/prospero-clang18" "$@"; }
 
-defines=(-DSUPERMODEL_PS5 -DSUPERMODEL_PS5_VULKAN "-DSUPERMODEL_VK_VERSION=\"$version\"" -D_REENTRANT)
-includes=(-I"$repo/Src" -I"$repo/Src/OSD/PS5/Vulkan" -isystem "$radv/include" -isystem "$pacbrew/include/SDL2"
-  -isystem "$pacbrew/include")
-cxxflags=(-std=c++17 -O2 -march=znver2 -Wall -Wno-unused-function -ffunction-sections -fdata-sections
-  -fexceptions -fcxx-exceptions "${defines[@]}" "${includes[@]}")
-
-sources=(
-  "$repo/Src/OSD/PS5/Vulkan/VkPresenter.cpp"
-  "$repo/ps5/vulkan/VkBringUp.cpp"
-)
-objects=()
-for src in "${sources[@]}"; do
-  o=$obj/$(basename "${src%.*}").o
-  echo "CXX $(realpath --relative-to="$repo" "$src")"
-  cc "${cxxflags[@]}" -c "$src" -o "$o"
-  objects+=("$o")
-done
+# ------------------------------------------------------------------ sources
+if [[ $target == bringup ]]; then
+  sources=(Src/OSD/PS5/Vulkan/VkPresenter.cpp ps5/vulkan/VkBringUp.cpp Src/OSD/PS5/Vulkan/PS5VkShims.c)
+  packages=$repo/ps5/vulkan/packages-bringup.txt
+else
+  mapfile -t sources < <(grep -v '^\s*#' "$repo/ps5/vulkan/sources.txt" | sed '/^\s*$/d')
+  sources+=(Src/OSD/PS5/Vulkan/VkPresenter.cpp Src/OSD/PS5/Vulkan/PS5VkShims.c)
+  packages=$repo/ps5/vulkan/packages.txt
+  # The 68K core's opcode tables, made by Musashi's generator on this machine.
+  musashi=$repo/Src/CPU/68K/Musashi
+  if [[ ! -f $gen/m68kops.c || $gen/m68kops.c -ot $musashi/m68k_in.c ]]; then
+    "${HOST_CC:-/usr/bin/cc}" -O2 -w "$musashi/m68kmake.c" -o "$gen/m68kmake"
+    "$gen/m68kmake" "$gen" "$musashi/m68k_in.c" > /dev/null
+  fi
+  sources+=(Src/CPU/68K/Musashi/m68kcpu.c "$gen/m68kops.c" "$gen/m68kopac.c" "$gen/m68kopdm.c" "$gen/m68kopnz.c")
+fi
 # RADV's WSI waits pass monotonic deadlines to C11's realtime wait: StubStation's
 # fix (tools/fix-radv-sync.sh renames the call in two members to this one).
-cc -std=c11 -O2 -DSwanStationPS5_VULKAN -c "$station/src/platform/vk/radv_sync.c" -o "$obj/radv_sync.o"
-cc -std=c11 -O2 -c "$repo/Src/OSD/PS5/Vulkan/PS5VkShims.c" -o "$obj/PS5VkShims.o"
-objects+=("$obj/radv_sync.o" "$obj/PS5VkShims.o")
+sources+=("$station/src/platform/vk/radv_sync.c")
+
+# ------------------------------------------------------------------ the compile, as a ninja file
+defines="-DSUPERMODEL_PS5 -DSUPERMODEL_PS5_VULKAN -DSUPERMODEL_PS5_MENU -DSUPERMODEL_NO_LEGACY3D -D_REENTRANT \
+-DSDL_MAIN_HANDLED -DGLEW_STATIC -DIMGUI_IMPL_VULKAN_NO_PROTOTYPES -DSwanStationPS5_VULKAN \
+'-DSUPERMODEL_VK_VERSION=\"$version\"'"
+python3 -I - "$repo" "$gen" "$obj" "$out/build.ninja" "$station/tooling/prospero-clang18" "$sdk" "$clang" \
+    "$radv/include" "$pacbrew/include" "$zlib_include" "$defines" "${sources[@]}" <<'PY'
+import os, sys
+repo, gen, obj, ninja_path, wrapper, sdk, clang, radv_inc, pacbrew_inc, zlib_inc, defines = sys.argv[1:12]
+sources = sys.argv[12:]
+# The Vulkan shim's GL types first (Src/OSD/PS5/Vulkan/shim/GL/glew.h), then
+# every source's directory, as Makefiles/Rules.inc's INCLUDE_DIRS.
+dirs = ["Src/OSD/PS5/Vulkan/shim", "Src", "Src/OSD/PS5/Vulkan"]
+for f in sources:
+    if os.path.isabs(f):
+        continue
+    d = os.path.dirname(f)
+    if d not in dirs:
+        dirs.append(d)
+inc = " ".join("-I" + os.path.join(repo, d) for d in dirs)
+inc += f" -I{gen} -isystem {radv_inc} -isystem {pacbrew_inc}/SDL2 -isystem {pacbrew_inc} -idirafter {zlib_inc}"
+common = f"-O2 -march=znver2 -ffunction-sections -fdata-sections {defines} {inc}"
+lines = [
+    f"cc = env PS5_PAYLOAD_SDK={sdk} PS5_CLANG={clang} sh {wrapper}",
+    f"cxxflags = -std=c++17 -frtti -fexceptions -fcxx-exceptions -Wall -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -Wno-unused-private-field -Wno-deprecated-declarations {common}",
+    f"cflags = -std=gnu11 -w {common}",
+    "musashiflags = '-DINLINE=static inline' -I" + os.path.join(repo, "Src/CPU/68K/Musashi"),
+    "rule cxx",
+    "  command = $cc $cxxflags $extra -MD -MF $out.d -c $in -o $out",
+    "  depfile = $out.d",
+    "  deps = gcc",
+    "  description = CXX $in",
+    "rule cc",
+    "  command = $cc $cflags $extra -MD -MF $out.d -c $in -o $out",
+    "  depfile = $out.d",
+    "  deps = gcc",
+    "  description = CC $in",
+]
+objects, seen = [], set()
+for f in sources:
+    path = f if os.path.isabs(f) else os.path.join(repo, f)
+    o = os.path.join(obj, os.path.splitext(os.path.basename(path))[0] + ".o")
+    if o in seen:
+        sys.exit(f"two sources make {o}")
+    seen.add(o)
+    objects.append(o)
+    if path.endswith(".c"):
+        lines.append(f"build {o}: cc {path}")
+        if "m68k" in os.path.basename(path):
+            lines.append("  extra = $musashiflags")
+    else:
+        lines.append(f"build {o}: cxx {path}")
+        if path.endswith("Src/OSD/SDL/Main.cpp"):
+            lines.append("  extra = -Dmain=SupermodelMain")   # Src/OSD/PS5/PS5Main.cpp is main()
+lines.append("build all: phony " + " ".join(objects))
+lines.append("default all")
+text = "\n".join(lines) + "\n"
+open(ninja_path + ".objects", "w").write("\n".join(objects) + "\n")
+try:
+    if open(ninja_path).read() == text:
+        sys.exit(0)
+except FileNotFoundError:
+    pass
+open(ninja_path, "w").write(text)
+PY
+if ! ninja -C "$out" > "$out/ninja.log" 2>&1; then
+  grep -E "error:|FAILED" -A4 "$out/ninja.log" | head -60 >&2
+  echo "build-vk.sh: compiling failed, the whole log is $out/ninja.log" >&2
+  exit 1
+fi
+mapfile -t objects < "$out/build.ninja.objects"
 for name in app_crt app_cpp_runtime; do
   cc -std=c++20 -O2 -fno-exceptions -fno-rtti -c "$native/$name.cpp" -o "$obj/$name.o"
 done
 
+# ------------------------------------------------------------------ link
 # The driver, with StubStation's clock fix.
 bash "$station/tools/fix-radv-sync.sh"
 archive=$station/build/radv-sync/libvulkan_radeon.ps5.a
@@ -86,30 +161,34 @@ done
 source "$station/tooling/radv/radv-link.sh"
 PS5_CLANG="$clang" LLVM_NM="$(command -v llvm-nm-18 || command -v llvm-nm)" \
   radv_link_recipe "$station" "$sdk" "$archive"
-# The real IDs for the effective ones (Mesa's disk cache: VkBringUp.cpp).
+# The real IDs for the effective ones (Mesa's disk cache: PS5VkShims.c).
 radv_link_flags+=(--wrap=geteuid --wrap=getegid)
 
-# PacBrew's SDL2 and what it needs (pkg-config's list for sdl2), without zlib:
-# RADV's archive carries its own.
-sdl_libs=("$pacbrew/lib/libSDL2.a" "$pacbrew/lib/libiconv.a" "$pacbrew/lib/libsamplerate.a"
+# PacBrew's SDL2 (pkg-config's list for sdl2, less the keyboard and IME
+# modules, which stop a title from launching: PS5VkShims.c), SDL2_net and
+# libnfs; no zlib: RADV's archive carries its own.
+libs=("$pacbrew/lib/libSDL2.a" "$pacbrew/lib/libiconv.a" "$pacbrew/lib/libsamplerate.a"
   -lSceSystemService -lSceUserService -lScePad -lSceAudioOut -lSceVideoOut)
+[[ $target == emulator ]] && libs+=("$pacbrew/lib/libSDL2_net.a" "$pacbrew/lib/libnfs.a")
 
 echo "LINK llvm-pie.elf ($(du -m "$archive" | cut -f1) MB driver)"
+rm -f "$out/llvm-pie.elf"
 "$sdk/bin/prospero-lld" "${radv_linker_script[@]}" --error-limit=0 --eh-frame-hdr --no-dynamic-linker \
   -z nodynamic-undefined-weak "${radv_link_flags[@]}" \
   --version-script "$native/app-symbols.map" --exclude-libs=ALL \
   -e _start -o "$out/llvm-pie.elf" \
   "$obj/app_crt.o" "$obj/app_cpp_runtime.o" \
-  --start-group "${objects[@]}" "${sdl_libs[@]}" --end-group \
+  --start-group "${objects[@]}" "${libs[@]}" --end-group \
   "${stub_libs[@]}" "${radv_link_inputs[@]}" \
-  -L "$sdk/target/lib" --as-needed "$sdk"/target/lib/*.so
+  -L "$sdk/target/lib" --as-needed "$sdk"/target/lib/*.so 2>&1 | grep -v 'unknown -z value' || true
+[[ -f $out/llvm-pie.elf ]] || { echo "build-vk.sh: link failed" >&2; exit 1; }
 "$tool" link --in "$out/llvm-pie.elf" --out "$out/eboot.elf" --stub-dir "$sdk/target/lib" "${stub_options[@]}" \
   --module-sdk 0x02000009 --companion-sdk 0x08050001 --file-name eboot.elf
 
 # Modules that stop a title from launching (StubStation's tools/check-imports.py).
 python3 -I "$station/tools/check-imports.py" "$out/eboot.elf"
 
-# One app folder per package (title ID, attribute3, name).
+# ------------------------------------------------------------------ app folders, one per package
 dist=$out/dist
 rm -rf "$dist"
 mkdir -p "$dist"
@@ -118,7 +197,7 @@ while read -r title attribute3 name; do
   app=$dist/$title
   mkdir -p "$app/sce_sys" "$app/sce_module"
   "$tool" self --sign --in "$out/eboot.elf" --out "$app/eboot.bin" --magic 0x1D3D154F
-  python3 - "$repo/ps5/vulkan/param.json" "$app/sce_sys/param.json" "$title" "$attribute3" "$name $version" <<'PY'
+  python3 -I - "$repo/ps5/vulkan/param.json" "$app/sce_sys/param.json" "$title" "$attribute3" "$name $version" <<'PY'
 import json, sys
 src, dst, title, attribute3, name = sys.argv[1:6]
 p = json.load(open(src))
@@ -132,21 +211,30 @@ open(dst, "a").write("\n")
 PY
   cp "$repo/ps5/sce_sys/icon0.png" "$app/sce_sys/icon0.png"
   cp "$station/runtime/libc.prx" "$app/sce_module/libc.prx"
-  # Every import's GOT slot: the title reports those the console leaves empty.
-  # The first line places a marker variable, from which the title finds where
-  # it was loaded.
+  # Every import's GOT slot, for the title to report those the console leaves
+  # empty. The first line places a marker variable, from which the title finds
+  # where it was loaded.
   { llvm-nm-18 "$out/llvm-pie.elf" | awk '$3 == "supermodel_import_marker" { print $1, "@marker" }'
     llvm-readelf-18 -r --wide "$out/llvm-pie.elf" |
       awk '$3 == "R_X86_64_GLOB_DAT" || $3 == "R_X86_64_JUMP_SLOT" { print $1, $5 }'; } > "$app/imports.txt"
   "$tool" self --inspect --file "$app/eboot.bin" > /dev/null
   mkdir -p "$app/licenses"
   cp "$repo/Docs/LICENSE.txt" "$app/licenses/LICENSE-Supermodel.txt"
+  if [[ $target == emulator ]]; then
+    # Files Supermodel copies to /data/supermodel on first launch (as ps5/package.sh).
+    mkdir -p "$app/assets/Config" "$app/assets/Assets"
+    cp "$repo/Config/Games.xml" "$repo/Config/Music.xml" "$app/assets/Config/"
+    [[ -f $repo/ps5/Supermodel.ini ]] && cp "$repo/ps5/Supermodel.ini" "$app/assets/Config/"
+    cp "$repo/Assets/p1crosshair.bmp" "$repo/Assets/p2crosshair.bmp" "$app/assets/Assets/"
+    cp "$repo/Docs/LICENSE.txt" "$app/assets/LICENSE.txt"
+    echo "$version (Vulkan)" > "$app/assets/ps5-version.txt"
+  fi
   echo "$version" > "$app/version.txt"
-done < "$repo/ps5/vulkan/packages.txt"
+done < "$packages"
 
 mkdir -p "$out/delivery"
 zip=$out/delivery/supermodel-ps5-vk-$version.zip
 rm -f "$zip"
-(cd "$dist" && python3 -m zipfile -c "$zip" */)
-sha256sum "$zip" | sed "s#  .*/#  #" > "$zip.sha256"
+(cd "$dist" && python3 -I -m zipfile -c "$zip" */)
+(cd "$out/delivery" && sha256sum "$(basename "$zip")" > "$(basename "$zip").sha256")
 echo "Built $zip ($(stat -c %s "$zip") bytes)"

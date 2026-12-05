@@ -136,6 +136,9 @@ extern void PS5Crumb(const char *msg);
 
 #include "Crosshair.h"
 #include "OSD/ConfigFile.h"
+#ifdef SUPERMODEL_PS5_VULKAN
+#include "OSD/PS5/Vulkan/VkVideo.h"
+#endif
 #include "Gui.h"
 
 
@@ -180,7 +183,14 @@ static Result SetGLGeometry(unsigned *xOffsetPtr, unsigned *yOffsetPtr, unsigned
   // What resolution did we actually get?
   int actualWidth;
   int actualHeight;
+#ifdef SUPERMODEL_PS5_VULKAN
+  // The Vulkan screen (VkVideo): its mode's size; the renderers draw at the
+  // native size and the presenter fits the picture.
+  actualWidth = PS5VkVideo::ScreenWidth();
+  actualHeight = PS5VkVideo::ScreenHeight();
+#else
   SDL_GetWindowSize(s_window, &actualWidth, &actualHeight);
+#endif
   *totalXResPtr = actualWidth;
   *totalYResPtr = actualHeight;
 
@@ -206,6 +216,12 @@ static Result SetGLGeometry(unsigned *xOffsetPtr, unsigned *yOffsetPtr, unsigned
   if (int(*yResPtr) < actualHeight)
     *yOffsetPtr += (actualHeight - *yResPtr)/2;
 
+#ifdef SUPERMODEL_PS5_VULKAN
+  *xResPtr = (unsigned) xResF;
+  *yResPtr = (unsigned) yResF;
+  PS5VkVideo::SetStretch(!keepAspectRatio);
+  return Result::OKAY;
+#else
   // OpenGL initialization
   glViewport(0,0,*xResPtr,*yResPtr);
   glClearColor(0.0,0.0,0.0,0.0);
@@ -239,6 +255,7 @@ static Result SetGLGeometry(unsigned *xOffsetPtr, unsigned *yOffsetPtr, unsigned
     glScissor((*xOffsetPtr + correction) * aaValue, (*yOffsetPtr + correction) * aaValue, (*xResPtr - (correction * 2)) * aaValue, (*yResPtr - (correction * 2)) * aaValue);
   }
   return Result::OKAY;
+#endif
 }
 
 // static void GLAPIENTRY DebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam)
@@ -298,6 +315,20 @@ static void SetFullScreenRefreshRate()
  */
 static Result CreateGLScreen(bool coreContext, const std::string &caption, bool focusWindow, unsigned *xOffsetPtr, unsigned *yOffsetPtr, unsigned *xResPtr, unsigned *yResPtr, unsigned *totalXResPtr, unsigned *totalYResPtr, bool keepAspectRatio, bool fullScreen)
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  // The Vulkan screen (RADV on VideoOut) instead of an OpenGL window: a
+  // 120 Hz mode when the TV and the package offer one (Ps5Output120Hz), as
+  // the OpenGL build's VRR output.
+  (void)coreContext; (void)caption; (void)focusWindow; (void)fullScreen;
+  PS5_CRUMB("CreateGLScreen: Vulkan screen");
+  const bool want120 = s_runtime_config["Ps5Output120Hz"].ValueAsDefault<bool>(true);
+  if (!PS5VkVideo::Open(want120))
+    return ErrorLog("Unable to open the Vulkan screen (see console.txt).");
+  printf("GPU info: Vulkan (RADV), %s\n\n", PS5VkVideo::Describe());
+  *xResPtr = PS5VkVideo::ScreenWidth();
+  *yResPtr = PS5VkVideo::ScreenHeight();
+  return SetGLGeometry(xOffsetPtr, yOffsetPtr, xResPtr, yResPtr, totalXResPtr, totalYResPtr, keepAspectRatio);
+#else
   GLenum err;
 
   // Call only once per program session (this is because of issues with
@@ -420,10 +451,14 @@ static Result CreateGLScreen(bool coreContext, const std::string &caption, bool 
   //glEnable(GL_DEBUG_OUTPUT);
 
   return SetGLGeometry(xOffsetPtr, yOffsetPtr, xResPtr, yResPtr, totalXResPtr, totalYResPtr, keepAspectRatio);
+#endif
 }
 
 static void DestroyGLScreen()
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  PS5VkVideo::Close();
+#endif
   if (s_window != nullptr)
   {
     SDL_GL_DeleteContext(SDL_GL_GetCurrentContext());
@@ -433,6 +468,10 @@ static void DestroyGLScreen()
 
 static Result ResizeGLScreen(unsigned *xOffsetPtr, unsigned *yOffsetPtr, unsigned *xResPtr, unsigned *yResPtr, unsigned *totalXResPtr, unsigned *totalYResPtr, bool keepAspectRatio, bool fullScreen)
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  (void)fullScreen;
+  return SetGLGeometry(xOffsetPtr, yOffsetPtr, xResPtr, yResPtr, totalXResPtr, totalYResPtr, keepAspectRatio);
+#endif
   // Set full screen mode
   if (SDL_SetWindowFullscreen(s_window, fullScreen ? SDL_WINDOW_FULLSCREEN : 0) < 0)
   {
@@ -451,6 +490,11 @@ static Result ResizeGLScreen(unsigned *xOffsetPtr, unsigned *yOffsetPtr, unsigne
  */
 static void PrintGLInfo(bool createScreen, bool infoLog, bool printExtensions)
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  (void)createScreen; (void)printExtensions;
+  if (infoLog) InfoLog("Vulkan (RADV): %s", PS5VkVideo::Describe());
+  else         printf("Vulkan (RADV): %s\n", PS5VkVideo::Describe());
+#else
   unsigned xOffset, yOffset, xRes=496, yRes=384, totalXRes, totalYRes;
   if (createScreen)
   {
@@ -516,6 +560,7 @@ static void PrintGLInfo(bool createScreen, bool infoLog, bool printExtensions)
   }
   if (infoLog)  InfoLog("");
   else      printf("\n");
+#endif
 }
 
 #ifdef DEBUG
@@ -602,9 +647,13 @@ static void DumpPPCRegisters(IBus *bus)
 
 static void SaveFrameBuffer(const std::string& file)
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  ErrorLog("Screenshots aren't in the Vulkan build yet (%s)", file.c_str());
+#else
     std::shared_ptr<uint8_t> pixels(new uint8_t[totalXRes * totalYRes * 4], std::default_delete<uint8_t[]>());
     glReadPixels(0, 0, totalXRes, totalYRes, GL_RGBA, GL_UNSIGNED_BYTE, pixels.get());
     Util::WriteSurfaceToBMP<Util::RGBA8>(file, pixels.get(), totalXRes, totalYRes, true);
+#endif
 }
 
 void Screenshot()
@@ -1019,8 +1068,10 @@ bool BeginFrameVideo()
 void EndFrameVideo()
 {
   // Show crosshairs for light gun games
+#ifndef SUPERMODEL_PS5_VULKAN   // (no crosshairs in the Vulkan build yet)
   if (videoInputs)
     s_crosshair->Update(currentInputs, videoInputs, xOffset, yOffset, xRes, yRes);
+#endif
 
 #ifdef SUPERMODEL_PS5_MENU
   // In-game menu over the frame (the game is paused while it is open)
@@ -1036,7 +1087,11 @@ void EndFrameVideo()
 #endif
 
   // Swap the buffers
-#ifdef SUPERMODEL_PS5
+#ifdef SUPERMODEL_PS5_VULKAN
+  uint64_t swapStart = SDL_GetPerformanceCounter();
+  PS5VkVideo::EndFrame();
+  s_ps5SwapTicks += SDL_GetPerformanceCounter() - swapStart;
+#elif defined(SUPERMODEL_PS5)
   uint64_t swapStart = SDL_GetPerformanceCounter();
   SDL_GL_SwapWindow(s_window);
   s_ps5SwapTicks += SDL_GetPerformanceCounter() - swapStart;
@@ -1101,6 +1156,16 @@ static void SuperSleepUntil(const uint64_t target)
 // Creates the 2D layer renderer that the emulator needs
 static IRender2D *CreateRender2D(IEmulator *Emu)
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  // Model 1, Model 2 and System 32, drawn on the CPU
+  // (Graphics/Vulkan/VkSoftwareRenderers.cpp); Model 3 and the Pro-1000
+  // aren't on Vulkan yet (Supermodel() turns them down first)
+  if (dynamic_cast<CModel1 *>(Emu) || dynamic_cast<CModel2 *>(Emu))
+    return new CModel1Render();
+  if (dynamic_cast<CSystem32 *>(Emu))
+    return new CSystem32Render();
+  return nullptr;
+#endif
   if (dynamic_cast<CPro1000 *>(Emu))
     return new CPro1000Render2D();
   if (dynamic_cast<CModel1 *>(Emu) || dynamic_cast<CModel2 *>(Emu))
@@ -1120,6 +1185,9 @@ static IRender3D *CreateRender3D(IEmulator *Emu)
 #endif
   if (!real3D)
     return nullptr;
+#ifdef SUPERMODEL_PS5_VULKAN
+  return nullptr;
+#endif
 #if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
   if (!s_runtime_config["New3DEngine"].ValueAs<bool>())
     return new Legacy3D::CLegacy3D(s_runtime_config);
@@ -1160,6 +1228,13 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   bool        paused = false;
   bool        dumpTimings = false;
 
+#ifdef SUPERMODEL_PS5_VULKAN
+  if (game.platform != Game::PLATFORM_MODEL1 && game.platform != Game::PLATFORM_MODEL2 && game.platform != Game::PLATFORM_SYSTEM32)
+  {
+    ErrorLog("%s: Model 3 isn't on the Vulkan build yet; play it with the OpenGL build (Supermodel PS5).", game.title.c_str());
+    return 1;
+  }
+#endif
   // Initialize and load ROMs
   if (Result::OKAY != Emu->Init(game, *rom_set))
     return 1;
@@ -1894,6 +1969,10 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         }
         if (s_lines == 0)
         {
+#ifdef SUPERMODEL_PS5_VULKAN
+          printf("[ps5-output] Vulkan %dx%d at %.3f Hz, emulating at %.3f Hz\n", PS5VkVideo::ScreenWidth(), PS5VkVideo::ScreenHeight(),
+                 PS5VkVideo::DisplayHz(), double(s_runtime_config["RefreshRate"].ValueAs<float>()));
+#else
           // the output rate the console accepted (120 = VRR-capable output)
           typedef EGLBoolean (*GetMode)(EGLDisplay, EGLint *, EGLint *, EGLint *);
           GetMode getMode = (GetMode)eglGetProcAddress("eglGetDisplayModePS5");
@@ -1902,6 +1981,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
             printf("[ps5-output] %dx%d at %d Hz, emulating at %.3f Hz\n", w, h, hz, double(s_runtime_config["RefreshRate"].ValueAs<float>()));
           else
             printf("[ps5-output] fixed 60 Hz driver, emulating at %.3f Hz\n", double(s_runtime_config["RefreshRate"].ValueAs<float>()));
+#endif
         }
         fflush(stdout);
         s_start = now;
@@ -3108,6 +3188,7 @@ int main(int argc, char **argv)
   }
 
   // Create Crosshair
+#ifndef SUPERMODEL_PS5_VULKAN   // (no crosshairs in the Vulkan build yet)
   s_crosshair = new CCrosshair(s_runtime_config);
   if (s_crosshair->Init() != Result::OKAY)
   {
@@ -3115,6 +3196,7 @@ int main(int argc, char **argv)
       exitCode = 1;
       goto Exit;
   }
+#endif
 
   // Create input system
   if (selectedInputSystem == "sdl")
@@ -3371,7 +3453,9 @@ Exit:
   netServer.reset();
   delete Inputs;
   delete Outputs;
+#ifndef SUPERMODEL_PS5_VULKAN
   delete s_crosshair;
+#endif
   DestroyGLScreen();
   SDL_Quit();
 

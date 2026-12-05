@@ -2347,6 +2347,9 @@ Result CSystem32::Init(const Game &game, const ROMSet &rom_set)
   const bool softwareDefault = false;
 #endif
   m_softwareRender = m_config["System32SoftwareRender"].ValueAsDefault<bool>(softwareDefault) || getenv("SUPERMODEL_SYSTEM32_SOFTWARE") != nullptr;
+#ifdef SUPERMODEL_PS5_VULKAN
+  m_softwareRender = true;   // the Vulkan build mixes System 32's picture on the CPU (Graphics/Vulkan/VkSoftwareRenderers.cpp)
+#endif
   // The sprites drawn by the GPU at the output resolution, or (the PS5's
   // default) by the CPU at the native one and filtered by the GPU as a
   // picture: Rad Mobile's road is ~300 sprites covering the screen ~7 times,

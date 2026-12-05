@@ -55,10 +55,46 @@ namespace PS5Vk
   void Close();
   bool IsOpen();
 
-  // Pixels as R, G, B, A bytes (the order Supermodel's CPU renderers write
-  // with GL_RGBA / GL_UNSIGNED_BYTE), pitch in pixels. aspect: width over
-  // height of the picture as shown (0: fill the screen). smooth: bilinear.
+  // A picture drawn by the CPU.
+  struct Picture
+  {
+    const uint32_t *pixels = nullptr;  // none: the screen is cleared (the overlay alone)
+    int width = 0, height = 0, pitch = 0;  // pitch in pixels
+    bool argb = false;     // 0xAARRGGBB words (Supermodel's software renderers); else R, G, B, A bytes
+    float aspect = 0;      // width over height as shown (0: fill the screen)
+    bool smooth = true;    // bilinear (else nearest)
+    bool flipY = false;    // upside down
+  };
+
+  // Drawn after the picture, in the same render pass (the menu: Dear ImGui).
+  using OverlayFn = void (*)(void *commandBuffer, void *user);
+
+  bool Present(const Picture &picture, OverlayFn overlay = nullptr, void *user = nullptr);
+
+  // Pixels as R, G, B, A bytes, pitch in pixels. aspect: width over height of
+  // the picture as shown (0: fill the screen). smooth: bilinear.
   bool PresentRGBA(const uint32_t *pixels, int width, int height, int pitch, float aspect, bool smooth);
+
+  // For Dear ImGui's Vulkan backend and the renderers to come: the objects
+  // (VkInstance, VkPhysicalDevice, VkDevice, VkQueue, VkRenderPass as void*).
+  struct Handles
+  {
+    void *instance, *gpu, *device, *queue, *renderPass;
+    uint32_t queueFamily, imageCount;
+  };
+  Handles GetHandles();
+  void *GetInstanceProcAddr();   // PFN_vkGetInstanceProcAddr
+
+  // A texture for the overlay (R, G, B, A bytes), uploaded at once: its image
+  // view and sampler (VkImageView, VkSampler as void*), freed by FreeTexture.
+  struct Texture
+  {
+    void *view = nullptr, *sampler = nullptr;
+    void *image = nullptr, *memory = nullptr;
+    int width = 0, height = 0;
+  };
+  bool CreateTexture(const uint8_t *rgba, int width, int height, Texture *out);
+  void FreeTexture(Texture *texture);
 
   double DisplayHz();
   int ScreenWidth();

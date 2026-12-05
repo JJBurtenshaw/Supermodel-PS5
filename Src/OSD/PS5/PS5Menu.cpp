@@ -7,7 +7,9 @@
 #include "PS5Nfs.h"
 
 #include <SDL.h>
+#ifndef SUPERMODEL_PS5_VULKAN
 #include <GL/glew.h>
+#endif
 #include <dirent.h>
 #include <sys/stat.h>
 #include <cerrno>
@@ -21,7 +23,13 @@
 #include <vector>
 
 #include "Pkgs/imgui/imgui.h"
+#ifdef SUPERMODEL_PS5_VULKAN
+#include "Pkgs/imgui/imgui_impl_vulkan.h"
+#include "OSD/PS5/Vulkan/VkPresenter.h"
+#include "OSD/PS5/Vulkan/VkVideo.h"
+#else
 #include "Pkgs/imgui/imgui_impl_opengl3.h"
+#endif
 #include "Pkgs/imgui/imgui_impl_sdl2.h"
 #include "Version.h"
 
@@ -39,7 +47,7 @@ extern int g_ps5Test3D;   // Src/Graphics/New3D/New3D.cpp
 namespace
 {
   SDL_Window *s_window = nullptr;
-  GLuint s_logoTex = 0;          // the Supermodel icon (main menu)
+  ImTextureID s_logoTex = 0;     // the Supermodel icon (main menu)
   int s_logoW = 0, s_logoH = 0;
   bool s_ready = false;
   bool s_open = false;
@@ -56,6 +64,182 @@ namespace
   Page s_page = Page::Main;
 
   constexpr float kFontSize = 34.0f;
+
+  // ---- the menu's drawing: OpenGL, or Vulkan (Src/OSD/PS5/Vulkan) ---------
+#ifdef SUPERMODEL_PS5_VULKAN
+  // Dear ImGui's Vulkan backend draws in the presenter's render pass, after
+  // the game's picture (VkVideo's overlay); a frame's draw data is drawn once.
+  bool s_drawPending = false;
+  std::map<ImTextureID, PS5Vk::Texture> s_textures;
+
+  PFN_vkVoidFunction VkLoader(const char *name, void *instance)
+  {
+    auto get = (PFN_vkGetInstanceProcAddr)PS5Vk::GetInstanceProcAddr();
+    return get((VkInstance)instance, name);
+  }
+
+  void VkOverlay(void *commandBuffer, void *)
+  {
+    if (!s_drawPending)
+      return;
+    s_drawPending = false;
+    if (ImDrawData *data = ImGui::GetDrawData())
+      ImGui_ImplVulkan_RenderDrawData(data, (VkCommandBuffer)commandBuffer);
+  }
+
+  bool PlatformInit(SDL_Window *window)
+  {
+    return ImGui_ImplSDL2_InitForOther(window);
+  }
+
+  bool RendererInit()
+  {
+    PS5Vk::Handles h = PS5Vk::GetHandles();
+    if (!h.device)
+    {
+      printf("[ps5-menu] the Vulkan screen isn't open\n");
+      return false;
+    }
+    if (!ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, VkLoader, h.instance))
+    {
+      printf("[ps5-menu] ImGui: Vulkan functions not found\n");
+      return false;
+    }
+    ImGui_ImplVulkan_InitInfo info = {};
+    info.ApiVersion = VK_API_VERSION_1_3;
+    info.Instance = (VkInstance)h.instance;
+    info.PhysicalDevice = (VkPhysicalDevice)h.gpu;
+    info.Device = (VkDevice)h.device;
+    info.QueueFamily = h.queueFamily;
+    info.Queue = (VkQueue)h.queue;
+    info.DescriptorPoolSize = 64;
+    info.MinImageCount = 2;
+    info.ImageCount = h.imageCount < 2 ? 2 : h.imageCount;
+    info.PipelineInfoMain.RenderPass = (VkRenderPass)h.renderPass;
+    info.PipelineInfoMain.Subpass = 0;
+    info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    if (!ImGui_ImplVulkan_Init(&info))
+      return false;
+    PS5VkVideo::SetOverlay(VkOverlay, nullptr);
+    return true;
+  }
+
+  void RendererShutdown()
+  {
+    PS5VkVideo::SetOverlay(nullptr, nullptr);
+    for (auto &t : s_textures)
+    {
+      ImGui_ImplVulkan_RemoveTexture((VkDescriptorSet)t.first);
+      PS5Vk::FreeTexture(&t.second);
+    }
+    s_textures.clear();
+    ImGui_ImplVulkan_Shutdown();
+  }
+
+  void RendererNewFrame()
+  {
+    ImGui_ImplVulkan_NewFrame();
+  }
+
+  void RendererDraw()
+  {
+    s_drawPending = true;   // drawn by VkOverlay when the frame is presented
+  }
+
+  ImTextureID MakeTexture(const unsigned char *rgba, int w, int h)
+  {
+    PS5Vk::Texture t;
+    if (!PS5Vk::CreateTexture(rgba, w, h, &t))
+      return 0;
+    VkDescriptorSet set = ImGui_ImplVulkan_AddTexture((VkSampler)t.sampler, (VkImageView)t.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    s_textures[(ImTextureID)set] = t;
+    return (ImTextureID)set;
+  }
+
+  void FreeTexture(ImTextureID tex)
+  {
+    auto it = s_textures.find(tex);
+    if (it == s_textures.end())
+      return;
+    ImGui_ImplVulkan_RemoveTexture((VkDescriptorSet)tex);
+    PS5Vk::FreeTexture(&it->second);
+    s_textures.erase(it);
+  }
+
+  // A menu screen of its own: nothing of the game under it.
+  void ClearScreen(int, int)
+  {
+    PS5VkVideo::ClearPicture();
+  }
+
+  void SwapScreen()
+  {
+    PS5VkVideo::EndFrame();
+  }
+#else
+  bool PlatformInit(SDL_Window *window)
+  {
+    return ImGui_ImplSDL2_InitForOpenGL(window, SDL_GL_GetCurrentContext());
+  }
+
+  bool RendererInit()
+  {
+    return ImGui_ImplOpenGL3_Init("#version 410");
+  }
+
+  void RendererShutdown()
+  {
+    ImGui_ImplOpenGL3_Shutdown();
+  }
+
+  void RendererNewFrame()
+  {
+    ImGui_ImplOpenGL3_NewFrame();
+  }
+
+  void RendererDraw()
+  {
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+  }
+
+  ImTextureID MakeTexture(const unsigned char *rgba, int w, int h)
+  {
+    GLuint tex = 0;
+    GLint prev = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glBindTexture(GL_TEXTURE_2D, GLuint(prev));
+    return (ImTextureID)(intptr_t)tex;
+  }
+
+  void FreeTexture(ImTextureID tex)
+  {
+    GLuint t = GLuint((intptr_t)tex);
+    glDeleteTextures(1, &t);
+  }
+
+  void ClearScreen(int w, int h)
+  {
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    if (w > 0 && h > 0)
+      glViewport(0, 0, w, h);
+    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  }
+
+  void SwapScreen()
+  {
+    SDL_GL_SwapWindow(s_window);
+  }
+#endif
 
   int SDLCALL EventWatch(void *, SDL_Event *e)
   {
@@ -85,15 +269,20 @@ namespace
   {
     if (s_gate && PS5Menu::ButtonsReleased())
       s_gate = false;
-    ImGui_ImplOpenGL3_NewFrame();
+    RendererNewFrame();
     ImGui_ImplSDL2_NewFrame();
+#ifdef SUPERMODEL_PS5_VULKAN
+    // no SDL window: the screen's size
+    ImGui::GetIO().DisplaySize = ImVec2(1920.0f, 1080.0f);
+    ImGui::GetIO().DisplayFramebufferScale = ImVec2(PS5VkVideo::ScreenWidth() / 1920.0f, PS5VkVideo::ScreenHeight() / 1080.0f);
+#endif
     ImGui::NewFrame();
   }
 
   void EndFrame()
   {
     ImGui::Render();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    RendererDraw();
   }
 
   bool BackPressed()
@@ -487,7 +676,7 @@ bool PS5Menu::Init(SDL_Window *window)
   style.ScrollbarSize = 18.0f;
   style.SelectableTextAlign = ImVec2(0.0f, 0.5f);
 
-  if (!ImGui_ImplSDL2_InitForOpenGL(window, SDL_GL_GetCurrentContext()) || !ImGui_ImplOpenGL3_Init("#version 410"))
+  if (!PlatformInit(window) || !RendererInit())
   {
     printf("[ps5-menu] ImGui backend init failed\n");
     ImGui::DestroyContext();
@@ -507,9 +696,9 @@ void PS5Menu::Shutdown()
   SDL_DelEventWatch(EventWatch, nullptr);
   s_ready = false;
   if (s_logoTex)
-    glDeleteTextures(1, &s_logoTex);
+    FreeTexture(s_logoTex);
   s_logoTex = 0;
-  ImGui_ImplOpenGL3_Shutdown();
+  RendererShutdown();
   ImGui_ImplSDL2_Shutdown();
   ImGui::DestroyContext();
 }
@@ -537,7 +726,7 @@ namespace
 
   struct Art
   {
-    GLuint tex = 0;
+    ImTextureID tex = 0;
     int w = 0, h = 0;
     uint32_t used = 0;
   };
@@ -640,11 +829,7 @@ namespace
   {
     int w = 0, h = 0;
     SDL_GetWindowSize(s_window, &w, &h);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDisable(GL_SCISSOR_TEST);
-    glViewport(0, 0, w, h);
-    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ClearScreen(w, h);
     SDL_PumpEvents();
     BeginFrame();
     ImGuiIO &io = ImGui::GetIO();
@@ -664,7 +849,7 @@ namespace
     }
     ImGui::End();
     EndFrame();
-    SDL_GL_SwapWindow(s_window);
+    SwapScreen();
   }
 
   // Finds the folder on the share with the most ROM sets named in Games.xml
@@ -794,11 +979,7 @@ namespace
       }
       int w = 0, h = 0;
       SDL_GetWindowSize(s_window, &w, &h);
-      glBindFramebuffer(GL_FRAMEBUFFER, 0);
-      glDisable(GL_SCISSOR_TEST);
-      glViewport(0, 0, w, h);
-      glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
-      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      ClearScreen(w, h);
 
       BeginFrame();
       ImGuiIO &io = ImGui::GetIO();
@@ -853,7 +1034,7 @@ namespace
       ImGui::TextDisabled("Cross: open folder   Circle: up a folder");
       ImGui::End();
       EndFrame();
-      SDL_GL_SwapWindow(s_window);
+      SwapScreen();
 
       if (!selectPath.empty() && result < 0)
       {
@@ -956,11 +1137,7 @@ bool PS5Menu::EditText(const std::string &title, const std::string &hint, std::s
     }
     int w = 0, h = 0;
     SDL_GetWindowSize(s_window, &w, &h);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDisable(GL_SCISSOR_TEST);
-    glViewport(0, 0, w, h);
-    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ClearScreen(w, h);
 
     BeginFrame();
     ImGuiIO &io = ImGui::GetIO();
@@ -1045,7 +1222,7 @@ bool PS5Menu::EditText(const std::string &title, const std::string &hint, std::s
     }
     ImGui::End();
     EndFrame();
-    SDL_GL_SwapWindow(s_window);
+    SwapScreen();
   }
   s_takeInput = false;
   if (result == 1)
@@ -1279,7 +1456,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
         if (a->second.used < oldest->second.used)
           oldest = a;
       if (oldest->second.tex)
-        glDeleteTextures(1, &oldest->second.tex);
+        FreeTexture(oldest->second.tex);
       arts.erase(oldest);
     }
     Art &art = arts[e.base];
@@ -1315,17 +1492,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       printf("[ps5-menu] art %s: not a PNG/JPEG it can read\n", found.c_str());
       return nullptr;
     }
-    GLint prev = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
-    glGenTextures(1, &art.tex);
-    glBindTexture(GL_TEXTURE_2D, art.tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-    glBindTexture(GL_TEXTURE_2D, GLuint(prev));
+    art.tex = MakeTexture(pixels, w, h);
     stbi_image_free(pixels);
     art.w = w;
     art.h = h;
@@ -1365,11 +1532,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
 
     int w = 0, h = 0;
     SDL_GetWindowSize(s_window, &w, &h);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDisable(GL_SCISSOR_TEST);
-    glViewport(0, 0, w, h);
-    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ClearScreen(w, h);
 
     BeginFrame();
     ImGuiIO &io = ImGui::GetIO();
@@ -1474,7 +1637,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
         float s = std::min(avail.x / float(shownArt->w), avail.y / float(shownArt->h));
         ImVec2 size(float(shownArt->w) * s, float(shownArt->h) * s);
         ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + (avail.x - size.x) * 0.5f, ImGui::GetCursorPosY() + (avail.y - size.y) * 0.5f));
-        ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)shownArt->tex), size);
+        ImGui::Image(ImTextureRef(shownArt->tex), size);
       }
       ImGui::EndChild();
     }
@@ -1483,7 +1646,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
                              : "Cross: play   Touchpad in game: menu   Hold Options: quit");
     ImGui::End();
     EndFrame();
-    SDL_GL_SwapWindow(s_window);
+    SwapScreen();
     if (copyIndex >= 0)
     {
       std::string err;
@@ -1542,11 +1705,11 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
   s_takeInput = false;
   for (auto &a : arts)
     if (a.second.tex)
-      glDeleteTextures(1, &a.second.tex);
+      FreeTexture(a.second.tex);
 
   // a cleared screen while the game loads
-  glClear(GL_COLOR_BUFFER_BIT);
-  SDL_GL_SwapWindow(s_window);
+  ClearScreen(0, 0);
+  SwapScreen();
 
   printf("[ps5-menu] ROM picker: %s\n", quit ? "quit" : goBack ? "main menu" : chosen.c_str());
   fflush(stdout);
@@ -1572,11 +1735,7 @@ int PS5Menu::Ask(const std::string &title, const std::string &text, const std::v
     }
     int w = 0, h = 0;
     SDL_GetWindowSize(s_window, &w, &h);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDisable(GL_SCISSOR_TEST);
-    glViewport(0, 0, w, h);
-    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ClearScreen(w, h);
 
     BeginFrame();
     ImGuiIO &io = ImGui::GetIO();
@@ -1605,11 +1764,11 @@ int PS5Menu::Ask(const std::string &title, const std::string &text, const std::v
       focusPending = 3;   // Circle would leave nothing selected: keep the cursor on the options
     ImGui::End();
     EndFrame();
-    SDL_GL_SwapWindow(s_window);
+    SwapScreen();
   }
   s_takeInput = false;
-  glClear(GL_COLOR_BUFFER_BIT);
-  SDL_GL_SwapWindow(s_window);
+  ClearScreen(0, 0);
+  SwapScreen();
   printf("[ps5-menu] \"%s\": %s\n", title.c_str(), chosen >= 0 ? options[chosen].c_str() : "quit");
   fflush(stdout);
   return chosen;
@@ -1620,7 +1779,7 @@ namespace
   // ---- main menu ---------------------------------------------------------
 
   // The Supermodel icon, built into the program
-  GLuint LogoTexture()
+  ImTextureID LogoTexture()
   {
     if (s_logoTex)
       return s_logoTex;
@@ -1628,17 +1787,7 @@ namespace
     unsigned char *pixels = stbi_load_from_memory(kSupermodelLogoPng, int(sizeof(kSupermodelLogoPng)), &w, &h, &comp, 4);
     if (!pixels)
       return 0;
-    GLint prev = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
-    glGenTextures(1, &s_logoTex);
-    glBindTexture(GL_TEXTURE_2D, s_logoTex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-    glBindTexture(GL_TEXTURE_2D, GLuint(prev));
+    s_logoTex = MakeTexture(pixels, w, h);
     stbi_image_free(pixels);
     s_logoW = w;
     s_logoH = h;
@@ -1659,12 +1808,12 @@ namespace
   // Logo, name and version, centred
   void Masthead(float logoSize)
   {
-    if (GLuint tex = LogoTexture())
+    if (ImTextureID tex = LogoTexture())
     {
       float s = logoSize / float(std::max(s_logoW, s_logoH));
       ImVec2 size(float(s_logoW) * s, float(s_logoH) * s);
       ImGui::SetCursorPosX((ImGui::GetWindowWidth() - size.x) * 0.5f);
-      ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)tex), size);
+      ImGui::Image(ImTextureRef(tex), size);
     }
     CentredText("Supermodel", ImGui::GetColorU32(ImGuiCol_Text), 1.8f);
     // the PS5 port's build number, written by ps5/package.sh
@@ -1728,11 +1877,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
 
     int w = 0, h = 0;
     SDL_GetWindowSize(s_window, &w, &h);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDisable(GL_SCISSOR_TEST);
-    glViewport(0, 0, w, h);
-    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ClearScreen(w, h);
 
     BeginFrame();
     ImGuiIO &io = ImGui::GetIO();
@@ -1830,7 +1975,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
 
     ImGui::End();
     EndFrame();
-    SDL_GL_SwapWindow(s_window);
+    SwapScreen();
 
     // the keyboard draws its own frames, so it runs after this one
     if (editShare)
@@ -1857,8 +2002,8 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
   }
 
   s_takeInput = false;
-  glClear(GL_COLOR_BUFFER_BIT);
-  SDL_GL_SwapWindow(s_window);
+  ClearScreen(0, 0);
+  SwapScreen();
   printf("[ps5-menu] main menu: %s\n", result == 0 ? "select game" : "quit");
   fflush(stdout);
   return result == 0;

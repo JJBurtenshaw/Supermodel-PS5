@@ -1,5 +1,4 @@
-# Title ID, param.json attribute3, name shown on the home screen.
-# PPSA99031: StubStation's VRR package (0x80040: the PS5 offers 60 Hz modes the TV follows).
-# PPSA99032: the OpenGL build's 120 Hz + VRR flags (0x40040), to compare the modes offered.
-PPSA99031 524352 Supermodel VK
-PPSA99032 262208 Supermodel VK 120
+# The emulator (ps5/vulkan/build-vk.sh, TARGET emulator): title ID, param.json attribute3, name.
+# StubStation's VRR package (0x80040); the bring-up test (packages-bringup.txt) compares it
+# with the OpenGL build's flags.
+PPSA99033 524352 Supermodel VK

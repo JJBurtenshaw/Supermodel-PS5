@@ -3641,6 +3641,9 @@ Result CModel2::Init(const Game &game, const ROMSet &rom_set)
   }
   m_videoMemory = mem;
   m_softwareRender = m_config["Model2SoftwareRender"].ValueAsDefault<bool>(false) || getenv("SUPERMODEL_MODEL2_SOFTWARE") != nullptr;
+#ifdef SUPERMODEL_PS5_VULKAN
+  m_softwareRender = true;   // the Vulkan build draws Model 2 on the CPU (Graphics/Vulkan/VkSoftwareRenderers.cpp)
+#endif
   // quads or triangles, as the Model 3 renderer
   m_video3d.SetGPUQuads(m_config["QuadRendering"].ValueAsDefault<bool>(true));
 
