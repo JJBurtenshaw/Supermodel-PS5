@@ -2338,7 +2338,15 @@ Result CSystem32::Init(const Game &game, const ROMSet &rom_set)
   }
   m_videoChip.Attach(memory);
   m_videoChip.Reset();
-  m_softwareRender = m_config["System32SoftwareRender"].ValueAsDefault<bool>(false) || getenv("SUPERMODEL_SYSTEM32_SOFTWARE") != nullptr;
+  // Mixed in software and shown as an image, or mixed by the GPU's shader.
+  // The PS5 mixes in software by default: its GPU took 40-45 ms a frame for
+  // the mixer shader in Dark Edge (the CPU mixes a frame in ~2.5 ms)
+#ifdef SUPERMODEL_PS5
+  const bool softwareDefault = true;
+#else
+  const bool softwareDefault = false;
+#endif
+  m_softwareRender = m_config["System32SoftwareRender"].ValueAsDefault<bool>(softwareDefault) || getenv("SUPERMODEL_SYSTEM32_SOFTWARE") != nullptr;
   // The sprites drawn by the GPU at the output resolution, or (the PS5's
   // default) by the CPU at the native one and filtered by the GPU as a
   // picture: Rad Mobile's road is ~300 sprites covering the screen ~7 times,
