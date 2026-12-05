@@ -1132,6 +1132,22 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Inputs, COutputs *Outputs)
 {
 #endif // SUPERMODEL_DEBUGGER
+#ifdef SUPERMODEL_PS5
+  // System 32 is 2D at 224 lines: supersampling only multiplies the work of
+  // its sprite and mixer shaders (at 2x, Rad Mobile ran at 18 fps), so it is
+  // drawn at the output resolution
+  auto ps5Supersampling = [&game]() -> int
+  {
+    const int value = s_runtime_config["Supersampling"].ValueAs<int>();
+    if (game.platform == Game::PLATFORM_SYSTEM32 && value > 1)
+    {
+      printf("[ps5] Supersampling %d ignored for System 32\n", value);
+      return 1;
+    }
+    return value;
+  };
+  aaValue = ps5Supersampling();
+#endif
   std::string initialState = s_runtime_config["InitStateFile"].ValueAs<std::string>();
   uint64_t    prevFPSTicks;
   unsigned    fpsFramesElapsed;
@@ -1223,7 +1239,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     delete Render2D;
     Render2D = nullptr;
     // supersampling and CRT colours belong to the final pass, which is made again
+#ifdef SUPERMODEL_PS5
+    aaValue = ps5Supersampling();
+#else
     aaValue = s_runtime_config["Supersampling"].ValueAs<int>();
+#endif
     CRTcolors = (CRTcolor)s_runtime_config["CRTcolors"].ValueAs<int>();
     upscaleMode = (UpscaleMode)s_runtime_config["UpscaleMode"].ValueAs<int>();
     delete superAA;
