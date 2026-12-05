@@ -1,0 +1,102 @@
+# Builds the PS5 OpenGL 4.6 SDK (darkxex/ps5-opengl fork of BlackBearReloaded's
+# driver, GPL-3.0-or-later) from source with the public PS5 payload SDK, and
+# publishes it as an artifact and as a release asset of this private repository.
+# Only public sources are used here: the private starter kit is never uploaded.
+name: PS5 OpenGL SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      driver_ref:
+        description: ps5-opengl commit or tag to build
+        default: 6b6bb2039f741287ed7f1bc6bc4b2c589709a0ba
+  push:
+    branches: [main]
+    paths: [.github/workflows/ps5-opengl-sdk.yml]
+
+permissions:
+  contents: write
+
+env:
+  DRIVER_REPO: https://github.com/darkxex/ps5-opengl.git
+  DRIVER_REF: ${{ inputs.driver_ref || '6b6bb2039f741287ed7f1bc6bc4b2c589709a0ba' }}
+  PAYLOAD_SDK_URL: https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip
+  PAYLOAD_SDK_SHA256: 8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da
+
+jobs:
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git make gcc g++ binutils cmake bison flex ninja-build \
+            clang-18 lld-18 llvm-18 glslang-tools spirv-tools libegl-dev libgl-dev \
+            pkg-config wget unzip xz-utils ccache python3-pip
+          wget -q https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh 21
+          pip install --break-system-packages meson==1.10.1 mako pyyaml packaging
+          clang-21 --version | head -1
+          clang-18 --version | head -1
+
+      - name: Fetch the public PS5 payload SDK v0.42
+        run: |
+          mkdir -p "$RUNNER_TEMP/payload"
+          wget -q "$PAYLOAD_SDK_URL" -O "$RUNNER_TEMP/payload/sdk.zip"
+          echo "$PAYLOAD_SDK_SHA256  $RUNNER_TEMP/payload/sdk.zip" | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/payload/sdk.zip" -d "$RUNNER_TEMP/payload"
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/payload/ps5-payload-sdk" >> "$GITHUB_ENV"
+
+      - name: Check out the driver
+        run: |
+          git init -q driver
+          git -C driver remote add origin "$DRIVER_REPO"
+          git -C driver fetch -q --depth 1 origin "$DRIVER_REF"
+          git -C driver checkout -q FETCH_HEAD
+          git -C driver log -1 --format='%H %ci %s'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-sdk-${{ env.DRIVER_REF }}-${{ github.run_id }}
+          restore-keys: ccache-sdk-${{ env.DRIVER_REF }}-
+
+      - name: Fetch pinned sources (Mesa, compiler, headers)
+        working-directory: driver
+        run: make source-fetch 2>&1 | tee ../1-source-fetch.log
+
+      - name: Build the OpenGL 4.6 SDK
+        working-directory: driver
+        run: make sdk-gl46 PS5_PAYLOAD_SDK="$PS5_PAYLOAD_SDK" 2>&1 | tee ../2-sdk.log; exit ${PIPESTATUS[0]}
+
+      - name: Archive the SDK
+        if: always()
+        run: |
+          short=$(git -C driver rev-parse --short=12 HEAD)
+          mkdir -p out
+          cp -- *.log out/ 2>/dev/null || true
+          if [[ -f driver/build/sdk/ps5-opengl-gl46/manifest.sha256 ]]; then
+            tar -C driver/build/sdk -czf "out/ps5-opengl-sdk-$short.tar.gz" ps5-opengl-gl46
+            (cd out && sha256sum "ps5-opengl-sdk-$short.tar.gz" > "ps5-opengl-sdk-$short.tar.gz.sha256")
+          fi
+          echo "SHORT=$short" >> "$GITHUB_ENV"
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ps5-opengl-sdk
+          path: out/
+          retention-days: 30
+
+      - name: Publish as a release asset
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="ps5-opengl-sdk-$SHORT"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "PS5 OpenGL SDK $SHORT" \
+              --notes "Built from $DRIVER_REPO at $DRIVER_REF by run $GITHUB_RUN_ID. Host-checked only."
+          gh release upload "$tag" out/*.tar.gz out/*.sha256 --clobber --repo "$GITHUB_REPOSITORY"
