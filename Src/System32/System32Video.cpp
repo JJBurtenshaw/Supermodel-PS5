@@ -1140,6 +1140,7 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
     // the sprite commands since the last frame, and the buffers as they are now
     gpu->serial = ++m_serial[screen];
     gpu->spriteResync = m_resync[screen];
+    gpu->cpuSprites = !m_record;
     m_resync[screen] = false;
     gpu->spriteOps.swap(m_ops[screen]);
     gpu->spriteRecords.swap(m_records[screen]);

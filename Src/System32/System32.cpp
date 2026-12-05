@@ -2339,7 +2339,17 @@ Result CSystem32::Init(const Game &game, const ROMSet &rom_set)
   m_videoChip.Attach(memory);
   m_videoChip.Reset();
   m_softwareRender = m_config["System32SoftwareRender"].ValueAsDefault<bool>(false) || getenv("SUPERMODEL_SYSTEM32_SOFTWARE") != nullptr;
-  m_videoChip.RecordSpriteCommands(!m_softwareRender);
+  // The sprites drawn by the GPU at the output resolution, or (the PS5's
+  // default) by the CPU at the native one and filtered by the GPU as a
+  // picture: Rad Mobile's road is ~300 sprites covering the screen ~7 times,
+  // which the PS5's GPU drew at 15 fps
+#ifdef SUPERMODEL_PS5
+  const bool gpuSpritesDefault = false;
+#else
+  const bool gpuSpritesDefault = true;
+#endif
+  const bool gpuSprites = m_config["System32GPUSprites"].ValueAsDefault<bool>(gpuSpritesDefault);
+  m_videoChip.RecordSpriteCommands(!m_softwareRender && gpuSprites);
 
   m_eeprom.Init();
   // busy after each write or erase for MAME's times (eeprom_base_device), on
