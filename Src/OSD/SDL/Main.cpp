@@ -1794,6 +1794,15 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         for (int i = 0; i < 10; i++)
           s_m2[i] += v[i];
       }
+      // System 32: the same (microseconds)
+      static uint64_t s_s32[7];
+      if (CSystem32 *S32 = dynamic_cast<CSystem32 *>(Emu))
+      {
+        const CSystem32::Timings &m = S32->GetTimings();
+        const uint64_t v[7] = { m.v60, m.sound, m.sprites, m.video, m.audio, m.render, m.frame };
+        for (int i = 0; i < 7; i++)
+          s_s32[i] += v[i];
+      }
       if (total > s_worst)
       {
         s_worst = total;
@@ -1828,6 +1837,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           printf("[ps5-m2] ms/frame: i960=%.2f copro=%.2f tiles=%.2f geo=%.2f build=%.2f sound=%.2f render=%.2f frame=%.2f | runs/frame i960=%.0f copro=%.0f\n",
                  s_m2[0] / n / 1000.0, s_m2[1] / n / 1000.0, s_m2[2] / n / 1000.0, s_m2[3] / n / 1000.0, s_m2[4] / n / 1000.0,
                  s_m2[5] / n / 1000.0, s_m2[6] / n / 1000.0, s_m2[7] / n / 1000.0, s_m2[8] / n, s_m2[9] / n);
+        if (dynamic_cast<CSystem32 *>(Emu))
+          printf("[ps5-s32] ms/frame: v60=%.2f sound=%.2f sprites=%.2f video=%.2f audio=%.2f render=%.2f frame=%.2f\n",
+                 s_s32[0] / n / 1000.0, s_s32[1] / n / 1000.0, s_s32[2] / n / 1000.0, s_s32[3] / n / 1000.0,
+                 s_s32[4] / n / 1000.0, s_s32[5] / n / 1000.0, s_s32[6] / n / 1000.0);
+        memset(s_s32, 0, sizeof(s_s32));
         memset(s_m2, 0, sizeof(s_m2));
         memset(g_ps5RenderSectionUs, 0, sizeof(g_ps5RenderSectionUs));
         memset(s_prevSections, 0, sizeof(s_prevSections));

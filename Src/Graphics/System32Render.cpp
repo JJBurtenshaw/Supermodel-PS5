@@ -340,7 +340,8 @@ static const char s_spriteFragmentShader[] = R"glsl(
 #version 410 core
 
 uniform isamplerBuffer records;
-uniform usamplerBuffer rom;               // sprite ROM, 32-bit words
+uniform usampler2D     rom;               // sprite ROM, 32-bit words, ROM_ROW_WORDS a row (a 2D texture: a
+                                          // buffer texture can be too small for it, 1M texels on the PS5)
 uniform usamplerBuffer ram;               // sprite RAM snapshots, 32-bit words
 uniform usamplerBuffer rowEnds;
 uniform int  romWords;
@@ -378,7 +379,7 @@ uint Word(Rec R, int row, int w)
   if ((R.r1.x & 8) != 0)
     return texelFetch(ram, R.r5.w + (index & 0x7fff)).r;
   index = (R.r2.w << 20) | (index & 0xfffff);
-  return index < romWords ? texelFetch(rom, index).r : 0u;
+  return index < romWords ? texelFetch(rom, ivec2(index & 4095, index >> 12), 0).r : 0u;
 }
 
 int Indirect(Rec R, int i)
@@ -680,12 +681,25 @@ void CSystem32Render::SpriteCommands(SpriteState &s, const GPUFrame &f)
         const uint8_t *p = &f.spriteROM[size_t(i) * 4];
         words[i] = (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
       }
-      GLint maxTexels = 0;
-      glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &maxTexels);
-      if (maxTexels < m_romWords)
-        ErrorLog("System 32 renderer: the System 32 sprite ROM (%d words) is larger than a buffer texture can be (%d).", m_romWords, maxTexels);
-      glBindBuffer(GL_TEXTURE_BUFFER, m_buffers[BUF_ROM]);
-      glBufferData(GL_TEXTURE_BUFFER, words.size() * 4, words.data(), GL_STATIC_DRAW);
+      // as a 2D texture, ROM_ROW_WORDS a row: Rad Mobile's 16 MB (4M words)
+      // is more than the PS5's buffer textures can hold (1M texels), and
+      // the words past that read as 0 (the road, which is sprites, went missing)
+      const int rows = (m_romWords + ROM_ROW_WORDS - 1) / ROM_ROW_WORDS;
+      words.resize(size_t(std::max(rows, 1)) * ROM_ROW_WORDS, 0);
+      GLint maxSize = 0;
+      glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
+      if (rows > maxSize)
+        ErrorLog("System 32 renderer: the System 32 sprite ROM (%d words) is larger than a texture can be (%d x %d).", m_romWords, ROM_ROW_WORDS, maxSize);
+      if (!m_romTex)
+        glGenTextures(1, &m_romTex);
+      glActiveTexture(GL_TEXTURE0 + UNIT_ROM);
+      glBindTexture(GL_TEXTURE_2D, m_romTex);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+      glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_R32UI, ROM_ROW_WORDS, std::max(rows, 1), 0, GL_RED_INTEGER, GL_UNSIGNED_INT, words.data());
     }
     // this frame's records, end code tables and sprite RAM snapshots
     auto upload = [&](int i, const void *data, size_t bytes)
@@ -701,9 +715,14 @@ void CSystem32Render::SpriteCommands(SpriteState &s, const GPUFrame &f)
     glBindBuffer(GL_TEXTURE_BUFFER, 0);
     for (int i = 0; i < NUM_BUFFERS; i++)
     {
+      if (i == BUF_ROM)
+        continue;
       glActiveTexture(GL_TEXTURE0 + UNIT_RECORDS + i);
       glBindTexture(GL_TEXTURE_BUFFER, m_bufferTex[i]);
     }
+    glActiveTexture(GL_TEXTURE0 + UNIT_ROM);
+    glBindTexture(GL_TEXTURE_BUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, m_romTex);
 
     // filtered when upscaled, unless UpscaleMode is nearest (as the tilemap layers)
     const bool filtering = m_upscaleMode != UpscaleMode::Nearest && (s.scale[0] > 1.0f || s.scale[1] > 1.0f);
@@ -992,7 +1011,7 @@ Result CSystem32Render::Init(unsigned xOffset, unsigned yOffset, unsigned xRes, 
 
 CSystem32Render::~CSystem32Render()
 {
-  GLuint textures[] = { m_layers, m_sprites, m_palette, m_softwareTexture };
+  GLuint textures[] = { m_layers, m_sprites, m_palette, m_softwareTexture, m_romTex };
   for (GLuint t : textures)
     if (t)
       glDeleteTextures(1, &t);

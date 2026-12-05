@@ -93,6 +93,7 @@
 #include "OSD/Outputs.h"
 #include "Sound/MultiPCM.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 
@@ -1565,6 +1566,12 @@ void CSystem32::UpdateInputs()
 // counts in 1/SLICES_PER_SECOND of a cycle, so it holds whole numbers and
 // doesn't drift (a frame is a whole number of cycles every 6 frames, and a
 // double sum fell a cycle short, moving an interrupt by an instruction)
+// A clock for the timings (the PS5 perf log), in microseconds
+static uint64_t NowUs()
+{
+  return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
 static int TakeCycles(double &credit, double hz)
 {
   credit += hz;
@@ -1578,6 +1585,7 @@ void CSystem32::RunSlice()
   // As MAME's scheduler: the V60 stops when a timer is due, a timeslice that
   // ended early (an IRQ line changed) goes on, and an overshoot is paid back
   // in the next slice
+  const uint64_t v60Start = NowUs(), spritesBefore = m_videoChip.spriteMicroseconds;
   int budget = TakeCycles(m_v60Frac, m_v60Hz);
   while (budget > 0)
   {
@@ -1593,6 +1601,8 @@ void CSystem32::RunSlice()
       break;
   }
   m_v60Frac += double(budget) * SLICES_PER_SECOND;
+  const uint64_t v60End = NowUs();
+  m_timing.v60 += (v60End - v60Start) - std::min<uint64_t>(v60End - v60Start, m_videoChip.spriteMicroseconds - spritesBefore);
 
   const int z80Run = TakeCycles(m_z80Frac, m_z80Hz);
   if (z80Run > 0)
@@ -1609,6 +1619,7 @@ void CSystem32::RunSlice()
     if (v25Run > 0)
       m_v25.Run(v25Run);
   }
+  m_timing.sound += NowUs() - v60End;
 }
 
 // The frame is drawn at the start of vblank (as MAME's screen update); the
@@ -1619,6 +1630,8 @@ void CSystem32::BuildVideoFrame()
   m_video.screens = screens;
   m_video.flipY = m_game.name == "holo";   // seen through a mirror (MAME: ORIENTATION_FLIP_Y)
   int width = 320;
+  const uint64_t start = NowUs();
+  struct AddTime { uint64_t &to; uint64_t start; ~AddTime() { to += NowUs() - start; } } addTime{ m_timing.video, start };
   if (m_softwareRender)
   {
     // mixed in software, shown as an image
@@ -1698,6 +1711,7 @@ void CSystem32::AddSubScreen()
 
 void CSystem32::RunFrame(void)
 {
+  const uint64_t frameStart = NowUs();
   UpdateInputs();
   if (m_sub)
     m_sub->UpdateInputs();
@@ -1803,8 +1817,18 @@ void CSystem32::RunFrame(void)
         m_v60IRQControl[7], m_v60IRQControl[6]);
     }
 
+  const uint64_t audioStart = NowUs();
   MixAudio();
+  const uint64_t renderStart = NowUs();
+  m_timing.audio += renderStart - audioStart;
   RenderFrame();
+  const uint64_t end = NowUs();
+  m_timing.render += end - renderStart;
+  m_timing.frame = end - frameStart;
+  m_timing.sprites = m_videoChip.spriteMicroseconds;
+  m_videoChip.spriteMicroseconds = 0;
+  m_timings = m_timing;
+  m_timing = Timings();
 }
 
 void CSystem32::RenderFrame(void)

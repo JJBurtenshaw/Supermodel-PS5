@@ -47,6 +47,7 @@
 #include "System32/System32Video.h"
 #include "Supermodel.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <unordered_map>
 
@@ -804,6 +805,15 @@ void CSystem32Video::OpenSpriteOp()
 // for this line (m_list.budget) allows
 bool CSystem32Video::RunSpriteList(bool timed)
 {
+  // timed for the PS5 perf log
+  using Clock = std::chrono::steady_clock;
+  struct AddTime
+  {
+    uint64_t &to;
+    Clock::time_point start = Clock::now();
+    ~AddTime() { to += uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count()); }
+  } addTime{ spriteMicroseconds };
+
   const uint16_t *ram = m_mem.spriteRAM;
   const uint8_t *ctrl = m_mem.spriteControlLatched;
   const int outer[4] = { 0, BIT(ctrl[6], 0) ? 415 : 319, 0, 223 };   // left, right, top, bottom
@@ -1179,6 +1189,7 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
     gpu->layers.assign(size_t(System32GPUFrame::NUM_LAYERS) * width * HEIGHT, 0);
   }
 
+  bool sliceDrawn[System32GPUFrame::NUM_LAYERS] = {};   // (GPU) the slices with a layer in them
   static uint16_t lines[NUM_LAYERS][MAX_WIDTH];
   const bool flip = BIT(r00, 9);
   for (int y = 0; y < HEIGHT; y++)
@@ -1222,6 +1233,7 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
         continue;
       const int slice = (laynum == BACKGROUND) ? System32GPUFrame::BACKGROUND_SLICE : laynum;
       uint32_t *dst = &gpu->layers[(size_t(slice) * HEIGHT + y) * width];
+      sliceDrawn[slice] = true;
       for (int x = 0; x < width; x++)
       {
         const int pix = layers[laynum][x] & 0x1FFF;
@@ -1236,34 +1248,57 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
   if (gpu)
   {
     // transparent pixels take an opaque neighbour's colour (alpha stays 0),
-    // so the upscaling filters don't pull in black at the layers' edges
-    std::vector<uint32_t> prev;
+    // so the upscaling filters don't pull in black at the layers' edges: in
+    // two passes, the first from opaque neighbours, the second from the
+    // colours the first gave. Only the slices drawn into (the rest stay 0)
+    static const int nb[8][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+    std::vector<uint32_t> &prev = m_dilateScratch;
     for (int slice = 0; slice < System32GPUFrame::BACKGROUND_SLICE; slice++)
     {
+      if (!sliceDrawn[slice])
+        continue;
       uint32_t *img = &gpu->layers[size_t(slice) * width * HEIGHT];
       for (int pass = 0; pass < 2; pass++)
       {
+        const uint32_t test = pass == 0 ? 0xFF000000 : 0x00FFFFFF;
         prev.assign(img, img + size_t(width) * HEIGHT);
+        const int offs[8] = { -1, 1, -width, width, -width - 1, -width + 1, width - 1, width + 1 };
         for (int y = 0; y < HEIGHT; y++)
+        {
+          const bool edgeRow = y == 0 || y == HEIGHT - 1;
+          const uint32_t *p = &prev[size_t(y) * width];
+          uint32_t *row = &img[size_t(y) * width];
           for (int x = 0; x < width; x++)
           {
-            uint32_t &d = img[size_t(y) * width + x];
-            if (prev[size_t(y) * width + x] & 0xFF000000)
+            if (p[x] & 0xFF000000)
               continue;
-            static const int nb[8][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+            if (!edgeRow && x > 0 && x < width - 1)
+            {
+              for (int o : offs)
+              {
+                const uint32_t c = p[x + o];
+                if (c & test)
+                {
+                  row[x] = c & 0x00FFFFFF;
+                  break;
+                }
+              }
+              continue;
+            }
             for (const auto &o : nb)
             {
               const int nx = x + o[0], ny = y + o[1];
               if (nx < 0 || ny < 0 || nx >= width || ny >= HEIGHT)
                 continue;
               const uint32_t c = prev[size_t(ny) * width + nx];
-              if (pass == 0 ? (c & 0xFF000000) != 0 : (c & 0x00FFFFFF) != 0)
+              if (c & test)
               {
-                d = c & 0x00FFFFFF;
+                row[x] = c & 0x00FFFFFF;
                 break;
               }
             }
           }
+        }
       }
     }
 
