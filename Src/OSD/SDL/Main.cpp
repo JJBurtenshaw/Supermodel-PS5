@@ -908,6 +908,39 @@ static uint64_t s_ps5SwapTicks = 0;   // time spent in SDL_GL_SwapWindow
 #endif
 #ifdef SUPERMODEL_PS5
 extern uint64_t g_ps5RenderSectionUs[10];  // Model3.cpp
+
+// Controller diagnostics and a quit that does not depend on Supermodel.ini:
+// every button press is logged to console.txt (first 300), and holding
+// Options for 2 seconds quits (saving NVRAM).
+static Uint32 s_ps5OptionsDownAt = 0;
+static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
+{
+  static int logged = 0;
+  switch (e->type)
+  {
+  case SDL_CONTROLLERBUTTONDOWN:
+  case SDL_CONTROLLERBUTTONUP:
+    if (e->cbutton.button == SDL_CONTROLLER_BUTTON_START)
+      s_ps5OptionsDownAt = e->type == SDL_CONTROLLERBUTTONDOWN ? (SDL_GetTicks() | 1) : 0;
+    if (logged < 300 && e->type == SDL_CONTROLLERBUTTONDOWN)
+    {
+      logged++;
+      printf("[ps5-pad] controller button %d (%s) down\n", e->cbutton.button,
+             SDL_GameControllerGetStringForButton((SDL_GameControllerButton)e->cbutton.button));
+    }
+    break;
+  case SDL_JOYBUTTONDOWN:
+    if (logged < 300)
+    {
+      logged++;
+      printf("[ps5-pad] raw joystick button %d down\n", e->jbutton.button);
+    }
+    break;
+  default:
+    break;
+  }
+  return 1;
+}
 #endif
 
 bool BeginFrameVideo()
@@ -1237,6 +1270,20 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #endif // SUPERMODEL_DEBUGGER
 
     // Check UI controls
+#ifdef SUPERMODEL_PS5
+    static bool s_ps5WatchAdded = false;
+    if (!s_ps5WatchAdded)
+    {
+      SDL_AddEventWatch(PS5EventWatch, nullptr);
+      s_ps5WatchAdded = true;
+    }
+    if (s_ps5OptionsDownAt && SDL_GetTicks() - s_ps5OptionsDownAt > 2000)
+    {
+      printf("[ps5] Options held for 2 seconds: quitting\n");
+      quit = true;
+    }
+    else
+#endif
     if (Inputs->uiExit->Pressed())
     {
       // Quit emulator
