@@ -381,7 +381,8 @@ namespace
     {
       // live: the 3D renderer reads it every frame (New3D.cpp)
       static const char *tests[] = { "Normal", "No scroll fog", "No ambient fog", "No fog layers",
-                                     "No stencil test", "No depth test", "No spotlight" };
+                                     "No stencil test", "No depth test", "No spotlight",
+                                     "No line of sight" };
       const int n = int(sizeof(tests) / sizeof(tests[0]));
       ImGui::Spacing();
       ImGui::TextDisabled("3D test (changes at once, not saved)");

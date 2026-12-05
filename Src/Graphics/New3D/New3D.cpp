@@ -42,9 +42,10 @@
 
 #ifdef SUPERMODEL_PS5
 // PS5 test switch, changed live from the menu: 0 normal, 1 no scroll fog, 2 no ambient fog,
-// 3 no fog layers, 4 no stencil test, 5 no depth test, 6 no spotlight
+// 3 no fog layers, 4 no stencil test, 5 no depth test, 6 no spotlight, 7 no line of sight read-back
 int g_ps5Test3D = 0;
 static unsigned s_ps5ScrollFogDraws = 0;
+static unsigned s_ps5LosReads = 0;
 static float s_ps5ScrollFog[4] = {};
 #endif
 
@@ -874,9 +875,10 @@ void CNew3D::RenderFrame(void)
 				}
 			}
 			GLenum err = glGetError();
-			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d mxcsr=%04x scrollfog=%u (%.2f %.2f %.2f a%.2f) test=%d\n",
+			printf("[ps5-3d] viewports=%zu models=%zu (empty %zu) meshes=%zu verts=%zu rom=%zu ram=%zu vbo=%d/%d glerr=%04x blockcull=%d mxcsr=%04x scrollfog=%u (%.2f %.2f %.2f a%.2f) los=%u test=%d\n",
 				viewports, models, emptyModels, meshes, verts, m_polyBufferRom.size(), m_polyBufferRam.size(),
-				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling, _mm_getcsr(), s_ps5ScrollFogDraws, s_ps5ScrollFog[0], s_ps5ScrollFog[1], s_ps5ScrollFog[2], s_ps5ScrollFog[3], g_ps5Test3D);
+				m_vbo.GetSize(), m_vbo.GetCapacity(), (unsigned)err, (int)m_blockCulling, _mm_getcsr(), s_ps5ScrollFogDraws, s_ps5ScrollFog[0], s_ps5ScrollFog[1], s_ps5ScrollFog[2], s_ps5ScrollFog[3], s_ps5LosReads, g_ps5Test3D);
+			s_ps5LosReads = 0;
 			s_ps5ScrollFogDraws = 0;
 			fflush(stdout);
 		}
@@ -2134,7 +2136,11 @@ bool CNew3D::ProcessLos(int priority)
 				int losX, losY;
 				TranslateLosPosition(n.viewport.losPosX, n.viewport.losPosY, losX, losY);
 
-				float range[2];
+				float range[2] = { 0.0f, 0.0f };
+#ifdef SUPERMODEL_PS5
+				s_ps5LosReads++;
+				if (g_ps5Test3D != 7)
+#endif
 				glReadPixels(losX, losY, 1, 1, GL_DEPTH_STENCIL, GL_FLOAT_32_UNSIGNED_INT_24_8_REV, range);
 				GLubyte stencilVal = Util::FloatAsInt32(range[1]);
 
