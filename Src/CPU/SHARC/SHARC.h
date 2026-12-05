@@ -125,6 +125,14 @@ public:
 
   void SetIRQLine(int line, bool asserted);     // IRQ0-2
   void SetFlagInput(int flag, bool state);      // FLAG0-3 inputs
+
+  // Polling detection (an idle skip for the host): with a limit set, a Run()
+  // ends once the program has tested input flag `flag` that many times while
+  // it was 1 (e.g. Model 2B's "FIFO in empty"), and FlagPollIdle() is then
+  // true until ClearFlagPoll(), which also restarts the count. 0: off.
+  void SetFlagPollLimit(int flag, int limit) { m_pollFlag = flag; m_pollLimit = limit; ClearFlagPoll(); }
+  bool FlagPollIdle() const { return m_pollIdle; }
+  void ClearFlagPoll() { m_pollCount = 0; m_pollIdle = false; }
   void SetWriteStall(bool stall);               // MAME's write_stall()
   void SetFlagOutputCallback(std::function<void(int flag, int state)> cb) { m_flag_out = std::move(cb); }
 
@@ -424,6 +432,16 @@ private:
   std::function<void(UINT32)> m_trace;
   int  m_iop_delay_cycles;          // MAME's delayed_iop_timer
   bool m_halted;
+  int  m_pollFlag = 0, m_pollLimit = 0, m_pollCount = 0;
+  bool m_pollIdle = false;
+  inline void NoteFlagPoll(int flag)
+  {
+    if (m_pollLimit && flag == m_pollFlag && !m_pollIdle && ++m_pollCount >= m_pollLimit)
+    {
+      m_pollIdle = true;
+      EndSlice();
+    }
+  }
   bool m_fatal;
   bool m_inRun;
   int  m_cyclesRequested;
