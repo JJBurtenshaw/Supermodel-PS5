@@ -1277,9 +1277,34 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       SDL_AddEventWatch(PS5EventWatch, nullptr);
       s_ps5WatchAdded = true;
     }
-    if (s_ps5OptionsDownAt && SDL_GetTicks() - s_ps5OptionsDownAt > 2000)
+    // Poll Options on every controller (no events needed) and time the hold
+    // with the performance counter.
+    bool ps5QuitHeld = false;
+    {
+      static uint64_t s_heldSince = 0;
+      bool down = false;
+      for (int j = 0; j < SDL_NumJoysticks(); j++)
+      {
+        SDL_GameController *gc = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));
+        if (gc && SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_START))
+          down = true;
+      }
+      uint64_t now = SDL_GetPerformanceCounter();
+      if (!down)
+      {
+        if (s_heldSince)
+          printf("[ps5] Options released after %.2f s\n", double(now - s_heldSince) / double(SDL_GetPerformanceFrequency()));
+        s_heldSince = 0;
+      }
+      else if (!s_heldSince)
+        s_heldSince = now;
+      else if (now - s_heldSince > 2 * SDL_GetPerformanceFrequency())
+        ps5QuitHeld = true;
+    }
+    if (ps5QuitHeld)
     {
       printf("[ps5] Options held for 2 seconds: quitting\n");
+      fflush(stdout);
       quit = true;
     }
     else
