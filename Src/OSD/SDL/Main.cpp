@@ -3180,6 +3180,23 @@ int main(int argc, char **argv)
       error = "Could not load " + rom.substr(rom.find_last_of('/') + 1) + ": see Log/Supermodel.log for the missing files.";
     }
   }
+  // A joystick game (Star Wars Trilogy) without its drive board ROM waits
+  // for the board forever: offer the MAME set, or made-up board replies.
+  if (game.driveboard_type == Game::DRIVE_BOARD_JOYSTICK && !rom_set.get_rom("driveboard_program").size)
+  {
+    std::string text = game.title + " needs the joystick (force feedback) board's ROM, which this zip does not have"
+      + (game.name.rfind("swtrilgy", 0) == 0 ? std::string(" (epr-21119.ic8)") : std::string()) + ". "
+      "Without it the game waits at \"WAIT SETUP THIS FEEDBACK LEVER\".\n\n"
+      "The MAME ROM set for this game includes it: use that zip.\n\n"
+      "Or start with a simulated board, which makes up the board's replies: no force feedback, and the game may still not start.";
+    int choice = PS5Menu::Ask("Drive board ROM missing", text, { "Back to the game list", "Start with a simulated board", "Start anyway" });
+    if (choice < 0)
+      goto Exit;
+    if (choice == 0)
+      continue;
+    if (choice == 1)
+      s_runtime_config.Set("DriveBoardSimulate", true);
+  }
   LogConfig(s_runtime_config);
   aaValue = s_runtime_config["Supersampling"].ValueAs<int>();
   CRTcolors = (CRTcolor)s_runtime_config["CRTcolors"].ValueAs<int>();

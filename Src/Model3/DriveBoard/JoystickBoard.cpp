@@ -143,7 +143,9 @@ void CJoyBoard::Reset(void)
   m_lastFriction = 0;
   m_lastVibrate = 0;
 
-  m_simulated = false;  //TODO: make this run-time configurable when simulation mode is supported
+  // Simulated: no drive board ROM, the board's replies are made up (the
+  // handshake only, no force feedback) so a game that waits for the board boots
+  m_simulated = m_config["DriveBoardSimulate"].ValueAsDefault<bool>(false);
 
   // The joystick board stays attached without force feedback, only the forces
   // aren't sent to the controller: Star Wars Trilogy waits at boot (WAIT SETUP

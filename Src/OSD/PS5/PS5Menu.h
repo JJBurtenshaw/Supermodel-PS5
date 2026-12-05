@@ -15,6 +15,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include "Game.h"
 #include "Util/NewConfig.h"
@@ -31,6 +32,10 @@ namespace PS5Menu
   // to quit. error, when not empty, is shown above the list.
   std::string PickROM(const std::string &romDir, const std::map<std::string, Game> &games,
                       const std::string &lastROM, const std::string &error);
+
+  // A full-screen question (blocking). Returns the chosen option's index, or
+  // -1 when the app is asked to quit.
+  int Ask(const std::string &title, const std::string &text, const std::vector<std::string> &options);
 
   enum class Action
   {

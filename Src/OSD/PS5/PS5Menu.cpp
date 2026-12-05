@@ -597,6 +597,64 @@ std::string PS5Menu::PickROM(const std::string &romDir, const std::map<std::stri
   return quit ? std::string() : chosen;
 }
 
+int PS5Menu::Ask(const std::string &title, const std::string &text, const std::vector<std::string> &options)
+{
+  if (!s_ready)
+    return 0;
+  int focusPending = 3;
+  int chosen = -2;
+  StartInput();
+  while (chosen == -2)
+  {
+    SDL_Event e;
+    while (SDL_PollEvent(&e))
+    {
+      if (e.type == SDL_QUIT)
+        chosen = -1;
+    }
+    int w = 0, h = 0;
+    SDL_GetWindowSize(s_window, &w, &h);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, w, h);
+    glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    BeginFrame();
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(1300.0f, io.DisplaySize.x - 80), 0), ImGuiCond_Always);
+    if (focusPending > 0)
+      ImGui::SetNextWindowFocus();
+    ImGui::Begin("##ask", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                       ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | GateFlags());
+    Heading(title.c_str());
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    ImGui::Spacing();
+    for (size_t i = 0; i < options.size(); i++)
+    {
+      ImGui::PushID(int(i));
+      if (i == 0)
+        FocusHere(&focusPending);
+      if (Row(options[i].c_str()))
+        chosen = int(i);
+      ImGui::PopID();
+    }
+    ImGui::End();
+    EndFrame();
+    SDL_GL_SwapWindow(s_window);
+  }
+  s_takeInput = false;
+  glClear(GL_COLOR_BUFFER_BIT);
+  SDL_GL_SwapWindow(s_window);
+  printf("[ps5-menu] \"%s\": %s\n", title.c_str(), chosen >= 0 ? options[chosen].c_str() : "quit");
+  fflush(stdout);
+  return chosen;
+}
+
 bool PS5Menu::TogglePressed()
 {
   static bool s_wasDown = false;

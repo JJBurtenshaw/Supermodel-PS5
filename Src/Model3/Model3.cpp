@@ -2993,8 +2993,10 @@ Result CModel3::Init(const Game &game, const ROMSet &rom_set)
     if (DriveBoard->Init(driveROM) != Result::OKAY)
       return Result::FAIL;
   }
-  else if (game.driveboard_type == Game::DRIVE_BOARD_JOYSTICK && rom_set.get_rom("driveboard_program").size)
+  else if (game.driveboard_type == Game::DRIVE_BOARD_JOYSTICK && (rom_set.get_rom("driveboard_program").size || m_config["DriveBoardSimulate"].ValueAsDefault<bool>(false)))
   {
+    if (!rom_set.get_rom("driveboard_program").size)
+      printf("[ps5] joystick board simulated (no drive board ROM)\n");
     DriveBoard = new CJoyBoard(m_config);
     if (DriveBoard->Init(driveROM) != Result::OKAY)
       return Result::FAIL;
