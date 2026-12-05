@@ -325,6 +325,19 @@ namespace
       }
     }
 
+    {
+      // read when Supermodel starts (Src/OSD/PS5/PS5Main.cpp), so saved for the next start
+      static int s_videoOut = 0;   // 0: not read yet
+      if (!s_videoOut)
+        s_videoOut = PS5Ini::GetGlobal(ctx.iniPath, "VideoOutRate") == "120" ? 120 : 60;
+      if (ValueRow("Video output", s_videoOut == 120 ? "120 Hz (no VRR)" : "60 Hz (VRR)"))
+      {
+        s_videoOut = s_videoOut == 120 ? 60 : 120;
+        Save(ctx, "VideoOutRate", std::to_string(s_videoOut));
+        PS5Menu::SetStatus("Video output: used after restarting Supermodel");
+      }
+    }
+
     struct Volume { const char *label, *key; };
     static const Volume volumes[] = {
       { "Music volume", "MusicVolume" },
