@@ -1216,6 +1216,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   // initialized again (which keeps its textures).
   bool menuPaused = false;
   unsigned coinFrames = 0;
+  unsigned testFrames = 0;
   auto rebuildRenderers = [&]() -> bool
   {
     delete Render2D;
@@ -1319,6 +1320,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     case PS5Menu::Action::InsertCoin:
       coinFrames = 8;
       break;
+    case PS5Menu::Action::TestButton:
+      testFrames = 8;
+      break;
     case PS5Menu::Action::SaveState:
       if (SaveState(Emu))
         PS5Menu::SetStatus(Util::Format() << "State saved to slot " << s_saveSlot);
@@ -1360,6 +1364,12 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     {
       Inputs->coin[0]->value = 1;
       coinFrames--;
+    }
+    // "Test menu": the Test button held for a few frames of play
+    if (testFrames && !paused)
+    {
+      Inputs->test[0]->value = 1;
+      testFrames--;
     }
 #endif
 

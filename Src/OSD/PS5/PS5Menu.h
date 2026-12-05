@@ -36,6 +36,7 @@ namespace PS5Menu
   {
     None,
     InsertCoin,     // menu closed: pulse coin 1
+    TestButton,     // menu closed: press the Test button (opens the game's test menu)
     SaveState,      // menu stays open
     LoadState,      // menu stays open: closed by the caller once loaded
     Reset,          // menu closed

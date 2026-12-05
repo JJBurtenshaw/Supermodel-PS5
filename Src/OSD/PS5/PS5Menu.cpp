@@ -202,6 +202,11 @@ namespace
       s_action = PS5Menu::Action::InsertCoin;
       PS5Menu::Close();
     }
+    if (Row("Test menu (R3 Test, L3 Service)"))
+    {
+      s_action = PS5Menu::Action::TestButton;
+      PS5Menu::Close();
+    }
     if (ctx.saveSlot)
     {
       char slot[8];
