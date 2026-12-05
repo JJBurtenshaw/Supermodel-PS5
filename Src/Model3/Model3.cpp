@@ -2275,6 +2275,16 @@ void CModel3::SyncGPUs(void)
   timings.syncTicks = GetTicks() - start;
 }
 
+#ifdef SUPERMODEL_PS5
+// Microseconds spent in each step of RenderFrame, summed until Main.cpp's
+// performance log reads and clears them.
+uint64_t g_ps5RenderSectionUs[10];
+#define PS5_SECTION(n, call) do { auto t0_ = std::chrono::steady_clock::now(); call; \
+  g_ps5RenderSectionUs[n] += std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0_).count(); } while (0)
+#else
+#define PS5_SECTION(n, call) call
+#endif
+
 void CModel3::RenderFrame(void)
 {
   UINT32 start = GetTicks();
@@ -2283,18 +2293,18 @@ void CModel3::RenderFrame(void)
   if (BeginFrameVideo() && gpusReady)
   {
     // Render frame
-    TileGen.BeginFrame();
-    GPU.BeginFrame();
-    TileGen.PreRenderFrame();
-    TileGen.RenderFrameBottom();
-    GPU.RenderFrame();
-    TileGen.RenderFrameTop();
-    GPU.EndFrame();
-    TileGen.EndFrame();
-    m_superAA->Draw();
+    PS5_SECTION(0, TileGen.BeginFrame());
+    PS5_SECTION(1, GPU.BeginFrame());
+    PS5_SECTION(2, TileGen.PreRenderFrame());
+    PS5_SECTION(3, TileGen.RenderFrameBottom());
+    PS5_SECTION(4, GPU.RenderFrame());
+    PS5_SECTION(5, TileGen.RenderFrameTop());
+    PS5_SECTION(6, GPU.EndFrame());
+    PS5_SECTION(7, TileGen.EndFrame());
+    PS5_SECTION(8, m_superAA->Draw());
   }
 
-  EndFrameVideo();
+  PS5_SECTION(9, EndFrameVideo());
 
   timings.renderTicks = GetTicks() - start;
 }

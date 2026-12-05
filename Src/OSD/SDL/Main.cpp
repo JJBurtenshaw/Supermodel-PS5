@@ -906,6 +906,9 @@ static uint32_t currentInputs = 0;
 #ifdef SUPERMODEL_PS5
 static uint64_t s_ps5SwapTicks = 0;   // time spent in SDL_GL_SwapWindow
 #endif
+#ifdef SUPERMODEL_PS5
+extern uint64_t g_ps5RenderSectionUs[10];  // Model3.cpp
+#endif
 
 bool BeginFrameVideo()
 {
@@ -1510,6 +1513,14 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
                s_ppc / n, s_render / n, s_snd / n, s_m3frame / n,
                int(s_runtime_config["VSync"].ValueAs<bool>()), int(s_runtime_config["Throttle"].ValueAs<bool>()),
                int(s_runtime_config["MultiThreaded"].ValueAs<bool>()), int(s_runtime_config["GPUMultiThreaded"].ValueAs<bool>()));
+        printf("[ps5-render] ms/frame: 2d-begin=%.1f 3d-begin=%.1f 2d-pre=%.1f 2d-bottom=%.1f 3d-render=%.1f"
+               " 2d-top=%.1f 3d-end=%.1f 2d-end=%.1f aa=%.1f swap=%.1f\n",
+               g_ps5RenderSectionUs[0] / n / 1000.0, g_ps5RenderSectionUs[1] / n / 1000.0,
+               g_ps5RenderSectionUs[2] / n / 1000.0, g_ps5RenderSectionUs[3] / n / 1000.0,
+               g_ps5RenderSectionUs[4] / n / 1000.0, g_ps5RenderSectionUs[5] / n / 1000.0,
+               g_ps5RenderSectionUs[6] / n / 1000.0, g_ps5RenderSectionUs[7] / n / 1000.0,
+               g_ps5RenderSectionUs[8] / n / 1000.0, g_ps5RenderSectionUs[9] / n / 1000.0);
+        memset(g_ps5RenderSectionUs, 0, sizeof(g_ps5RenderSectionUs));
         fflush(stdout);
         s_start = now;
         s_frames = s_run = s_swap = s_rest = s_worst = 0;

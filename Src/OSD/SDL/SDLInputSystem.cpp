@@ -242,7 +242,7 @@ void CSDLInputSystem::OpenJoysticks()
       joyDetails.name[MAX_NAME_LENGTH] = '\0';
       joyDetails.numAxes = 6;
       joyDetails.numPOVs = 4;
-      joyDetails.numButtons = 16;
+      joyDetails.numButtons = 17;
     } else
     {
       const char *pName = SDL_JoystickName(joystick);
