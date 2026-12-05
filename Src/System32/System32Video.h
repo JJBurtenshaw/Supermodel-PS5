@@ -74,6 +74,9 @@ public:
   // hands them over with the frame
   void RecordSpriteCommands(bool on) { m_record = on; m_resync[0] = m_resync[1] = true; }
 
+  // Time spent drawing sprite lists, in microseconds (the PS5 perf log: read and cleared by CSystem32)
+  uint64_t spriteMicroseconds = 0;
+
   // Draws a screen's frame (0, or 1 on the Multi 32) into image (0xAARRGGBB,
   // width x HEIGHT); width is 320 or 416. With gpu, the layers and the mixer
   // set up go there instead, for the renderer to mix (image is not touched).
@@ -160,6 +163,7 @@ private:
     int32_t budget = 0;           // pixels it may draw this line (2)
   } m_list;
   bool m_record = false;
+  std::vector<uint32_t> m_dilateScratch;   // (DrawFrame)
   bool m_resync[2] = { true, true };  // the renderer starts over from the engine's buffers
   uint32_t m_serial[2] = {};
   std::vector<System32GPUFrame::SpriteOp> m_ops[2];

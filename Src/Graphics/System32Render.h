@@ -159,6 +159,8 @@ private:
   GLSLShader  m_spriteShader, m_copyShader;
   GLuint      m_buffers[NUM_BUFFERS] = {}, m_bufferTex[NUM_BUFFERS] = {};
   SpriteState m_spr[2];
+  enum { ROM_ROW_WORDS = 4096 };          // the sprite ROM texture's width (the shader's index & 4095, >> 12)
+  GLuint      m_romTex = 0;
   const uint8_t *m_romSource = nullptr;
   int         m_romWords = 0;
 };

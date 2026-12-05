@@ -78,6 +78,14 @@ public:
   bool PauseThreads(void) override { return true; }
   bool ResumeThreads(void) override { return true; }
 
+  // Where the last frame's time went, in microseconds (the PS5 perf log).
+  // v60 leaves out the sprite lists the V60 started (sprites has them)
+  struct Timings
+  {
+    uint64_t v60 = 0, sound = 0, sprites = 0, video = 0, audio = 0, render = 0, frame = 0;
+  };
+  const Timings &GetTimings(void) const { return m_timings; }
+
   // V60 program space (IBus)
   UINT8 Read8(UINT32 addr) override;
   UINT16 Read16(UINT32 addr) override;
@@ -180,6 +188,7 @@ private:
   CRF5C68       m_rf5c68;
   std::unique_ptr<CMultiPCM> m_multiPCM;  // the Multi 32's
   CSystem32Video m_videoChip;
+  Timings m_timings, m_timing;    // the last frame's, and the one running
   C93C46        m_eeprom;
   IOChip        m_io[2];                // (the Multi 32's second screen: the second)
   CSystem32Render *m_render = nullptr;
