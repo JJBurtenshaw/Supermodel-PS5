@@ -261,6 +261,28 @@ namespace
       }
     }
 
+    // Choices from a list: left/right step through them
+    struct Choice { const char *label, *key; std::vector<const char *> names; int first; };
+    static const Choice choices[] = {
+      { "Supersampling", "Supersampling", { "Off (1080p)", "2x (4K)", "3x", "4x" }, 1 },
+      { "2D upscaling", "UpscaleMode", { "Sharp pixels", "Biquintic", "Bilinear", "Bicubic" }, 0 },
+      { "CRT colours", "CRTcolors", { "Off", "ARI/D93 (Japan)", "PVM 20M2U/D93", "BT601 525/D93", "BT601 525/D65 (US)", "BT601 625/D65 (Europe)" }, 0 },
+    };
+    for (auto &c : choices)
+    {
+      int n = int(c.names.size());
+      int v = cfg[c.key].ValueAs<int>() - c.first;
+      v = std::max(0, std::min(n - 1, v));
+      int d = ValueRow(c.label, c.names[v]);
+      if (d)
+      {
+        v = (v + d + n) % n;
+        cfg.Get(c.key).SetValue(v + c.first);
+        Save(ctx, c.key, std::to_string(v + c.first));
+        s_action = PS5Menu::Action::VideoChanged;
+      }
+    }
+
     {
       // the sound board's timing is set when a game starts, so a change is
       // saved and used from the next game start; the row shows the saved choice

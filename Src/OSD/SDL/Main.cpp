@@ -1220,6 +1220,12 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   {
     delete Render2D;
     Render2D = nullptr;
+    // supersampling and CRT colours belong to the final pass, which is made again
+    aaValue = s_runtime_config["Supersampling"].ValueAs<int>();
+    CRTcolors = (CRTcolor)s_runtime_config["CRTcolors"].ValueAs<int>();
+    upscaleMode = (UpscaleMode)s_runtime_config["UpscaleMode"].ValueAs<int>();
+    delete superAA;
+    superAA = new SuperAA(aaValue, CRTcolors);
     totalXRes = xRes = s_runtime_config["XResolution"].ValueAs<unsigned>();
     totalYRes = yRes = s_runtime_config["YResolution"].ValueAs<unsigned>();
     if (Result::OKAY != ResizeGLScreen(&xOffset, &yOffset, &xRes, &yRes, &totalXRes, &totalYRes, !s_runtime_config["Stretch"].ValueAs<bool>(), s_runtime_config["FullScreen"].ValueAs<bool>()))
@@ -1231,8 +1237,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     if (Render3D && Result::OKAY != Render3D->Init(xOffset * aaValue, yOffset * aaValue, xRes * aaValue, yRes * aaValue, totalXRes * aaValue, totalYRes * aaValue, superAA->GetTargetID()))
       return false;
     Emu->AttachRenderers(Render2D, Render3D, superAA);
-    printf("[ps5-menu] video: widescreen=%d widebg=%d stretch=%d\n", int(s_runtime_config["WideScreen"].ValueAs<bool>()),
-           int(s_runtime_config["WideBackground"].ValueAs<bool>()), int(s_runtime_config["Stretch"].ValueAs<bool>()));
+    printf("[ps5-menu] video: widescreen=%d widebg=%d stretch=%d ss=%d upscale=%d crt=%d\n", int(s_runtime_config["WideScreen"].ValueAs<bool>()),
+           int(s_runtime_config["WideBackground"].ValueAs<bool>()), int(s_runtime_config["Stretch"].ValueAs<bool>()),
+           aaValue, int(upscaleMode), int(CRTcolors));
     return true;
   };
   s_menuGame = &game;

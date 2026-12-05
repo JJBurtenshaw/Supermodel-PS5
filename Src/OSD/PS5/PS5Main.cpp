@@ -306,8 +306,13 @@ int main(int, char **)
     if (upgraded)
     {
       std::vector<std::pair<std::string, std::string>> keep;
-      for (const char *key : { "WideScreen", "WideBackground", "Stretch", "RefreshRate", "MusicVolume", "SoundVolume" })
+      // (WideScreen is on by default from version 6 on: an older file's 0 is not kept)
+      const bool keepWide = IniVersion(installed + ".bak") >= 6;
+      for (const char *key : { "WideScreen", "WideBackground", "Stretch", "RefreshRate", "MusicVolume", "SoundVolume",
+                               "Supersampling", "UpscaleMode", "CRTcolors" })
       {
+        if (!keepWide && !strcmp(key, "WideScreen"))
+          continue;
         std::string v = PS5Ini::GetGlobal(installed + ".bak", key);
         if (!v.empty())
           keep.push_back({ key, v });
