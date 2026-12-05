@@ -1785,6 +1785,15 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         s_snd += t.sndTicks;
         s_m3frame += t.frameTicks;
       }
+      // Model 2: where its frame went (microseconds), summed like the above
+      static uint64_t s_m2[10];
+      if (CModel2 *M2 = dynamic_cast<CModel2 *>(Emu))
+      {
+        const CModel2::Timings &m = M2->GetTimings();
+        const uint64_t v[10] = { m.i960, m.copro, m.tiles, m.geo, m.build, m.sound, m.render, m.frame, m.i960Runs, m.coproRuns };
+        for (int i = 0; i < 10; i++)
+          s_m2[i] += v[i];
+      }
       if (total > s_worst)
       {
         s_worst = total;
@@ -1815,6 +1824,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         printf("[ps5-worst] frame=%.1f run=%.1f | m3 ppc=%.1f render=%.1f snd=%.1f | 2d-pre=%.1f 2d-bottom=%.1f 3d-render=%.1f 2d-top=%.1f aa=%.1f ms\n",
                double(s_worst) * ms, double(s_worstRun) * ms, double(s_worstTimings.ppcTicks), double(s_worstTimings.renderTicks), double(s_worstTimings.sndTicks),
                s_worstSections[2] / 1000.0, s_worstSections[3] / 1000.0, s_worstSections[4] / 1000.0, s_worstSections[5] / 1000.0, s_worstSections[8] / 1000.0);
+        if (dynamic_cast<CModel2 *>(Emu))
+          printf("[ps5-m2] ms/frame: i960=%.2f copro=%.2f tiles=%.2f geo=%.2f build=%.2f sound=%.2f render=%.2f frame=%.2f | runs/frame i960=%.0f copro=%.0f\n",
+                 s_m2[0] / n / 1000.0, s_m2[1] / n / 1000.0, s_m2[2] / n / 1000.0, s_m2[3] / n / 1000.0, s_m2[4] / n / 1000.0,
+                 s_m2[5] / n / 1000.0, s_m2[6] / n / 1000.0, s_m2[7] / n / 1000.0, s_m2[8] / n, s_m2[9] / n);
+        memset(s_m2, 0, sizeof(s_m2));
         memset(g_ps5RenderSectionUs, 0, sizeof(g_ps5RenderSectionUs));
         memset(s_prevSections, 0, sizeof(s_prevSections));
         if (ps5_driver_wait_sites)

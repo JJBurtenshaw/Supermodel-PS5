@@ -42,6 +42,10 @@
 #include "Graphics/SuperAA.h"
 #include "Util/Format.h"
 #include <algorithm>
+#include <chrono>
+#if defined(__x86_64__) || defined(_M_X64)
+#include <x86intrin.h>
+#endif
 #include <cmath>
 #include <functional>
 #include <cstring>
@@ -2567,6 +2571,22 @@ void CModel2::UpdateIOBoard(const uint8_t (&an)[8], uint8_t in0, uint8_t in1, ui
  Running
 ******************************************************************************/
 
+namespace
+{
+  // The perf counters count TSC ticks (cheap enough for every CPU slice: a
+  // clock call there could be a system call), converted to microseconds at
+  // the end of the frame by the frame's own TSC and clock times
+  inline uint64_t ClockUs()
+  {
+    return (uint64_t) std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  }
+#if defined(__x86_64__) || defined(_M_X64)
+  inline uint64_t NowUs() { return __rdtsc(); }
+#else
+  inline uint64_t NowUs() { return ClockUs(); }
+#endif
+}
+
 void CModel2::RunLine(void)
 {
   m_lineEnd += LINE_TIME;
@@ -2586,12 +2606,15 @@ void CModel2::RunLine(void)
       limit = std::min(limit, m_time[other] + QUANTUM);
 
     m_running = cpu;
+    const uint64_t t0 = NowUs();
     if (cpu == CPU_I960)
     {
       int cycles = (int) std::max<int64_t>(1, (limit - m_time[cpu] + I960_TIME - 1) / I960_TIME);
       int done = m_i960.Run(cycles);
       m_time[cpu] += int64_t(std::max(done, 1)) * I960_TIME;
       RunTimers();
+      m_timings.i960 += NowUs() - t0;
+      m_timings.i960Runs++;
     }
     else
     {
@@ -2599,6 +2622,8 @@ void CModel2::RunLine(void)
       int cycles = (int) std::max<int64_t>(1, (limit - m_time[cpu] + unit - 1) / unit);
       int done = m_model2c ? m_tgpx4.Run(cycles) : m_model2b ? m_sharc.Run(cycles) : m_tgp.Run(cycles);
       m_time[cpu] += int64_t(std::max(done, 1)) * unit;
+      m_timings.copro += NowUs() - t0;
+      m_timings.coproRuns++;
     }
     m_running = CPU_NONE;
   }
@@ -2722,6 +2747,9 @@ void CModel2::BuildVideoFrame(bool tilemapsDrawn)
 
 void CModel2::RunFrame(void)
 {
+  m_timings = Timings();
+  const uint64_t frameStart = NowUs();
+  const uint64_t frameStartUs = ClockUs();
   UpdateInputs();
 
   for (m_line = 0; m_line < TOTAL_LINES; m_line++)
@@ -2768,10 +2796,12 @@ void CModel2::RunFrame(void)
       m_vblankFrame = (uint32_t) m_frameNumber;
       if ((m_videoControl & 1) == 0 || (m_vblankFrame & 1) == 0)
       {
+        const uint64_t t0 = NowUs();
         if (m_geoLLE)
           RunGeometrizer();
         else
           m_video3d.GeoParse(m_geoReadAddress);
+        m_timings.geo += NowUs() - t0;
       }
       if (m_intEna & 1)
       {
@@ -2780,7 +2810,11 @@ void CModel2::RunFrame(void)
       }
     }
     if (m_line < SCREEN_HEIGHT)
+    {
+      const uint64_t t0 = NowUs();
       DrawTilemapLines(m_line, m_line + 1);
+      m_timings.tiles += NowUs() - t0;
+    }
     RunLine();
   }
 
@@ -2789,7 +2823,11 @@ void CModel2::RunFrame(void)
   if (m_billBoard)
     m_billBoard->RunFrame();
 
-  BuildVideoFrame(true);
+  {
+    const uint64_t t0 = NowUs();
+    BuildVideoFrame(true);
+    m_timings.build += NowUs() - t0;
+  }
   m_frameNumber++;
 
   if (m_logIO && (m_frameNumber % 60) == 0)
@@ -2798,10 +2836,14 @@ void CModel2::RunFrame(void)
       m_model2c ? (unsigned) m_tgpx4.GetPC() : m_model2b ? (unsigned) m_sharc.GetPC() : (unsigned) m_tgp.GetPC(), m_halted[CPU_COPRO] ? " (halted)" : "", m_coproHeld ? " (held)" : "",
       (unsigned) m_fifoIn.values.size(), (unsigned) m_fifoOut.values.size(), m_intReq, m_intEna, m_videoControl, m_geoReadAddress, m_geoWriteAddress);
 
-  if (m_soundBoard)
-    m_soundBoard->RunFrame();
-  if (m_m1SoundBoard && !m_m1SoundMixer)
-    m_m1SoundBoard->RunFrame();     // (mixed in by the SCSP board otherwise)
+  {
+    const uint64_t t0 = NowUs();
+    if (m_soundBoard)
+      m_soundBoard->RunFrame();
+    if (m_m1SoundBoard && !m_m1SoundMixer)
+      m_m1SoundBoard->RunFrame();     // (mixed in by the SCSP board otherwise)
+    m_timings.sound += NowUs() - t0;
+  }
 
   // Debugging aid: "frame:file" writes that frame to a BMP file
   if (const char *dump = getenv("SUPERMODEL_MODEL2_DUMP"))
@@ -2823,7 +2865,16 @@ void CModel2::RunFrame(void)
       m_render->RequestDump(file);
     }
   }
-  RenderFrame();
+  {
+    const uint64_t t0 = NowUs();
+    RenderFrame();
+    m_timings.render += NowUs() - t0;
+  }
+  const uint64_t ticks = NowUs() - frameStart, us = ClockUs() - frameStartUs;
+  if (ticks)
+    for (uint64_t *t : { &m_timings.i960, &m_timings.copro, &m_timings.tiles, &m_timings.geo, &m_timings.build, &m_timings.sound, &m_timings.render })
+      *t = uint64_t(double(*t) * double(us) / double(ticks));
+  m_timings.frame = us;
 }
 
 void CModel2::RenderFrame(void)

@@ -107,6 +107,14 @@ public:
   bool PauseThreads(void) override { return true; }
   bool ResumeThreads(void) override { return true; }
 
+  // Where the last frame's time went, in microseconds (the PS5 perf log)
+  struct Timings
+  {
+    uint64_t i960 = 0, copro = 0, tiles = 0, geo = 0, build = 0, sound = 0, render = 0, frame = 0;
+    uint64_t i960Runs = 0, coproRuns = 0;
+  };
+  const Timings &GetTimings(void) const { return m_timings; }
+
   // i960 bus
   UINT8  Read8(UINT32 addr) override;
   UINT16 Read16(UINT32 addr) override;
@@ -345,6 +353,7 @@ private:
   bool      m_paletteDirty = false;
   CModel1Render::VideoFrame m_video;
   Model2::CVideo::Memory m_videoMemory;     // what the renderer reads textures and colours from
+  Timings   m_timings;
   bool      m_softwareRender = false;       // MAME's software rasterizer instead of the GPU
 
   // Interrupts and timers
