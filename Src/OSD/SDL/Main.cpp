@@ -2573,8 +2573,14 @@ int main(int argc, char **argv)
   CRTcolors = (CRTcolor)s_runtime_config["CRTcolors"].ValueAs<int>();
 
   // Create a window
+#ifdef SUPERMODEL_PS5
+  // The PS5 OpenGL driver's SDL backend accepts only one fixed 1920x1080 window.
+  xRes = 1920;
+  yRes = 1080;
+#else
   xRes = 496;
   yRes = 384;
+#endif
   if (Result::OKAY != CreateGLScreen(s_runtime_config["New3DEngine"].ValueAs<bool>(), "Supermodel", false, &xOffset, &yOffset, &xRes, &yRes, &totalXRes, &totalYRes, false, false))
   {
     exitCode = 1;
