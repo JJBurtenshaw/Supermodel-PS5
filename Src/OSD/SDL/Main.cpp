@@ -3206,7 +3206,12 @@ int main(int argc, char **argv)
       };
       if (showMainMenu)
       {
-        if (!PS5Menu::MainMenu(sources(), &s_runtime_config))
+        bool play;
+        {
+          GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
+          play = PS5Menu::MainMenu(sources(), loader.GetGames(), &s_runtime_config);
+        }
+        if (!play)
           goto Exit;
         showMainMenu = false;
       }

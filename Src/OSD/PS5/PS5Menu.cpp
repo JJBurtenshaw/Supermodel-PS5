@@ -121,6 +121,13 @@ namespace
     }
   }
 
+  // A key of the on-screen keyboard. ImGui also presses the focused button
+  // with Triangle (its "text input" button), which here switches capitals.
+  bool KeyButton(const char *label, const ImVec2 &size)
+  {
+    return ImGui::Button(label, size) && !ImGui::IsKeyDown(ImGuiKey_GamepadFaceUp);
+  }
+
   // A full-width row; true when Cross/Enter activates it
   bool Row(const char *label)
   {
@@ -295,6 +302,8 @@ namespace
         v = (v + d + n) % n;
         cfg.Get(c.key).SetValue(v + c.first);
         Save(ctx, c.key, std::to_string(v + c.first));
+        if (!strcmp(c.key, "Supersampling"))
+          Save(ctx, "SupersamplingChosen", "1");   // no longer set from the TV's resolution
         s_action = PS5Menu::Action::VideoChanged;
       }
     }
@@ -305,7 +314,7 @@ namespace
       if (s_refreshChoice == 0.0f)
         s_refreshChoice = cfg["RefreshRate"].ValueAs<float>();
       bool arcade = s_refreshChoice < 59.0f;
-      if (ValueRow("Frame rate", arcade ? "57.524 Hz (arcade, VRR)" : "60 Hz"))
+      if (ValueRow("Frame rate", arcade ? "57.524 Hz (arcade)" : "60 Hz"))
       {
         arcade = !arcade;
         s_refreshChoice = arcade ? 57.524f : 60.0f;
@@ -584,13 +593,15 @@ namespace
   }
 
   // Finds the folder on the share with the most ROM sets named in Games.xml
-  // (the share's own folder and up to three levels below it).
-  std::string FindNfsRomFolder(const std::map<std::string, Game> &games)
+  // (the share's own folder and up to three levels below it). A folder named
+  // preferLeaf (or, without one, with "supermodel" in its name) that has any
+  // wins.
+  std::string FindNfsRomFolder(const std::map<std::string, Game> &games, const std::string &preferLeaf = std::string())
   {
     struct Item { std::string path; int depth; };
     std::vector<Item> queue = { { "", 0 } };
-    std::string best;
-    int bestCount = 0, visited = 0;
+    std::string best, named;
+    int bestCount = 0, namedCount = 0, visited = 0;
     for (size_t qi = 0; qi < queue.size() && visited < 400; qi++)
     {
       Item it = queue[qi];
@@ -615,10 +626,192 @@ namespace
         bestCount = count;
         best = it.path;
       }
+      // a folder named for Supermodel wins over a bigger one (a MAME folder
+      // holds the same sets, and thousands of others)
+      std::string leaf = Lower(it.path.substr(it.path.find_last_of('/') + 1));
+      bool wanted = preferLeaf.empty() ? leaf.find("supermodel") != std::string::npos : leaf == Lower(preferLeaf);
+      if (count > namedCount && wanted)
+      {
+        namedCount = count;
+        named = it.path;
+      }
+    }
+    if (namedCount)
+    {
+      best = named;
+      bestCount = namedCount;
     }
     printf("[ps5-nfs] searched %d folders: best \"%s\" with %d ROM sets\n", visited, best.c_str(), bestCount);
     fflush(stdout);
     return bestCount ? best : std::string("\x01");   // \x01: none found
+  }
+
+  // "/Games/Supermodel/" -> "Games/Supermodel": NFS ROM folders are relative
+  // to the share
+  std::string TrimSlashes(std::string s)
+  {
+    while (!s.empty() && (s.front() == '/' || s.front() == ' '))
+      s.erase(s.begin());
+    while (!s.empty() && (s.back() == '/' || s.back() == ' '))
+      s.pop_back();
+    return s;
+  }
+
+  int CountRomSets(const std::vector<PS5Nfs::Entry> &list, const std::map<std::string, Game> &games)
+  {
+    int count = 0;
+    for (auto &e : list)
+    {
+      std::string n = Lower(e.name);
+      if (!e.dir && n.size() > 4 && n.compare(n.size() - 4, 4, ".zip") == 0 && games.count(n.substr(0, n.size() - 4)))
+        count++;
+    }
+    return count;
+  }
+
+  // Folder browser for the NFS ROM folder (blocking). Starts in *folder
+  // (or the share's top folder). Returns 1 with *folder set when a folder is
+  // chosen, 2 for "search the share", 3 for "type a path", 0 to cancel.
+  int BrowseNfsFolder(const std::string &nfsURL, const std::map<std::string, Game> &games, std::string *folder)
+  {
+    StatusScreen("Connecting to the NFS share", nfsURL, -1.0f);
+    std::string err;
+    if (!PS5Nfs::Connect(nfsURL, &err))
+    {
+      PS5Menu::Ask("NFS share not available", nfsURL + "\n\n" + err, { "OK" });
+      return 0;
+    }
+
+    std::string path = TrimSlashes(*folder);
+    std::vector<std::string> dirs;
+    int sets = 0;
+    bool reload = true;
+    int focusPending = 3;
+    int result = -1;
+    std::string selectPath;   // "" or a folder chosen this frame
+    StartInput();
+    while (result < 0)
+    {
+      if (reload)
+      {
+        reload = false;
+        std::vector<PS5Nfs::Entry> list;
+        if (!PS5Nfs::List(path, &list) && !path.empty())
+        {
+          path.clear();   // gone: start at the top
+          PS5Nfs::List(path, &list);
+        }
+        dirs.clear();
+        for (auto &e : list)
+          if (e.dir && !e.name.empty() && e.name[0] != '.' && e.name[0] != '@' && e.name[0] != '#' && e.name[0] != '$')
+            dirs.push_back(e.name);
+        std::sort(dirs.begin(), dirs.end(), [](const std::string &a, const std::string &b) { return Lower(a) < Lower(b); });
+        sets = CountRomSets(list, games);
+        focusPending = 3;
+        StartInput();
+      }
+
+      SDL_Event ev;
+      while (SDL_PollEvent(&ev))
+      {
+        if (ev.type == SDL_QUIT)
+          result = 0;
+      }
+      int w = 0, h = 0;
+      SDL_GetWindowSize(s_window, &w, &h);
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      glDisable(GL_SCISSOR_TEST);
+      glViewport(0, 0, w, h);
+      glClearColor(0.03f, 0.04f, 0.06f, 1.0f);
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+      BeginFrame();
+      ImGuiIO &io = ImGui::GetIO();
+      ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+      ImGui::SetNextWindowSize(ImVec2(std::min(1400.0f, io.DisplaySize.x - 80), io.DisplaySize.y - 120), ImGuiCond_Always);
+      if (focusPending > 0)
+        ImGui::SetNextWindowFocus();
+      ImGui::Begin("##nfsbrowse", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                               ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | GateFlags());
+      Heading("Choose the NFS ROM folder");
+      ImGui::TextUnformatted((PS5Nfs::Describe() + "/" + path).c_str());
+      if (sets)
+        ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1.0f), "%d Supermodel ROM sets in this folder", sets);
+      else
+        ImGui::TextDisabled("No Supermodel ROM sets in this folder");
+      ImGui::Spacing();
+
+      float footer = ImGui::GetFrameHeightWithSpacing() * 1.2f;
+      ImGui::BeginChild("##dirs", ImVec2(0, -footer), ImGuiChildFlags_NavFlattened, GateFlags());
+      FocusHere(&focusPending);
+      std::string label = "Use this folder" + std::string(sets ? " (" + std::to_string(sets) + " ROM sets)" : "");
+      if (Row(label.c_str()))
+      {
+        *folder = path;
+        result = 1;
+      }
+      if (!path.empty() && Row(".. (up a folder)"))
+        selectPath = path.find('/') == std::string::npos ? std::string("\x01") : path.substr(0, path.find_last_of('/'));
+      for (size_t i = 0; i < dirs.size(); i++)
+      {
+        ImGui::PushID(int(i));
+        std::string d = "[" + dirs[i] + "]";
+        if (Row(d.c_str()))
+          selectPath = path.empty() ? dirs[i] : path + "/" + dirs[i];
+        ImGui::PopID();
+      }
+      ImGui::Spacing();
+      if (Row("Search the share for ROM sets"))
+        result = 2;
+      if (Row("Type a path"))
+        result = 3;
+      if (Row("Cancel"))
+        result = 0;
+      ImGui::EndChild();
+      if (BackPressed())
+      {
+        if (path.empty())
+          result = 0;
+        else
+          selectPath = path.find('/') == std::string::npos ? std::string("\x01") : path.substr(0, path.find_last_of('/'));
+      }
+      ImGui::TextDisabled("Cross: open folder   Circle: up a folder");
+      ImGui::End();
+      EndFrame();
+      SDL_GL_SwapWindow(s_window);
+
+      if (!selectPath.empty() && result < 0)
+      {
+        path = selectPath == "\x01" ? std::string() : selectPath;
+        selectPath.clear();
+        reload = true;
+      }
+    }
+    s_takeInput = false;
+    printf("[ps5-nfs] folder browser: %s \"%s\"\n", result == 1 ? "chose" : result == 2 ? "search" : result == 3 ? "type" : "cancel", folder->c_str());
+    fflush(stdout);
+    return result;
+  }
+
+  // The NFS ROM folder row's action: browse (or type) and save. True when
+  // the setting changed.
+  bool ChooseNfsFolder(const PS5Menu::Sources &src, const std::string &nfsURL, const std::map<std::string, Game> &games, std::string *setting)
+  {
+    std::string folder = *setting;
+    int r = BrowseNfsFolder(nfsURL, games, &folder);
+    if (r == 0)
+      return false;
+    if (r == 2)
+      folder.clear();
+    if (r == 3 && !PS5Menu::EditText("NFS ROM folder", "The folder under the share that holds the zips, e.g. Games/Supermodel. Clear it to search the share.", &folder))
+      return false;
+    folder = TrimSlashes(folder);
+    if (folder == *setting)
+      return false;
+    *setting = folder;
+    PS5Ini::SetGlobal(src.iniPath, { { "NFSROMFolder", "\"" + folder + "\"" } });
+    remove((src.configDir + "nfs-rom-folder-v2.txt").c_str());
+    return true;
   }
 
   // Copies a ROM set (and its parent) from the share into the ROMs folder.
@@ -730,30 +923,30 @@ bool PS5Menu::EditText(const std::string &title, const std::string &hint, std::s
           ImGui::SameLine();
         if (r == 1 && c == rows[r])
           FocusHere(&focusPending);
-        if (ImGui::Button(label, ImVec2(key, key)))
+        if (KeyButton(label, ImVec2(key, key)))
           value += *c;
       }
       if (r == 4)
       {
         ImGui::SameLine();
-        if (ImGui::Button("Space", ImVec2(key * 2 + 8, key)))
+        if (KeyButton("Space", ImVec2(key * 2 + 8, key)))
           value += ' ';
         ImGui::SameLine();
-        if (ImGui::Button(shift ? "abc" : "ABC", ImVec2(key * 2 + 8, key)))
+        if (KeyButton(shift ? "abc" : "ABC", ImVec2(key * 2 + 8, key)))
           shift = !shift;
         ImGui::SameLine();
-        if (ImGui::Button("Delete", ImVec2(key * 2 + 8, key)) && !value.empty())
+        if (KeyButton("Delete", ImVec2(key * 2 + 8, key)) && !value.empty())
           value.pop_back();
         ImGui::SameLine();
-        if (ImGui::Button("Clear", ImVec2(key * 2 + 8, key)))
+        if (KeyButton("Clear", ImVec2(key * 2 + 8, key)))
           value.clear();
       }
     }
     ImGui::Spacing();
-    if (ImGui::Button("Done", ImVec2(key * 4, key)))
+    if (KeyButton("Done", ImVec2(key * 4, key)))
       result = 1;
     ImGui::SameLine();
-    if (ImGui::Button("Cancel", ImVec2(key * 4, key)))
+    if (KeyButton("Cancel", ImVec2(key * 4, key)))
       result = -1;
     ImGui::TextDisabled("Square: delete   Triangle: capitals   Options: done   Circle: cancel");
 
@@ -797,7 +990,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
 
   const std::string &romDir = src.romDir;
   std::string error = errorIn;
-  std::string source = src.source, nfsURL = src.nfsURL, nfsFolderSetting = src.nfsFolder;
+  std::string source = src.source, nfsURL = src.nfsURL, nfsFolderSetting = TrimSlashes(src.nfsFolder);
 
   // First start: where are the ROMs?
   if (source != "local" && source != "nfs" && source != "both")
@@ -900,7 +1093,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       else
       {
         nfsFolder = nfsFolderSetting;
-        const std::string cacheFile = src.configDir + "nfs-rom-folder.txt";
+        const std::string cacheFile = src.configDir + "nfs-rom-folder-v2.txt";   // v2: searched preferring a Supermodel folder
         if (nfsFolder.empty())
         {
           std::vector<uint8_t> cached;
@@ -929,12 +1122,29 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
         if (nfsFolder == "\x01")
         {
           nfsFolder.clear();
-          nfsStatus = "No ROM sets found on " + PS5Nfs::Describe() + " (set NFSROMFolder in Supermodel.ini)";
+          nfsStatus = "No ROM sets found on " + PS5Nfs::Describe() + ". Choose \"NFS ROM folder\" below to pick the folder.";
         }
         else
         {
           std::vector<PS5Nfs::Entry> list;
-          PS5Nfs::List(nfsFolder, &list);
+          bool found = PS5Nfs::List(nfsFolder, &list);
+          if (!found && !nfsFolder.empty())
+          {
+            // e.g. "Supermodel" for Games/Supermodel: look for a folder of that name
+            std::string leaf = nfsFolder.substr(nfsFolder.find_last_of('/') + 1);
+            std::string where = FindNfsRomFolder(games, leaf);
+            std::string whereLeaf = where.substr(where.find_last_of('/') + 1);
+            if (where != "\x01" && Lower(whereLeaf) == Lower(leaf) && PS5Nfs::List(where, &list))
+            {
+              printf("[ps5-nfs] NFS ROM folder \"%s\" is at \"%s\"\n", nfsFolder.c_str(), where.c_str());
+              nfsFolder = nfsFolderSetting = where;
+              PS5Ini::SetGlobal(src.iniPath, { { "NFSROMFolder", "\"" + where + "\"" } });
+              found = true;
+            }
+          }
+          if (!found)
+            nfsStatus = "NFS ROM folder \"" + nfsFolder + "\" not found on " + PS5Nfs::Describe() +
+                        ". Choose \"NFS ROM folder\" below to pick it from the share's folders.";
           size_t added = 0;
           for (auto &e : list)
           {
@@ -950,6 +1160,9 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
             entries.push_back(makeEntry(e.name, true));
             added++;
           }
+          if (nfsStatus.empty() && !added && !CountRomSets(list, games))
+            nfsStatus = "No Supermodel ROM sets in " + PS5Nfs::Describe() + "/" + nfsFolder +
+                        ". Choose \"NFS ROM folder\" below to pick another folder.";
           printf("[ps5-nfs] %s/%s: %zu ROM sets\n", PS5Nfs::Describe().c_str(), nfsFolder.c_str(), added);
           AddMediaRoot(&mediaDirs, true, nfsFolder.empty() ? std::string("media") : nfsFolder + "/media");
         }
@@ -1213,7 +1426,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       {
         nfsURL = url;
         PS5Ini::SetGlobal(src.iniPath, { { "NFSShare", "\"" + nfsURL + "\"" } });
-        remove((src.configDir + "nfs-rom-folder.txt").c_str());   // search the new share
+        remove((src.configDir + "nfs-rom-folder-v2.txt").c_str());   // search the new share
         rescan = true;
       }
       StartInput();
@@ -1222,14 +1435,8 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
     if (editFolder)
     {
       editFolder = false;
-      std::string folder = nfsFolderSetting;
-      if (EditText("NFS ROM folder", "The folder under the share that holds the zips, e.g. Games/MAME/roms. Clear it to search the share.", &folder) && folder != nfsFolderSetting)
-      {
-        nfsFolderSetting = folder;
-        PS5Ini::SetGlobal(src.iniPath, { { "NFSROMFolder", "\"" + folder + "\"" } });
-        remove((src.configDir + "nfs-rom-folder.txt").c_str());
+      if (ChooseNfsFolder(src, nfsURL, games, &nfsFolderSetting))
         rescan = true;
-      }
       StartInput();
       focusPending = 3;
     }
@@ -1410,7 +1617,7 @@ namespace
   }
 }
 
-bool PS5Menu::MainMenu(const Sources &src, Util::Config::Node *config)
+bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config)
 {
   if (!s_ready)
     return true;
@@ -1420,7 +1627,7 @@ bool PS5Menu::MainMenu(const Sources &src, Util::Config::Node *config)
   Context ctx;
   ctx.config = config;
   ctx.iniPath = src.iniPath;
-  std::string source = src.source, nfsURL = src.nfsURL, nfsFolder = src.nfsFolder;
+  std::string source = src.source, nfsURL = src.nfsURL, nfsFolder = TrimSlashes(src.nfsFolder);
   int focusPending = 3, focusRow = 0;
   int result = -1;   // 0: select game, 1: quit
   bool editShare = false, editFolder = false;
@@ -1556,7 +1763,7 @@ bool PS5Menu::MainMenu(const Sources &src, Util::Config::Node *config)
       {
         nfsURL = url;
         PS5Ini::SetGlobal(src.iniPath, { { "NFSShare", "\"" + nfsURL + "\"" } });
-        remove((src.configDir + "nfs-rom-folder.txt").c_str());   // search the new share
+        remove((src.configDir + "nfs-rom-folder-v2.txt").c_str());   // search the new share
       }
       StartInput();
       focusPending = 3;
@@ -1564,13 +1771,8 @@ bool PS5Menu::MainMenu(const Sources &src, Util::Config::Node *config)
     if (editFolder)
     {
       editFolder = false;
-      std::string folder = nfsFolder;
-      if (EditText("NFS ROM folder", "The folder under the share that holds the zips, e.g. Games/MAME/roms. Clear it to search the share.", &folder) && folder != nfsFolder)
-      {
-        nfsFolder = folder;
-        PS5Ini::SetGlobal(src.iniPath, { { "NFSROMFolder", "\"" + folder + "\"" } });
-        remove((src.configDir + "nfs-rom-folder.txt").c_str());
-      }
+      ChooseNfsFolder(src, nfsURL, games, &nfsFolder);
+      PS5Nfs::Disconnect();
       StartInput();
       focusPending = 3;
     }

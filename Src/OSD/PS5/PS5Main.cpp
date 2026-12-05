@@ -20,6 +20,7 @@
  */
 #include <cerrno>
 #include <cstdio>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -195,6 +196,35 @@ static void RequestOutputRate(int hz)
          !set ? "driver has no runtime display modes" : ok ? "ok" : "refused");
 }
 
+// The TV's resolution, read before the driver opens the video output: a
+// port opened and closed here, as the driver does. 0 when unknown.
+extern "C" int sceVideoOutOpen(int32_t, int32_t, int32_t, const void *);
+extern "C" int sceVideoOutClose(int32_t);
+struct PS5ResolutionStatus
+{
+  uint32_t fullWidth, fullHeight, paneWidth, paneHeight;
+  uint64_t refreshRate;
+  float screenInches;
+  uint32_t reserved[4];
+};
+static_assert(sizeof(PS5ResolutionStatus) == 48, "SceVideoOutResolutionStatus size");
+extern "C" int sceVideoOutGetResolutionStatus(int32_t, PS5ResolutionStatus *);
+
+static unsigned DisplayHeight()
+{
+  int handle = sceVideoOutOpen(0xff, 0, 0, nullptr);
+  if (handle < 0)
+  {
+    printf("[ps5] display resolution: video out open failed (%08x)\n", (unsigned)handle);
+    return 0;
+  }
+  PS5ResolutionStatus status = {};
+  int rc = sceVideoOutGetResolutionStatus(handle, &status);
+  sceVideoOutClose(handle);
+  printf("[ps5] display resolution: %ux%u (rc %08x)\n", status.fullWidth, status.fullHeight, (unsigned)rc);
+  return rc == 0 ? status.fullHeight : 0;
+}
+
 static std::vector<std::string> ReadArgs(const std::string &path)
 {
   std::vector<std::string> args;
@@ -309,7 +339,7 @@ int main(int, char **)
       // (WideScreen and WideBackground are on from version 6 on: an older file's 0 is not kept)
       const bool keepWide = IniVersion(installed + ".bak") >= 6;   // (0.1.23 shipped version 6 with both on)
       for (const char *key : { "WideScreen", "WideBackground", "Stretch", "RefreshRate", "MusicVolume", "SoundVolume",
-                               "Supersampling", "UpscaleMode", "CRTcolors", "NFSShare", "NFSROMFolder", "ROMSource" })
+                               "Supersampling", "SupersamplingChosen", "UpscaleMode", "CRTcolors", "NFSShare", "NFSROMFolder", "ROMSource" })
       {
         if (!keepWide && (!strcmp(key, "WideScreen") || !strcmp(key, "WideBackground")))
           continue;
@@ -319,6 +349,20 @@ int main(int, char **)
       }
       if (!keep.empty() && PS5Ini::SetGlobal(installed, keep))
         printf("[ps5] kept %zu menu settings from the old Supermodel.ini\n", keep.size());
+    }
+  }
+  // Supersampling follows the TV (2x on a 2160p one) until it is changed in a menu
+  {
+    const std::string ini = configDir + "/Supermodel.ini";
+    if (PS5Ini::GetGlobal(ini, "SupersamplingChosen") != "1")
+    {
+      unsigned height = DisplayHeight();
+      if (height)
+      {
+        const char *ss = height >= 2160 ? "2" : "1";
+        if (PS5Ini::GetGlobal(ini, "Supersampling") != ss && PS5Ini::SetGlobal(ini, { { "Supersampling", ss } }))
+          printf("[ps5] Supersampling = %s for a %u-line display\n", ss, height);
+      }
     }
   }
   {
