@@ -182,6 +182,25 @@ int main(int, char **)
   printf("[ps5] Supermodel starting, data root %s\n", root.c_str());
   PS5Crumb("console log opened");
 
+  // Report how much of the heap (ps5/native/supermodel_shims.c asks for 1 GiB)
+  // the app really got: the Model 3 object alone needs about 241 MB.
+  {
+    size_t largest = 0;
+    for (size_t mb = 1024; mb >= 64; mb -= 64)
+    {
+      if (void *p = malloc(mb << 20))
+      {
+        free(p);
+        largest = mb;
+        break;
+      }
+    }
+    printf("[ps5] largest heap block: %zu MB\n", largest);
+    char crumb[64];
+    snprintf(crumb, sizeof(crumb), "heap largest block %zu MB", largest);
+    PS5Crumb(crumb);
+  }
+
   // chdir() is refused (EPERM) for native titles; every path used is absolute.
 
   const std::string configDir = root + "/Config";

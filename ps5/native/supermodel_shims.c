@@ -13,6 +13,11 @@
 
 extern int sceKernelUsleep(uint32_t microseconds);
 
+// The driver's app_heap.c gives malloc a 128 MiB heap unless the title asks for
+// more. Supermodel allocates ~241 MB for the Model 3 board alone, so ask for
+// 1 GiB (taken from direct memory; app_heap.c falls back to smaller sizes).
+const size_t ps5_opengl_heap_size = (size_t)1 << 30;
+
 __attribute__((weak, noreturn)) void catchReturnFromMain(int status) {
   printf("[ps5] returned from main, status=%d\n", status);
   fflush(NULL);
