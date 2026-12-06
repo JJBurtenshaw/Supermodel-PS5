@@ -1169,6 +1169,47 @@ namespace
   }
 }
 
+// The share's ROM folder as the game list last found it: the setting, else
+// the folder the list searched for (nfs-rom-folder-v2.txt). "" for none.
+static std::string KnownNfsFolder(const PS5Menu::Sources &src)
+{
+  std::string folder = TrimSlashes(src.nfsFolder);
+  if (folder.empty())
+  {
+    std::vector<uint8_t> cached;
+    if (ReadLocal(src.configDir + "nfs-rom-folder-v2.txt", &cached))
+    {
+      folder.assign(cached.begin(), cached.end());
+      while (!folder.empty() && (folder.back() == '\n' || folder.back() == '\r'))
+        folder.pop_back();
+      if (folder == "/")
+        folder.clear();
+    }
+  }
+  return folder;
+}
+
+std::string PS5Menu::NfsRomFolderURL(const Sources &src)
+{
+  if (src.source != "nfs" && src.source != "both")
+    return std::string();
+  std::string url = src.nfsURL;
+  while (!url.empty() && url.back() == '/')
+    url.pop_back();
+  if (url.empty() || url == "nfs:")
+    return std::string();
+  std::string folder = KnownNfsFolder(src);
+  return folder.empty() ? url : url + "/" + folder;
+}
+
+bool PS5Menu::ShowProgress(const std::string &title, const std::string &line, float fraction)
+{
+  if (!s_ready)
+    return true;
+  StatusScreen(title, line, fraction);
+  return !AnyControllerButton(SDL_CONTROLLER_BUTTON_B);
+}
+
 bool PS5Menu::EditText(const std::string &title, const std::string &hint, std::string *text)
 {
   if (!s_ready)

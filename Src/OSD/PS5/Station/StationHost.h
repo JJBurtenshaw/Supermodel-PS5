@@ -12,12 +12,15 @@
 #include <string>
 
 #include "Game.h"
+#include "OSD/PS5/PS5Menu.h"
 
 namespace PS5Station
 {
-  // Shows the shelf of the zips in romDir, named after games (Games.xml),
-  // until one is picked: true with its path in *rom. False when the player
-  // left the shelf (back to the main menu). The screen must be open. The
+  // Shows the shelf of the zips in src.romDir and in the NFS share's ROM
+  // folder, named after games (Games.xml), until one is picked: true with
+  // its path in *rom (a game on the share: copied to src.romDir first).
+  // False when the player left the shelf (back to the main menu), or with
+  // *error when the game couldn't be copied. The screen must be open. The
   // shelf comes back as it was left at the next call.
-  bool Run(const std::string &romDir, const std::map<std::string, Game> &games, std::string *rom);
+  bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, std::string *rom, std::string *error);
 }

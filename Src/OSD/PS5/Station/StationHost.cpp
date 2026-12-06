@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <cctype>
+#include <vector>
+#include <SDL.h>
 
 #include "OSD/PS5/Vulkan/VkPresenter.h"
 
@@ -26,11 +29,15 @@ extern "C"
   } EmbedScreen;
   typedef void (*EmbedDrawFn)(void *command_buffer, int phase, int slot, void *user);
   int station_embedded_run(char *path, size_t size);
+  typedef bool (*EmbedProgressFn)(uint64_t done, uint64_t total, void *user);
+  bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn progress, void *user, char *error,
+                             size_t size);
 }
 
 namespace
 {
   std::string s_romDir;
+  std::string s_nfsShare;                         // nfs://server/export/ROM folder, or ""
   std::map<std::string, std::string> s_titles;   // zip name (no .zip) -> title
   std::mutex s_titlesLock;                        // the shelf scans on a thread of its own
 }
@@ -80,6 +87,11 @@ extern "C"
     return text;
   }
 
+  const char *embed_nfs_share(void)
+  {
+    return s_nfsShare.c_str();
+  }
+
   const char *embed_games_dir(void)
   {
     return s_romDir.c_str();
@@ -117,11 +129,13 @@ extern "C"
 
 namespace PS5Station
 {
-  bool Run(const std::string &romDir, const std::map<std::string, Game> &games, std::string *rom)
+  bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, std::string *rom, std::string *error)
   {
+    const std::string &romDir = src.romDir;
     {
       std::lock_guard<std::mutex> lock(s_titlesLock);
       s_romDir = romDir;
+      s_nfsShare = PS5Menu::NfsRomFolderURL(src);
       s_titles.clear();
       for (const auto &g : games)
       {
@@ -131,13 +145,61 @@ namespace PS5Station
         s_titles[g.first] = title;
       }
     }
-    printf("[station] opening the shelf: %s, %zu known games\n", romDir.c_str(), games.size());
+    printf("[station] opening the shelf: %s%s%s, %zu known games\n", romDir.c_str(), s_nfsShare.empty() ? "" : " and ",
+           s_nfsShare.c_str(), games.size());
     char path[1024] = {};
     const int picked = station_embedded_run(path, sizeof(path));
     printf("[station] %s%s\n", picked ? "picked " : "left the shelf", picked ? path : "");
     if (!picked)
       return false;
     *rom = path;
+    if (rom->compare(0, 5, "/nfs/") == 0)
+    {
+      // on one of the shelf's NFS shares: copied into the ROMs folder through
+      // the shelf's own NFS client, with the parent set beside it (clones)
+      const std::string dir = rom->substr(0, rom->find_last_of('/'));
+      const std::string file = rom->substr(rom->find_last_of('/') + 1);
+      std::vector<std::string> files = { file };
+      std::string base = file.size() > 4 ? file.substr(0, file.size() - 4) : file;
+      for (char &c : base)
+        c = (char)tolower((unsigned char)c);
+      auto it = games.find(base);
+      if (it != games.end() && !it->second.parent.empty())
+        files.push_back(it->second.parent + ".zip");
+      for (size_t i = 0; i < files.size(); i++)
+      {
+        struct Progress
+        {
+          std::string name;
+          uint32_t last = 0;
+        } progress = { files[i] };
+        char why[512] = {};
+        const std::string to = romDir + "/" + files[i];
+        PS5Menu::ShowProgress("Copying from the NFS share", files[i], -1.0f);
+        bool ok = station_embedded_copy((dir + "/" + files[i]).c_str(), to.c_str(),
+          [](uint64_t done, uint64_t total, void *user) -> bool {
+            Progress *p = (Progress *)user;
+            uint32_t now = SDL_GetTicks();
+            if (now - p->last < 50)
+              return true;
+            p->last = now;
+            char line[256];
+            snprintf(line, sizeof(line), "%s: %.1f of %.1f MB", p->name.c_str(), double(done) / 1048576.0,
+                     double(total) / 1048576.0);
+            return PS5Menu::ShowProgress("Copying from the NFS share", line, total ? float(double(done) / double(total)) : 0.0f);
+          }, &progress, why, sizeof(why));
+        if (!ok && i > 0 && strncmp(why, "not found", 9) == 0)
+          continue;   // no parent set on the share: the game may not need it
+        if (!ok)
+        {
+          *error = "Could not copy " + files[i] + " from the NFS share: " + why;
+          rom->clear();
+          return true;
+        }
+      }
+      *rom = romDir + "/" + file;
+      printf("[station] %s copied from the share to %s\n", file.c_str(), rom->c_str());
+    }
     return true;
   }
 }

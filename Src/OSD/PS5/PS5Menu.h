@@ -42,6 +42,13 @@ namespace PS5Menu
     std::string iniPath;     // the choices above are saved here
   };
 
+  // The NFS share's ROM folder as a URL (nfs://server/export/folder), as the
+  // game list found it, or "" when games don't come from a share.
+  std::string NfsRomFolderURL(const Sources &src);
+  // A full-screen progress line (fraction < 0: none). False when Circle is
+  // held: the caller stops.
+  bool ShowProgress(const std::string &title, const std::string &line, float fraction);
+
   // On-screen keyboard (blocking). True if Done, with *text changed.
   bool EditText(const std::string &title, const std::string &hint, std::string *text);
   // With back set, the picker offers "Main menu" (and Circle) instead of

@@ -3585,12 +3585,14 @@ int main(int argc, char **argv)
           PS5Menu::Ask("Could not start the game", error, { "Back to the shelf" });
         error.clear();
         GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
-        if (!PS5Station::Run(romDir, loader.GetGames(), &rom))
+        if (!PS5Station::Run(sources(), loader.GetGames(), &rom, &error))
         {
           s_ps5FromShelf = false;
           showMainMenu = true;
           continue;
         }
+        if (rom.empty())
+          continue;   // not copied from the share: the error, then the shelf
       }
       else
 #endif
