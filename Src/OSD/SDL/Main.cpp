@@ -3529,6 +3529,16 @@ int main(int argc, char **argv)
   }
   bool showMainMenu;   // not initialised here: the gotos to Exit cross it
   showMainMenu = !rom_specified;   // at start; "Change game" goes straight to the game list
+#ifdef SUPERMODEL_PS5_VULKAN
+  // Supermodel starts on the shelf, once the games' source is chosen (the
+  // main menu asks at the first start), unless Options says the game list
+  if (!rom_specified && PS5Ini::GetGlobal(s_configFilePath, "StartIn") != "list" &&
+      !PS5Ini::GetGlobal(s_configFilePath, "ROMSource").empty())
+  {
+    s_ps5FromShelf = true;
+    showMainMenu = false;
+  }
+#endif
   for (bool firstGame = true; ; firstGame = false)
   {
   if (!firstGame || !rom_specified)

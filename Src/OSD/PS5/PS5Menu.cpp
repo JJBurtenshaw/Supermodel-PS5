@@ -1988,10 +1988,10 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
     if (page == MPage::Main)
     {
       Masthead(240.0f);
-      // "Launch SS": StubStation's shelf (Station/StationHost.h), in the
-      // Vulkan build only, while the game list stays the default
+      // "Shelf": StubStation's shelf (Station/StationHost.h), in the Vulkan
+      // build only, where Supermodel starts unless Options says the game list
       enum { RowSelect, RowStation, RowOptions, RowAbout, RowQuit };
-      static const char *const names[] = { "Select game", "Launch SS", "Options", "About", "Quit Supermodel" };
+      static const char *const names[] = { "Select game", "Shelf", "Options", "About", "Quit Supermodel" };
       std::vector<int> rows = { RowSelect };
       if (launchStation)
         rows.push_back(RowStation);
@@ -2036,6 +2036,12 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
           source = keys[cur];
           PS5Ini::SetGlobal(src.iniPath, { { "ROMSource", source } });
         }
+      }
+      if (launchStation)
+      {
+        bool list = PS5Ini::GetGlobal(src.iniPath, "StartIn") == "list";
+        if (ValueRow("Start in", list ? "Game list" : "Shelf"))
+          PS5Ini::SetGlobal(src.iniPath, { { "StartIn", list ? "shelf" : "list" } });
       }
       if (source != "local")
       {
