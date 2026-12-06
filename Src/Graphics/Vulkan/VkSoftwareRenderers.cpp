@@ -166,6 +166,8 @@ void CRender2D::EndFrame(void) {}
 void CRender2D::AttachRegisters(const uint32_t *) {}
 void CRender2D::AttachVRAM(const uint8_t *) {}
 void CRender2D::AttachDrawBuffers(std::shared_ptr<TileGenBuffer>, std::shared_ptr<TileGenBuffer>) {}
+void CRender2D::WriteVRAM(unsigned, uint32_t) {}
+void CRender2D::AttachPalette(const uint32_t *[2]) {}
 
 Result CPro1000Render2D::Init(unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, UpscaleMode) { return Result::FAIL; }
 void CPro1000Render2D::BeginFrame(void) {}

@@ -117,9 +117,14 @@ namespace
     info.DescriptorPoolSize = 64;
     info.MinImageCount = 2;
     info.ImageCount = h.imageCount < 2 ? 2 : h.imageCount;
-    info.PipelineInfoMain.RenderPass = (VkRenderPass)h.renderPass;
-    info.PipelineInfoMain.Subpass = 0;
+    // Drawn inside the presenter's (or the Model 3 renderer's) dynamic rendering of the screen's image.
+    static VkFormat colorFormat;
+    colorFormat = (VkFormat)h.colorFormat;
+    info.UseDynamicRendering = true;
     info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    info.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+    info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+    info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &colorFormat;
     PS5Crumb("menu: ImGui_ImplVulkan_Init");
     if (!ImGui_ImplVulkan_Init(&info))
     {

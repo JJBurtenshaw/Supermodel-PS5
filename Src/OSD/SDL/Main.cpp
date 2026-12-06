@@ -118,6 +118,7 @@ extern void PS5Crumb(const char *msg);
 #include "Model3/Model3.h"
 #include "Pro1000/Pro1000.h"
 #include "Network/NetServer.h"
+#include "Graphics/Render2D.h"
 #include "Graphics/Pro1000Render2D.h"
 #include "Model1/Model1.h"
 #include "Model2/Model2.h"
@@ -138,6 +139,7 @@ extern void PS5Crumb(const char *msg);
 #include "OSD/ConfigFile.h"
 #ifdef SUPERMODEL_PS5_VULKAN
 #include "OSD/PS5/Vulkan/VkVideo.h"
+#include "OSD/PS5/Vulkan/VkModel3.h"
 #endif
 #include "Gui.h"
 
@@ -1066,6 +1068,11 @@ static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
 
 bool BeginFrameVideo()
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  // Model 3 draws into the screen's image itself (VkModel3)
+  if (PS5VkModel3::Active())
+    return PS5VkModel3::BeginFrame();
+#endif
   return true;
 }
 
@@ -1093,7 +1100,10 @@ void EndFrameVideo()
   // Swap the buffers
 #ifdef SUPERMODEL_PS5_VULKAN
   uint64_t swapStart = SDL_GetPerformanceCounter();
-  PS5VkVideo::EndFrame();
+  if (PS5VkModel3::Active())
+    PS5VkModel3::EndFrame();
+  else
+    PS5VkVideo::EndFrame();
   s_ps5SwapTicks += SDL_GetPerformanceCounter() - swapStart;
 #elif defined(SUPERMODEL_PS5)
   uint64_t swapStart = SDL_GetPerformanceCounter();
@@ -1168,6 +1178,9 @@ static IRender2D *CreateRender2D(IEmulator *Emu)
     return new CModel1Render();
   if (dynamic_cast<CSystem32 *>(Emu))
     return new CSystem32Render();
+  // Model 3: Graphics/Vulkan3D on the presenter's device (VkModel3)
+  if (dynamic_cast<CModel3 *>(Emu))
+    return PS5VkModel3::CreateRender2D(s_runtime_config);
   return nullptr;
 #endif
   if (dynamic_cast<CPro1000 *>(Emu))
@@ -1190,6 +1203,9 @@ static IRender3D *CreateRender3D(IEmulator *Emu)
   if (!real3D)
     return nullptr;
 #ifdef SUPERMODEL_PS5_VULKAN
+  // Drawn through the Model 3 2D renderer just made (CreateRender2D).
+  if (dynamic_cast<CModel3 *>(Emu))
+    return PS5VkModel3::CreateRender3D(s_runtime_config, Emu->GetGame().name, nullptr);
   return nullptr;
 #endif
 #if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
@@ -1215,6 +1231,14 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   auto ps5Supersampling = [&game]() -> int
   {
     const int value = s_runtime_config["Supersampling"].ValueAs<int>();
+#ifdef SUPERMODEL_PS5_VULKAN
+    // The Vulkan renderers draw at the screen's size and scale their own
+    // targets (Vulkan3D's RenderScale); the CPU-drawn systems don't supersample.
+    (void)game;
+    if (value > 1)
+      printf("[ps5] Supersampling %d: not used by the Vulkan build\n", value);
+    return 1;
+#endif
     if (game.platform == Game::PLATFORM_SYSTEM32 && value > 1)
     {
       printf("[ps5] Supersampling %d ignored for System 32\n", value);
@@ -1233,9 +1257,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   bool        dumpTimings = false;
 
 #ifdef SUPERMODEL_PS5_VULKAN
-  if (game.platform != Game::PLATFORM_MODEL1 && game.platform != Game::PLATFORM_MODEL2 && game.platform != Game::PLATFORM_SYSTEM32)
+  if (dynamic_cast<CPro1000 *>(Emu))
   {
-    ErrorLog("%s: Model 3 isn't on the Vulkan build yet; play it with the OpenGL build (Supermodel PS5).", game.title.c_str());
+    ErrorLog("%s: the Real3D PRO-1000 isn't on the Vulkan build yet; play it with the OpenGL build (Supermodel PS5).", game.title.c_str());
     return 1;
   }
 #endif
@@ -1319,8 +1343,20 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   unsigned testFrames = 0;
   auto rebuildRenderers = [&]() -> bool
   {
+    #ifdef SUPERMODEL_PS5_VULKAN
+    // Model 3's Vulkan 3D renderer draws through the 2D one: both are made again
+    const bool remake3D = PS5VkModel3::Active();
+    if (remake3D)
+    {
+      delete Render3D;
+      Render3D = nullptr;
+    }
+    #endif
     delete Render2D;
     Render2D = nullptr;
+    #ifdef SUPERMODEL_PS5_VULKAN
+    PS5VkModel3::RenderersGone();
+    #endif
     // supersampling and CRT colours belong to the final pass, which is made again
 #ifdef SUPERMODEL_PS5
     aaValue = ps5Supersampling();
@@ -1337,6 +1373,10 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       return false;
     superAA->Init(totalXRes, totalYRes);
     Render2D = CreateRender2D(Emu);
+    #ifdef SUPERMODEL_PS5_VULKAN
+    if (remake3D)
+      Render3D = CreateRender3D(Emu);
+    #endif
     if (Result::OKAY != Render2D->Init(xOffset * aaValue, yOffset * aaValue, xRes * aaValue, yRes * aaValue, totalXRes * aaValue, totalYRes * aaValue, superAA->GetTargetID(), upscaleMode))
       return false;
     if (Render3D && Result::OKAY != Render3D->Init(xOffset * aaValue, yOffset * aaValue, xRes * aaValue, yRes * aaValue, totalXRes * aaValue, totalYRes * aaValue, superAA->GetTargetID()))
@@ -1533,8 +1573,20 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         if (!paused)
           Emu->PauseThreads();
 
+        #ifdef SUPERMODEL_PS5_VULKAN
+        // Model 3's Vulkan 3D renderer draws through the 2D one: both are made again
+        const bool remake3D = PS5VkModel3::Active();
+        if (remake3D)
+        {
+          delete Render3D;
+          Render3D = nullptr;
+        }
+        #endif
         delete Render2D;
         Render2D = nullptr;
+        #ifdef SUPERMODEL_PS5_VULKAN
+        PS5VkModel3::RenderersGone();
+        #endif
 
         totalXRes = xRes = unsigned(w);
         totalYRes = yRes = unsigned(h);
@@ -1543,6 +1595,10 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 
         superAA->Init(totalXRes, totalYRes);
         Render2D = CreateRender2D(Emu);
+        #ifdef SUPERMODEL_PS5_VULKAN
+        if (remake3D)
+          Render3D = CreateRender3D(Emu);
+        #endif
         if (Result::OKAY != Render2D->Init(xOffset * aaValue, yOffset * aaValue, xRes * aaValue, yRes * aaValue, totalXRes * aaValue, totalYRes * aaValue, superAA->GetTargetID(), upscaleMode))
           goto QuitError;
         if (Render3D && Result::OKAY != Render3D->Init(xOffset * aaValue, yOffset * aaValue, xRes * aaValue, yRes * aaValue, totalXRes * aaValue, totalYRes * aaValue, superAA->GetTargetID()))
@@ -1684,8 +1740,20 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       s_runtime_config.Get("FullScreen").SetValue(!s_runtime_config["FullScreen"].ValueAs<bool>());
 
       // Delete renderers and recreate them afterwards since GL context will most likely be lost when switching from/to fullscreen
+      #ifdef SUPERMODEL_PS5_VULKAN
+      // Model 3's Vulkan 3D renderer draws through the 2D one: both are made again
+      const bool remake3D = PS5VkModel3::Active();
+      if (remake3D)
+      {
+        delete Render3D;
+        Render3D = nullptr;
+      }
+      #endif
       delete Render2D;
       Render2D = nullptr;
+      #ifdef SUPERMODEL_PS5_VULKAN
+      PS5VkModel3::RenderersGone();
+      #endif
 
       // Resize screen
       totalXRes = xRes = s_runtime_config["XResolution"].ValueAs<unsigned>();
@@ -1698,6 +1766,10 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       // Recreate renderers and attach to the emulator
       superAA->Init(totalXRes, totalYRes);
       Render2D = CreateRender2D(Emu);
+      #ifdef SUPERMODEL_PS5_VULKAN
+      if (remake3D)
+        Render3D = CreateRender3D(Emu);
+      #endif
 
       if (Result::OKAY != Render2D->Init(xOffset * aaValue, yOffset * aaValue, xRes * aaValue, yRes * aaValue, totalXRes * aaValue, totalYRes * aaValue, superAA->GetTargetID(), upscaleMode))
         goto QuitError;
@@ -2043,16 +2115,22 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   CloseAudio();
 
   // Shut down renderers
+  delete Render3D;   // (Model 3's Vulkan 3D renderer draws through the 2D one)
   delete Render2D;
-  delete Render3D;
+#ifdef SUPERMODEL_PS5_VULKAN
+  PS5VkModel3::RenderersGone();
+#endif
   delete superAA;
 
   return 0;
 
   // Quit with an error
 QuitError:
+  delete Render3D;   // (Model 3's Vulkan 3D renderer draws through the 2D one)
   delete Render2D;
-  delete Render3D;
+#ifdef SUPERMODEL_PS5_VULKAN
+  PS5VkModel3::RenderersGone();
+#endif
   delete superAA;
 
   return 1;

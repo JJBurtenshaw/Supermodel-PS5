@@ -2772,7 +2772,7 @@ const Game &CModel3::GetGame() const
 
 void CModel3::AttachRenderers(IRender2D *Render2DPtr, IRender3D *Render3DPtr, SuperAA *superAA)
 {
-  TileGen.AttachRenderer(dynamic_cast<CRender2D *>(Render2DPtr));
+  TileGen.AttachRenderer(Render2DPtr);
   Render3DPtr->SetStepping(m_stepping);
   GPU.AttachRenderer(Render3DPtr);
   m_superAA = superAA;

@@ -51,4 +51,10 @@ namespace PS5VkVideo
 
   // Presents the last frame and the overlay.
   void EndFrame();
+
+  // For Model 3's renderer (VkModel3), which draws and presents its own
+  // frames: the overlay drawn into its rendering of the screen's image, and
+  // the bookkeeping after each present (splash screen, stats).
+  void DrawOverlay(void *commandBuffer);
+  void FrameShown();
 }

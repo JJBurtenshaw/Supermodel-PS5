@@ -84,8 +84,10 @@ namespace PS5Vk
   // (VkInstance, VkPhysicalDevice, VkDevice, VkQueue, VkRenderPass as void*).
   struct Handles
   {
-    void *instance, *gpu, *device, *queue, *renderPass;
-    uint32_t queueFamily, imageCount;
+    void *instance = nullptr, *gpu = nullptr, *device = nullptr, *queue = nullptr;
+    void *renderPass = nullptr;   // null: dynamic rendering, to colorFormat
+    uint32_t queueFamily = 0, imageCount = 0;
+    int colorFormat = 0;          // VkFormat of the screen's images
   };
   Handles GetHandles();
   void *GetInstanceProcAddr();   // PFN_vkGetInstanceProcAddr
@@ -106,4 +108,14 @@ namespace PS5Vk
   int ScreenHeight();
   const char *Describe();   // the mode in use and the modes offered
   Stats TakeStats();
+
+  // The Vulkan device and swapchain the Model 3 renderer (Graphics/Vulkan3D)
+  // draws with: a Vulkan3D::CVulkanContext, null when closed or in the
+  // bring-up test's own presenter.
+  void *Context();
+
+  // A frame the Model 3 renderer drew and presented (its BeginFrame was at
+  // startedAt, a Clock() time): counted in TakeStats().
+  void NoteFrame(double startedAt);
+  double Clock();
 }

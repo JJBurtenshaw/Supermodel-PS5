@@ -115,3 +115,4 @@ Src/OSD/PS5/PS5Menu.cpp
 Src/Pkgs/imgui/imgui_impl_vulkan.cpp
 Src/Graphics/Vulkan/VkSoftwareRenderers.cpp
 Src/OSD/PS5/Vulkan/VkVideo.cpp
+Src/OSD/PS5/Vulkan/VkModel3.cpp

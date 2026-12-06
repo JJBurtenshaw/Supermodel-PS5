@@ -253,6 +253,17 @@ void EndFrame()
   PS5Vk::Present(p, s_overlay, s_overlayUser);
   if (s_frames == 0)
     PS5Crumb("video: first present done");
+  FrameShown();
+}
+
+void DrawOverlay(void *commandBuffer)
+{
+  if (s_overlay)
+    s_overlay(commandBuffer, s_overlayUser);
+}
+
+void FrameShown()
+{
   if (!s_splashHidden)
   {
     s_splashHidden = true;

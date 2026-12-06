@@ -38,6 +38,9 @@
 #define INCLUDED_IRENDER2D_H
 
 #include "Supermodel.h"
+#include "Model3/TileGenBuffer.h"
+#include <cstdint>
+#include <memory>
 
 class IRender2D
 {
@@ -79,6 +82,14 @@ public:
 
   // Ends the frame.
   virtual void EndFrame(void) = 0;
+
+  // The tile generator's state (Model 3, CTileGen::AttachRenderer). Renderers
+  // that don't draw Model 3's 2D layers leave these alone.
+  virtual void WriteVRAM(unsigned addr, uint32_t data) { (void)addr; (void)data; }
+  virtual void AttachRegisters(const uint32_t* regPtr) { (void)regPtr; }
+  virtual void AttachPalette(const uint32_t* palPtr[2]) { (void)palPtr; }
+  virtual void AttachVRAM(const uint8_t* vramPtr) { (void)vramPtr; }
+  virtual void AttachDrawBuffers(std::shared_ptr<TileGenBuffer> bottom, std::shared_ptr<TileGenBuffer> top) { (void)bottom; (void)top; }
 
   virtual ~IRender2D()
   {

@@ -49,11 +49,14 @@ cc() { PS5_PAYLOAD_SDK="$sdk" PS5_CLANG="$clang" sh "$station/tooling/prospero-c
 
 # ------------------------------------------------------------------ sources
 if [[ $target == bringup ]]; then
-  sources=(Src/OSD/PS5/Vulkan/VkPresenter.cpp ps5/vulkan/VkBringUp.cpp Src/OSD/PS5/Vulkan/PS5VkShims.c)
+  sources=(ps5/vulkan/VkPresenterStandalone.cpp ps5/vulkan/VkBringUp.cpp Src/OSD/PS5/Vulkan/PS5VkShims.c)
   packages=$repo/ps5/vulkan/packages-bringup.txt
 else
   mapfile -t sources < <(grep -v '^\s*#' "$repo/ps5/vulkan/sources.txt" | sed '/^\s*$/d')
-  sources+=(Src/OSD/PS5/Vulkan/VkPresenter.cpp Src/OSD/PS5/Vulkan/PS5VkShims.c)
+  sources+=(Src/OSD/PS5/Vulkan/VkPresenter.cpp Src/OSD/PS5/Vulkan/PS5VkShims.c Src/OSD/PS5/Vulkan/Display.cpp Src/Pkgs/volk_impl.cpp \
+    Src/Graphics/Vulkan3D/VulkanContext.cpp Src/Graphics/Vulkan3D/VulkanMemory.cpp Src/Graphics/Vulkan3D/VulkanRingBuffer.cpp \
+    Src/Graphics/Vulkan3D/VulkanTextureCache.cpp Src/Graphics/Vulkan3D/R3DSceneBuilder.cpp Src/Graphics/Vulkan3D/Vulkan2D.cpp \
+    Src/Graphics/Vulkan3D/Vulkan3D.cpp)
   packages=$repo/ps5/vulkan/packages.txt
   # The 68K core's opcode tables, made by Musashi's generator on this machine.
   musashi=$repo/Src/CPU/68K/Musashi
