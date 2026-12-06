@@ -175,6 +175,21 @@ private:
   bool        m_blendStencil = false;   // Transparency::Blend with the stencil (m_frameFBO)
   std::vector<Run> m_runs;
   float       m_xMap[2] = { 2.0f / 496.0f, -1.0f };   // native x to clip space x (see DrawFrame())
+
+#ifdef SUPERMODEL_PS5_VULKAN
+  // The Vulkan build (Graphics/Vulkan/VkModel1Render.cpp): the same drawing
+  // recorded into the PS5 screen's frames (PS5VkVideo::SubmitScene)
+public:
+  struct VkState;   // (defined in VkModel1Render.cpp only)
+private:
+  VkState *m_vk = nullptr;
+  const VideoFrame *m_vkFrame = nullptr;
+  bool VkInit();
+  void VkShutdown();
+  static void VkScene(void *commandBuffer, int phase, int slot, void *user);
+  void VkPrepare(void *commandBuffer, int slot);
+  void VkDraw(void *commandBuffer, int slot);
+#endif
 };
 
 #endif  // INCLUDED_MODEL1RENDER_H

@@ -597,6 +597,8 @@ namespace
       { "2D upload buffer", "UploadBuffer2D", { "Off", "On" }, 1 },
       { "Multi-threaded", "MultiThreaded", { "Off", "On" }, 1 },
       { "GPU multi-threaded", "GPUMultiThreaded", { "Off", "On" }, 1 },
+      { "Model 1 renderer", "Model1SoftwareRender", { "GPU", "CPU" }, 0 },
+      { "Model 2 renderer", "Model2SoftwareRender", { "GPU", "CPU" }, 0 },
     };
     {
       // live: the 3D renderer reads it every frame (New3D.cpp)

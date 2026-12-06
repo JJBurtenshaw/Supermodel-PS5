@@ -44,6 +44,8 @@ static bool s_stretch = false;
 static bool s_smooth = true;
 static OverlayFn s_overlay = nullptr;
 static void *s_overlayUser = nullptr;
+static SceneFn s_scene = nullptr;
+static void *s_sceneUser = nullptr;
 static bool s_splashHidden = false;
 static unsigned s_frames = 0;
 
@@ -213,6 +215,7 @@ void SubmitARGB(const uint32_t *argb, int width, int height, float aspect, bool 
 {
   if (!argb || width <= 0 || height <= 0)
     return;
+  s_scene = nullptr;
   s_picture.assign(argb, argb + (size_t)width * height);
   s_width = width;
   s_height = height;
@@ -220,8 +223,17 @@ void SubmitARGB(const uint32_t *argb, int width, int height, float aspect, bool 
   s_flipY = flipY;
 }
 
+void SubmitScene(SceneFn scene, void *user)
+{
+  s_scene = scene;
+  s_sceneUser = user;
+  if (scene)
+    s_picture.clear();
+}
+
 void ClearPicture()
 {
+  s_scene = nullptr;
   s_picture.clear();
   s_width = s_height = 0;
 }
@@ -247,6 +259,11 @@ void EndFrame()
     p.aspect = s_stretch ? 0.0f : s_aspect;
     p.smooth = s_smooth;
     p.flipY = s_flipY;
+  }
+  if (s_scene)
+  {
+    p.scene = s_scene;
+    p.sceneUser = s_sceneUser;
   }
   if (s_frames < 2)
     PS5Crumb(s_frames == 0 ? "video: first present" : "video: second present");

@@ -485,8 +485,14 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
     return false;
   mark[1] = mark[2] = Now();
   S.acquireMs += (mark[2] - t) * 1000.0;
-  Slot &slot = S.slots[ctx.FrameIndex() % kFrames];
+  const int slotIndex = (int)(ctx.FrameIndex() % kFrames);
+  Slot &slot = S.slots[slotIndex];
   VkCommandBuffer cb = ctx.Cmd();
+  if (picture.scene)
+  {
+    pixels = nullptr;
+    picture.scene((void *)cb, 0, slotIndex, picture.sceneUser);
+  }
 
   // 0xAARRGGBB words are B, G, R, A bytes in memory: a BGRA image, no conversion.
   const VkFormat format = picture.argb ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
@@ -563,6 +569,12 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
     vkCmdPushConstants(cb, S.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), push);
     vkCmdDraw(cb, 4, 1, 0, 0);
   }
+  if (picture.scene)
+  {
+    picture.scene((void *)cb, 1, slotIndex, picture.sceneUser);
+    vkCmdSetViewport(cb, 0, 1, &viewport);
+    vkCmdSetScissor(cb, 0, 1, &scissor);
+  }
   if (overlay)
     overlay((void *)cb, user);
   Vulkan3D::CmdEndRendering(cb);
@@ -612,6 +624,16 @@ void NoteFrame(double startedAt)
 double Clock()
 {
   return Now();
+}
+
+int FramesInFlight()
+{
+  return kFrames;
+}
+
+int ScreenFormat()
+{
+  return (int)S.format;
 }
 
 double DisplayHz()

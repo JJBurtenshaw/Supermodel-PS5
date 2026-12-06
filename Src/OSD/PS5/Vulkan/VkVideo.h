@@ -41,6 +41,10 @@ namespace PS5VkVideo
   // A frame of 0xAARRGGBB pixels, aspect = width / height as shown (4:3 for
   // one screen). The pixels are copied.
   void SubmitARGB(const uint32_t *argb, int width, int height, float aspect, bool flipY);
+  // A frame drawn by the GPU (the Model 1/2 renderer): see PS5Vk::SceneFn.
+  // Kept until another frame is submitted or ClearPicture().
+  using SceneFn = void (*)(void *commandBuffer, int phase, int slot, void *user);
+  void SubmitScene(SceneFn scene, void *user);
   // Forgets the last frame (a new game: nothing shown until it draws one).
   void ClearPicture();
 

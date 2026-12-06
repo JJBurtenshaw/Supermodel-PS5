@@ -51,58 +51,13 @@ void SuperAA::Init(int width, int height) { m_width = width; m_height = height; 
 void SuperAA::Draw() {}
 GLuint SuperAA::GetTargetID() { return 0; }
 
-// ------------------------------------------------------------------ Model 1 and Model 2
+// Model 1 and Model 2: Graphics/Vulkan/VkModel1Render.cpp (the GPU renderer,
+// and the software renderers' frames)
 
 static float PictureAspect(unsigned xPixels, unsigned yPixels)
 {
   return (xPixels && yPixels) ? float(xPixels) / float(yPixels) : 4.0f / 3.0f;
 }
-
-Result CModel1Render::Init(unsigned xOffset, unsigned yOffset, unsigned xRes, unsigned yRes, unsigned totalXRes, unsigned totalYRes, unsigned aaTarget, UpscaleMode upscaleMode)
-{
-  m_xOffset = xOffset;
-  m_yOffset = yOffset;
-  m_xPixels = xRes;
-  m_yPixels = yRes;
-  m_totalXPixels = totalXRes;
-  m_totalYPixels = totalYRes;
-  m_upscaleMode = upscaleMode;
-  m_ready = true;
-  PS5VkVideo::SetSmooth(upscaleMode != UpscaleMode::Nearest);
-  PS5VkVideo::ClearPicture();
-  return Result::OKAY;
-}
-
-void CModel1Render::SetTransparency(Transparency mode)
-{
-  m_transparency = mode;
-}
-
-void CModel1Render::DrawFrame(const VideoFrame &frame)
-{
-  if (!frame.valid)
-    return;
-  if (frame.software && frame.softwareImage.size() >= size_t(496) * 384)
-  {
-    // Model 1 and Model 2 are 496x384 on a 4:3 screen
-    PS5VkVideo::SubmitARGB(frame.softwareImage.data(), 496, 384, 4.0f / 3.0f, false);
-    (void)PictureAspect;
-    return;
-  }
-  static bool warned = false;
-  if (!warned)
-  {
-    warned = true;
-    ErrorLog("Vulkan: this frame needs the OpenGL 3D renderer (turn the software renderer on)");
-  }
-}
-
-void CModel1Render::BeginFrame(void) {}
-void CModel1Render::PreRenderFrame(void) {}
-void CModel1Render::RenderFrameBottom(void) {}
-void CModel1Render::RenderFrameTop(void) {}
-void CModel1Render::EndFrame(void) {}
-CModel1Render::~CModel1Render() {}
 
 // ------------------------------------------------------------------ System 32
 

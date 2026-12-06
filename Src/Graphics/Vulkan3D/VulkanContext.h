@@ -88,6 +88,7 @@ public:
 	 * the difference between a bug report that can be acted on and one that cannot.
 	 */
 	bool IsVulkan13() const { return m_vulkan13; }
+	bool HasGeometryShader() const { return m_geometryShader; }
 
 	VkImageView CreateView(VkImage image, VkFormat format, VkImageAspectFlags aspect, uint32_t baseMip, uint32_t mipCount);
 	void DestroyView(VkImageView view);
@@ -196,6 +197,7 @@ private:
 	bool m_swapTransferSrc = false;
 	// Counts outstanding requests rather than flagging one, so that a screenshot asked for while
 	// another is still being written is not silently dropped.
+	bool m_geometryShader = false;   // (PS5) enabled for the Model 1/2 renderer
 	int m_screenshotRequests = 0;
 	int32_t m_screenshotPendingSlot = -1;    // frame slot holding an unread capture, -1 = none
 	std::string m_screenshotPath;

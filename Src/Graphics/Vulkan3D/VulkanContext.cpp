@@ -670,6 +670,11 @@ bool CVulkanContext::CreateDevice()
 	enabled.samplerAnisotropy = features2.features.samplerAnisotropy;
 	enabled.fragmentStoresAndAtomics = features2.features.fragmentStoresAndAtomics;
 	enabled.shaderInt16 = features2.features.shaderInt16;
+#ifdef SUPERMODEL_PS5
+	// Model 2 quads (Graphics/Vulkan/VkModel1Render.cpp) are drawn with a geometry shader
+	enabled.geometryShader = features2.features.geometryShader;
+	m_geometryShader = features2.features.geometryShader == VK_TRUE;
+#endif
 	VkPhysicalDeviceFeatures2 enable2 = {};
 	enable2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	enable2.pNext = &enable12;

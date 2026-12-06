@@ -1848,9 +1848,6 @@ Result CModel1::Init(const Game &game, const ROMSet &rom_set)
   m_logIO = m_config["Model1LogIO"].ValueAsDefault<bool>(false) || getenv("SUPERMODEL_MODEL1_LOGIO") != nullptr;
   if (getenv("SUPERMODEL_MODEL1_SOFTWARE"))
     m_softwareRender = true;
-#ifdef SUPERMODEL_PS5_VULKAN
-  m_softwareRender = true;   // the Vulkan build draws Model 1 on the CPU (Graphics/Vulkan/VkSoftwareRenderers.cpp)
-#endif
   if (const char *freeze = getenv("SUPERMODEL_MODEL1_FREEZE"))
     m_freezeAfterFrames = atoi(freeze);
   if (const char *range = getenv("SUPERMODEL_MODEL1_DISASM"))

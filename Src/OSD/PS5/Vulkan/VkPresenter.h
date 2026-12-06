@@ -61,6 +61,16 @@ namespace PS5Vk
   void Close();
   bool IsOpen();
 
+  // A picture drawn by the GPU (the Model 1/2 renderer, VkModel1Render.cpp)
+  // into the screen's image, called twice a frame with the VkCommandBuffer:
+  // phase 0 before the screen's rendering begins (uploads, barriers), phase 1
+  // inside it (the draws; the screen's image is the only colour attachment,
+  // in ScreenFormat(), cleared to black). slot: the frame in flight
+  // (0..FramesInFlight()-1), whose earlier use the GPU has finished.
+  using SceneFn = void (*)(void *commandBuffer, int phase, int slot, void *user);
+  int FramesInFlight();
+  int ScreenFormat();   // VkFormat
+
   // A picture drawn by the CPU.
   struct Picture
   {
@@ -70,7 +80,10 @@ namespace PS5Vk
     float aspect = 0;      // width over height as shown (0: fill the screen)
     bool smooth = true;    // bilinear (else nearest)
     bool flipY = false;    // upside down
+    SceneFn scene = nullptr;   // instead of pixels: drawn by the GPU
+    void *sceneUser = nullptr;
   };
+
 
   // Drawn after the picture, in the same render pass (the menu: Dear ImGui).
   using OverlayFn = void (*)(void *commandBuffer, void *user);
