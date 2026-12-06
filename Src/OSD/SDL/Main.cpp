@@ -2381,7 +2381,11 @@ Util::Config::Node DefaultConfig()
   config.Set("RefreshRate", 60.0f, "Video", 0.0f, 0.0f, { 57.524f, 60.f });
   SetLabels("RefreshRate", { "57.524 Hz (original hardware)", "60 Hz" });
   config.Set("ShowFrameRate", false, "Video");
+  #ifdef SUPERMODEL_PS5
+  config.Set("Crosshairs", int(1), "Video", 0, 0, { 0,1,2,3 });   // no light gun on a PS5: player 1's aim shown
+#else
   config.Set("Crosshairs", int(0), "Video", 0, 0, { 0,1,2,3 });
+#endif
   SetLabels("Crosshairs", { "None", "Player 1 only", "Player 2 only", "Players 1 & 2" });
   config.Set<std::string>("CrosshairStyle", "vector", "Video", "", "", { "bmp","vector" });
   SetLabels("CrosshairStyle", { "Bitmap", "Vector" });
@@ -2565,8 +2569,16 @@ Util::Config::Node DefaultConfig()
   // Virtual On buttons
   config.Set<std::string>("InputTwinJoyShot1", "KEY_A,JOY1_BUTTON5", "Input", "", "");
   config.Set<std::string>("InputTwinJoyShot2", "KEY_S,JOY1_BUTTON6", "Input", "", "");
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputTwinJoyTurbo1", "KEY_Z,JOY1_ZAXIS_POS", "Input", "", "");
+#else
   config.Set<std::string>("InputTwinJoyTurbo1", "KEY_Z,JOY1_BUTTON7", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputTwinJoyTurbo2", "KEY_X,JOY1_RZAXIS_POS", "Input", "", "");
+#else
   config.Set<std::string>("InputTwinJoyTurbo2", "KEY_X,JOY1_BUTTON8", "Input", "", "");
+#endif
 
   // Analog joystick (Star Wars Trilogy)
   config.Set<std::string>("InputAnalogJoyLeft", "KEY_LEFT", "Input", "", "");
@@ -2581,14 +2593,38 @@ Util::Config::Node DefaultConfig()
   config.Set<std::string>("InputAnalogJoyEvent2", "NONE", "Input", "", "");
 
   // Light guns (Lost World)
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputGunLeft", "KEY_LEFT,JOY1_POV1_LEFT", "Input", "", "");
+#else
   config.Set<std::string>("InputGunLeft", "KEY_LEFT", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputGunRight", "KEY_RIGHT,JOY1_POV1_RIGHT", "Input", "", "");
+#else
   config.Set<std::string>("InputGunRight", "KEY_RIGHT", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputGunUp", "KEY_UP,JOY1_POV1_UP", "Input", "", "");
+#else
   config.Set<std::string>("InputGunUp", "KEY_UP", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputGunDown", "KEY_DOWN,JOY1_POV1_DOWN", "Input", "", "");
+#else
   config.Set<std::string>("InputGunDown", "KEY_DOWN", "Input", "", "");
+#endif
   config.Set<std::string>("InputGunX", "MOUSE_XAXIS,JOY1_XAXIS", "Input", "", "");
   config.Set<std::string>("InputGunY", "MOUSE_YAXIS,JOY1_YAXIS", "Input", "", "");
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputTrigger", "KEY_A,JOY1_RZAXIS_POS,JOY1_BUTTON1,MOUSE_LEFT_BUTTON", "Input", "", "");
+#else
   config.Set<std::string>("InputTrigger", "KEY_A,JOY1_BUTTON1,MOUSE_LEFT_BUTTON", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputOffscreen", "KEY_S,JOY1_ZAXIS_POS,JOY1_BUTTON2,MOUSE_RIGHT_BUTTON", "Input", "", "");
+#else
   config.Set<std::string>("InputOffscreen", "KEY_S,JOY1_BUTTON2,MOUSE_RIGHT_BUTTON", "Input", "", "");
+#endif
   config.Set<std::string>("InputAutoTrigger", "0", "Input", "", "");
   config.Set<std::string>("InputGunLeft2", "NONE", "Input", "", "");
   config.Set<std::string>("InputGunRight2", "NONE", "Input", "", "");
@@ -2601,14 +2637,38 @@ Util::Config::Node DefaultConfig()
   config.Set<std::string>("InputAutoTrigger2", "0", "Input", "", "");
 
   // Analog guns (Ocean Hunter, LA Machineguns)
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputAnalogGunLeft", "KEY_LEFT,JOY1_POV1_LEFT", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogGunLeft", "KEY_LEFT", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputAnalogGunRight", "KEY_RIGHT,JOY1_POV1_RIGHT", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogGunRight", "KEY_RIGHT", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputAnalogGunUp", "KEY_UP,JOY1_POV1_UP", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogGunUp", "KEY_UP", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputAnalogGunDown", "KEY_DOWN,JOY1_POV1_DOWN", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogGunDown", "KEY_DOWN", "Input", "", "");
+#endif
   config.Set<std::string>("InputAnalogGunX", "MOUSE_XAXIS,JOY1_XAXIS", "Input", "", "");
   config.Set<std::string>("InputAnalogGunY", "MOUSE_YAXIS,JOY1_YAXIS", "Input", "", "");
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputAnalogTriggerLeft", "KEY_A,JOY1_RZAXIS_POS,JOY1_BUTTON1,MOUSE_LEFT_BUTTON", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogTriggerLeft", "KEY_A,JOY1_BUTTON1,MOUSE_LEFT_BUTTON", "Input", "", "");
+#endif
+  #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
+  config.Set<std::string>("InputAnalogTriggerRight", "KEY_S,JOY1_ZAXIS_POS,JOY1_BUTTON2,MOUSE_RIGHT_BUTTON", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogTriggerRight", "KEY_S,JOY1_BUTTON2,MOUSE_RIGHT_BUTTON", "Input", "", "");
+#endif
   config.Set<std::string>("InputAnalogGunLeft2", "NONE", "Input", "", "");
   config.Set<std::string>("InputAnalogGunRight2", "NONE", "Input", "", "");
   config.Set<std::string>("InputAnalogGunUp2", "NONE", "Input", "", "");

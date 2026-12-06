@@ -1998,6 +1998,19 @@ void CModel2::UpdateInputs(void)
     in2 |= sw(m_inputs->twinJoyUp2) ? 0x20 : 0;
     in2 |= sw(m_inputs->twinJoyRight2) ? 0x40 : 0;
     in2 |= sw(m_inputs->twinJoyLeft2) ? 0x80 : 0;
+    // The macros (as Model 3's twin joysticks, Model3.cpp): one control moves
+    // both sticks. Forward/reverse/turn and strafe/jump/crouch are each
+    // mutually exclusive. Turn left: 1D 2U, turn right: 1U 2D, forward:
+    // 1U 2U, reverse: 1D 2D; strafe left: 1L 2L, strafe right: 1R 2R,
+    // jump: 1L 2R, crouch: 1R 2L.
+    if (sw(m_inputs->twinJoyTurnLeft))        { in1 |= 0x10; in2 |= 0x20; }
+    else if (sw(m_inputs->twinJoyTurnRight))  { in1 |= 0x20; in2 |= 0x10; }
+    else if (sw(m_inputs->twinJoyForward))    { in1 |= 0x20; in2 |= 0x20; }
+    else if (sw(m_inputs->twinJoyReverse))    { in1 |= 0x10; in2 |= 0x10; }
+    if (sw(m_inputs->twinJoyStrafeLeft))      { in1 |= 0x80; in2 |= 0x80; }
+    else if (sw(m_inputs->twinJoyStrafeRight)){ in1 |= 0x40; in2 |= 0x40; }
+    else if (sw(m_inputs->twinJoyJump))       { in1 |= 0x80; in2 |= 0x40; }
+    else if (sw(m_inputs->twinJoyCrouch))     { in1 |= 0x40; in2 |= 0x80; }
     break;
 
   case Layout::Daytona:
