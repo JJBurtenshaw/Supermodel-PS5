@@ -48,6 +48,9 @@ namespace PS5Vk
     double fenceMs = 0;         // time spent waiting for the GPU (frames in flight)
     double worstPresentMs = 0;  // longest single Present() call
     unsigned worstGapFrame = 0; // which present (counted from the last call) followed the longest gap
+    double phaseWorstMs[6] = {}; // longest fence wait, acquire, upload, record, submit, present
+    double slowAt[8] = {};      // seconds since the screen opened of the presents over 40 ms (the last 8)
+    unsigned slowCount = 0;
   };
 
   using LogFn = void (*)(const char *fmt, ...);

@@ -136,6 +136,11 @@ static struct State
   unsigned frames = 0;
   double since = 0, lastPresent = 0, worstGap = 0, acquireMs = 0, fenceMs = 0, worstPresent = 0;
   unsigned worstGapFrame = 0;
+  // the longest time in each part of Present() (fence, acquire, upload, record, submit, present)
+  double phaseWorst[6] = {};
+  double slowAt[8] = {};   // when (seconds since open) the last presents over 40 ms began
+  unsigned slowCount = 0;
+  double openedAt = 0;
 } S;
 
 static LogFn s_log = nullptr;
@@ -710,6 +715,7 @@ bool Open(const Options &options, char *error, size_t size)
   }
   S.open = true;
   S.since = Now();
+  S.openedAt = S.since;
   Log("vulkan: open in %.0f ms", (S.since - t0) * 1000.0);
   return true;
 }
@@ -789,10 +795,14 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
   vkWaitForFences(S.device, 1, &slot.fence, VK_TRUE, UINT64_MAX);
   double t2 = Now();
   S.fenceMs += (t2 - t) * 1000.0;
+  double mark[7];
+  mark[0] = t;
+  mark[1] = t2;
 
   uint32_t index = 0;
   VkResult r = vkAcquireNextImageKHR(S.device, S.swapchain, UINT64_MAX, slot.acquired, VK_NULL_HANDLE, &index);
-  S.acquireMs += (Now() - t2) * 1000.0;
+  mark[2] = Now();
+  S.acquireMs += (mark[2] - t2) * 1000.0;
   if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR)
   {
     Log("vulkan: vkAcquireNextImageKHR failed (%d)", (int)r);
@@ -817,6 +827,7 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
         memcpy(dst + (size_t)y * width * 4, pixels + (size_t)y * pitch, (size_t)width * 4);
   }
 
+  mark[3] = Now();
   VkCommandBuffer cb = slot.cmd;
   vkResetCommandBuffer(cb, 0);
   VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
@@ -875,6 +886,7 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
   vkCmdEndRenderPass(cb);
   vkEndCommandBuffer(cb);
 
+  mark[4] = Now();
   VkPipelineStageFlags wait = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
   VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
   si.waitSemaphoreCount = 1;
@@ -890,6 +902,7 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
     Log("vulkan: vkQueueSubmit failed (%d)", (int)r);
     return false;
   }
+  mark[5] = Now();
   VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
   pi.waitSemaphoreCount = 1;
   pi.pWaitSemaphores = &S.rendered[index];
@@ -903,6 +916,12 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
     return false;
   }
   double now = Now();
+  mark[6] = now;
+  for (int i = 0; i < 6; i++)
+    if (mark[i + 1] - mark[i] > S.phaseWorst[i])
+      S.phaseWorst[i] = mark[i + 1] - mark[i];
+  if (now - t > 0.040)
+    S.slowAt[S.slowCount++ % 8] = t - S.openedAt;
   if (now - t > S.worstPresent)
     S.worstPresent = now - t;
   if (S.lastPresent > 0 && now - S.lastPresent > S.worstGap)
@@ -1083,6 +1102,15 @@ Stats TakeStats()
   s.acquireMs = S.acquireMs;
   s.fenceMs = S.fenceMs;
   s.worstPresentMs = S.worstPresent * 1000.0;
+  for (int i = 0; i < 6; i++)
+  {
+    s.phaseWorstMs[i] = S.phaseWorst[i] * 1000.0;
+    S.phaseWorst[i] = 0;
+  }
+  s.slowCount = S.slowCount < 8 ? S.slowCount : 8;
+  for (unsigned i = 0; i < s.slowCount; i++)
+    s.slowAt[i] = S.slowAt[(S.slowCount - s.slowCount + i) % 8];
+  S.slowCount = 0;
   s.worstGapFrame = S.worstGapFrame;
   S.worstPresent = 0;
   S.worstGapFrame = 0;

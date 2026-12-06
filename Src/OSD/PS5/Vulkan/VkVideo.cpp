@@ -248,6 +248,15 @@ void EndFrame()
     Log("%.2f presents/s, longest gap %.2f ms (before present %u of %u), longest present %.2f ms, waits: image %.2f ms/frame, GPU %.2f ms/frame",
         s.frames / s.seconds, s.worstGapMs, s.worstGapFrame, s.frames, s.worstPresentMs,
         s.frames ? s.acquireMs / s.frames : 0.0, s.frames ? s.fenceMs / s.frames : 0.0);
+    if (s.worstPresentMs > 40.0)
+    {
+      char at[160] = "";
+      size_t n = 0;
+      for (unsigned i = 0; i < s.slowCount && n < sizeof(at) - 12; i++)
+        n += snprintf(at + n, sizeof(at) - n, "%s%.2f", i ? ", " : "", s.slowAt[i]);
+      Log("slow present: longest fence %.2f, acquire %.2f, upload %.2f, record %.2f, submit %.2f, present %.2f ms; at %s s",
+          s.phaseWorstMs[0], s.phaseWorstMs[1], s.phaseWorstMs[2], s.phaseWorstMs[3], s.phaseWorstMs[4], s.phaseWorstMs[5], at);
+    }
   }
 }
 
