@@ -2627,8 +2627,16 @@ Util::Config::Node DefaultConfig()
 #else
   config.Set<std::string>("InputGunDown", "KEY_DOWN", "Input", "", "");
 #endif
+#ifdef SUPERMODEL_PS5   // no mouse: its axis (always "set", at 0) would hide the stick's
+  config.Set<std::string>("InputGunX", "JOY1_XAXIS", "Input", "", "");
+#else
   config.Set<std::string>("InputGunX", "MOUSE_XAXIS,JOY1_XAXIS", "Input", "", "");
+#endif
+#ifdef SUPERMODEL_PS5   // no mouse: its axis (always "set", at 0) would hide the stick's
+  config.Set<std::string>("InputGunY", "JOY1_YAXIS", "Input", "", "");
+#else
   config.Set<std::string>("InputGunY", "MOUSE_YAXIS,JOY1_YAXIS", "Input", "", "");
+#endif
   #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
   config.Set<std::string>("InputTrigger", "KEY_A,JOY1_RZAXIS_POS,JOY1_BUTTON1,MOUSE_LEFT_BUTTON", "Input", "", "");
 #else
@@ -2671,8 +2679,16 @@ Util::Config::Node DefaultConfig()
 #else
   config.Set<std::string>("InputAnalogGunDown", "KEY_DOWN", "Input", "", "");
 #endif
+#ifdef SUPERMODEL_PS5   // no mouse: its axis (always "set", at 0) would hide the stick's
+  config.Set<std::string>("InputAnalogGunX", "JOY1_XAXIS", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogGunX", "MOUSE_XAXIS,JOY1_XAXIS", "Input", "", "");
+#endif
+#ifdef SUPERMODEL_PS5   // no mouse: its axis (always "set", at 0) would hide the stick's
+  config.Set<std::string>("InputAnalogGunY", "JOY1_YAXIS", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogGunY", "MOUSE_YAXIS,JOY1_YAXIS", "Input", "", "");
+#endif
   #ifdef SUPERMODEL_PS5   // the DualSense: R2 fires, L2 reloads, the D-pad nudges the aim; L2/R2 are Virtual-On's turbo
   config.Set<std::string>("InputAnalogTriggerLeft", "KEY_A,JOY1_RZAXIS_POS,JOY1_BUTTON1,MOUSE_LEFT_BUTTON", "Input", "", "");
 #else
