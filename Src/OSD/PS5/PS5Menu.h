@@ -97,7 +97,8 @@ namespace PS5Menu
   // the menu is closed. x, y: 0..1 within the game's picture; the picture is
   // at (vx, vy) and vw x vh, in 0..1 of the screen.
   struct Crosshair { bool show = false; float x = 0, y = 0; };
-  void DrawCrosshairs(const Crosshair c[2], float vx, float vy, float vw, float vh);
+  // corner: text shown at the top left of the screen (the frame rate), or null.
+  void DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw, float vh, const char *corner);
   // The action chosen in the last Draw(), once.
   Action TakeAction();
   // A line shown at the bottom of the menu (e.g. "State saved").

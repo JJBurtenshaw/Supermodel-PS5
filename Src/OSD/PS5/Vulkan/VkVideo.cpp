@@ -279,8 +279,83 @@ void DrawOverlay(void *commandBuffer)
     s_overlay(commandBuffer, s_overlayUser);
 }
 
+static struct
+{
+  char name[64] = "";
+  double period = 0;       // 0: no game
+  bool paused = false;
+  double last = 0;         // when the last frame was shown (0: start again)
+  GameFrames total;
+  unsigned windowDropped = 0;   // since the last 10 s stats line
+  double fpsSince = 0;
+  unsigned fpsFrames = 0;
+} s_game;
+
+void BeginGameFrames(const char *name, double hz)
+{
+  s_game = {};
+  snprintf(s_game.name, sizeof(s_game.name), "%s", name ? name : "");
+  s_game.period = hz > 1.0 ? 1.0 / hz : 0.0;
+}
+
+void PauseGameFrames(bool paused)
+{
+  if (paused != s_game.paused)
+    s_game.last = 0;
+  s_game.paused = paused;
+}
+
+void EndGameFrames()
+{
+  if (s_game.period > 0 && s_game.total.frames)
+    Log("%s: %u frames, %u dropped, longest time between frames %.1f ms", s_game.name, s_game.total.frames,
+        s_game.total.dropped, s_game.total.worstMs);
+  s_game = {};
+}
+
+GameFrames TakeGameFrames()
+{
+  return s_game.total;
+}
+
+static void CountGameFrame()
+{
+  if (s_game.period <= 0)
+    return;
+  const double now = NowSeconds();
+  if (!s_game.fpsSince)
+    s_game.fpsSince = now;
+  s_game.fpsFrames++;
+  if (now - s_game.fpsSince >= 1.0)
+  {
+    s_game.total.fps = s_game.fpsFrames / (now - s_game.fpsSince);
+    s_game.fpsSince = now;
+    s_game.fpsFrames = 0;
+  }
+  if (s_game.paused)
+    return;
+  if (s_game.last > 0)
+  {
+    const double gap = now - s_game.last;
+    if (gap < 0.5)
+    {
+      s_game.total.frames++;
+      if (gap * 1000.0 > s_game.total.worstMs)
+        s_game.total.worstMs = gap * 1000.0;
+      if (gap > 1.5 * s_game.period)
+      {
+        const unsigned missed = (unsigned)(gap / s_game.period + 0.5) - 1;
+        s_game.total.dropped += missed;
+        s_game.windowDropped += missed;
+      }
+    }
+  }
+  s_game.last = now;
+}
+
 void FrameShown()
 {
+  CountGameFrame();
   if (!s_splashHidden)
   {
     s_splashHidden = true;
@@ -293,6 +368,12 @@ void FrameShown()
     Log("%.2f presents/s, longest gap %.2f ms (before present %u of %u), longest present %.2f ms, waits: image %.2f ms/frame, GPU %.2f ms/frame",
         s.frames / s.seconds, s.worstGapMs, s.worstGapFrame, s.frames, s.worstPresentMs,
         s.frames ? s.acquireMs / s.frames : 0.0, s.frames ? s.fenceMs / s.frames : 0.0);
+    if (s_game.period > 0)
+    {
+      Log("%s: %u dropped frames in the last %u (%u in %u since the game started)", s_game.name, s_game.windowDropped,
+          s.frames, s_game.total.dropped, s_game.total.frames);
+      s_game.windowDropped = 0;
+    }
     if (s.worstPresentMs > 40.0)
     {
       char at[160] = "";

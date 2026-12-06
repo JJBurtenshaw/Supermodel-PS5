@@ -547,6 +547,17 @@ namespace
       }
     }
 
+    {
+      // live: read every frame (Main.cpp's PS5VkGameOverlay)
+      bool on = cfg["ShowFrameRate"].ValueAs<bool>();
+      if (ValueRow("Show frame rate", on ? "On" : "Off"))
+      {
+        on = !on;
+        cfg.Get("ShowFrameRate").SetValue(on);
+        Save(ctx, "ShowFrameRate", on ? "1" : "0");
+      }
+    }
+
     if (ctx.game && (ctx.game->inputs & (Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2)))
     {
       // live: read every frame
@@ -2121,14 +2132,21 @@ void PS5Menu::Draw(const Context &ctx)
   EndFrame();
 }
 
-void PS5Menu::DrawCrosshairs(const Crosshair c[2], float vx, float vy, float vw, float vh)
+void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw, float vh, const char *corner)
 {
-  if (!s_ready || s_open || !(c[0].show || c[1].show))
+  if (!s_ready || s_open || !(c[0].show || c[1].show || (corner && *corner)))
     return;
 
   BeginFrame();
   ImGuiIO &io = ImGui::GetIO();
   ImDrawList *dl = ImGui::GetForegroundDrawList();
+  if (corner && *corner)
+  {
+    const ImVec2 at(24.0f, 20.0f);
+    const ImVec2 size = ImGui::CalcTextSize(corner);
+    dl->AddRectFilled(ImVec2(at.x - 10, at.y - 6), ImVec2(at.x + size.x + 10, at.y + size.y + 6), IM_COL32(0, 0, 0, 160), 6.0f);
+    dl->AddText(at, IM_COL32(255, 255, 255, 255), corner);
+  }
   const float px = vx * io.DisplaySize.x, py = vy * io.DisplaySize.y;
   const float pw = vw * io.DisplaySize.x, ph = vh * io.DisplaySize.y;
   // The OpenGL build's vector crosshair (Crosshair.cpp): four triangles

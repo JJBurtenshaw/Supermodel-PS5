@@ -61,4 +61,19 @@ namespace PS5VkVideo
   // the bookkeeping after each present (splash screen, stats).
   void DrawOverlay(void *commandBuffer);
   void FrameShown();
+
+  // Dropped frames of the game being played: a frame shown more than 1.5
+  // frame times (at the game's rate, hz) after the one before counts the
+  // frames it should have been preceded by. Not counted while paused (the
+  // menu) or across waits over half a second (loading).
+  struct GameFrames
+  {
+    unsigned frames = 0, dropped = 0;
+    double fps = 0;          // over the last second
+    double worstMs = 0;      // the longest time between two frames
+  };
+  void BeginGameFrames(const char *name, double hz);
+  void PauseGameFrames(bool paused);
+  void EndGameFrames();      // logs the game's total
+  GameFrames TakeGameFrames();
 }

@@ -1078,16 +1078,21 @@ static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
 // Light gun crosshairs, drawn by the menu's ImGui over the frame (the OpenGL
 // build's CCrosshair::Update, without OpenGL). Done before the frame is drawn,
 // because the Model 3 renderer draws the overlay inside the frame.
-static void PS5VkCrosshairs()
+static void PS5VkGameOverlay()
 {
-  if (!videoInputs || PS5Menu::IsOpen() || !totalXRes || !totalYRes)
+  if (PS5Menu::IsOpen() || !totalXRes || !totalYRes)
     return;
-  unsigned crosshairs = s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3;
-  if (!crosshairs)
-    return;
+  // the frame rate and the game's dropped frames (Show frame rate)
+  char corner[96] = "";
+  if (s_runtime_config["ShowFrameRate"].ValueAs<bool>())
+  {
+    PS5VkVideo::GameFrames f = PS5VkVideo::TakeGameFrames();
+    snprintf(corner, sizeof(corner), "%.1f fps   %u dropped", f.fps, f.dropped);
+  }
+  unsigned crosshairs = videoInputs ? (s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3) : 0;
   CInputs *in = videoInputs;
   PS5Menu::Crosshair c[2];
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i < 2 && crosshairs; i++)
   {
     bool offscreen = false;
     const uint32_t analog = i ? Game::INPUT_ANALOG_GUN2 : Game::INPUT_ANALOG_GUN1;
@@ -1108,15 +1113,15 @@ static void PS5VkCrosshairs()
       continue;
     c[i].show = (crosshairs & (1u << i)) && !offscreen;
   }
-  PS5Menu::DrawCrosshairs(c, (float)xOffset / totalXRes, (float)yOffset / totalYRes,
-                          (float)xRes / totalXRes, (float)yRes / totalYRes);
+  PS5Menu::DrawGameOverlay(c, (float)xOffset / totalXRes, (float)yOffset / totalYRes,
+                           (float)xRes / totalXRes, (float)yRes / totalYRes, corner);
 }
 #endif
 
 bool BeginFrameVideo()
 {
 #ifdef SUPERMODEL_PS5_VULKAN
-  PS5VkCrosshairs();
+  PS5VkGameOverlay();
   // Model 3 draws into the screen's image itself (VkModel3)
   if (PS5VkModel3::Active())
     return PS5VkModel3::BeginFrame();
@@ -1466,6 +1471,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #endif // SUPERMODEL_DEBUGGER
 
   // Emulate!
+#ifdef SUPERMODEL_PS5_VULKAN
+  PS5VkVideo::BeginGameFrames(game.name.c_str(), double(s_runtime_config["RefreshRate"].ValueAs<float>()));
+#endif
   fpsFramesElapsed = 0;
   prevFPSTicks = SDL_GetPerformanceCounter();
   quit = false;
@@ -1586,6 +1594,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     }
 #endif
 
+#ifdef SUPERMODEL_PS5_VULKAN
+    PS5VkVideo::PauseGameFrames(paused);
+#endif
     // Render if paused, otherwise run a frame
     if (paused)
       Emu->RenderFrame();
@@ -2152,6 +2163,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 
   // Make sure all threads are paused before shutting down
   Emu->PauseThreads();
+#ifdef SUPERMODEL_PS5_VULKAN
+  PS5VkVideo::EndGameFrames();
+#endif
 
 #ifdef SUPERMODEL_DEBUGGER
   // If debugger was supplied, detach it from system and restore old logger
