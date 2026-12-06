@@ -134,7 +134,8 @@ static struct State
   char description[512] = "";
   // stats
   unsigned frames = 0;
-  double since = 0, lastPresent = 0, worstGap = 0, acquireMs = 0, fenceMs = 0;
+  double since = 0, lastPresent = 0, worstGap = 0, acquireMs = 0, fenceMs = 0, worstPresent = 0;
+  unsigned worstGapFrame = 0;
 } S;
 
 static LogFn s_log = nullptr;
@@ -902,8 +903,13 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
     return false;
   }
   double now = Now();
+  if (now - t > S.worstPresent)
+    S.worstPresent = now - t;
   if (S.lastPresent > 0 && now - S.lastPresent > S.worstGap)
+  {
     S.worstGap = now - S.lastPresent;
+    S.worstGapFrame = S.frames;
+  }
   S.lastPresent = now;
   S.frames++;
   return true;
@@ -1076,6 +1082,10 @@ Stats TakeStats()
   s.worstGapMs = S.worstGap * 1000.0;
   s.acquireMs = S.acquireMs;
   s.fenceMs = S.fenceMs;
+  s.worstPresentMs = S.worstPresent * 1000.0;
+  s.worstGapFrame = S.worstGapFrame;
+  S.worstPresent = 0;
+  S.worstGapFrame = 0;
   S.frames = 0;
   S.since = now;
   S.worstGap = 0;

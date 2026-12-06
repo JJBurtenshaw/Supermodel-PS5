@@ -46,6 +46,8 @@ namespace PS5Vk
     double worstGapMs = 0;      // longest time between two presents
     double acquireMs = 0;       // time spent waiting for a swapchain image
     double fenceMs = 0;         // time spent waiting for the GPU (frames in flight)
+    double worstPresentMs = 0;  // longest single Present() call
+    unsigned worstGapFrame = 0; // which present (counted from the last call) followed the longest gap
   };
 
   using LogFn = void (*)(const char *fmt, ...);

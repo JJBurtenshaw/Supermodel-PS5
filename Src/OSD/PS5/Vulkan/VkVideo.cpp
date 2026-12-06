@@ -22,6 +22,13 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include <deque>
+#include <string>
+#include <mutex>
+#include <thread>
+#include <condition_variable>
+#include <chrono>
+#include <algorithm>
 
 extern "C" int sceSystemServiceHideSplashScreen(void);
 extern void PS5Crumb(const char *msg);   // PS5Main.cpp
@@ -40,6 +47,31 @@ static void *s_overlayUser = nullptr;
 static bool s_splashHidden = false;
 static unsigned s_frames = 0;
 
+static double s_measuredHz = 0;   // the refresh the screen was timed at (0: not timed)
+
+// Lines are written by a thread of their own, so a slow write to /data never
+// holds up a frame. Until the screen is open (and at Close), they're written
+// at once.
+static std::mutex s_logLock;
+static std::condition_variable s_logWake;
+static std::deque<std::string> s_logQueue;
+static bool s_logThreadStarted = false;
+static bool s_logAsync = false;
+
+static void LogThread()
+{
+  std::unique_lock<std::mutex> lock(s_logLock);
+  for (;;)
+  {
+    s_logWake.wait(lock, [] { return !s_logQueue.empty(); });
+    std::string line = std::move(s_logQueue.front());
+    s_logQueue.pop_front();
+    lock.unlock();
+    printf("[ps5-vk] %s\n", line.c_str());
+    lock.lock();
+  }
+}
+
 static void Log(const char *fmt, ...)
 {
   char line[1024];
@@ -47,8 +79,51 @@ static void Log(const char *fmt, ...)
   va_start(ap, fmt);
   vsnprintf(line, sizeof(line), fmt, ap);
   va_end(ap);
-  printf("[ps5-vk] %s\n", line);
-  fflush(stdout);
+  if (!s_logAsync)
+  {
+    printf("[ps5-vk] %s\n", line);
+    fflush(stdout);
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(s_logLock);
+    s_logQueue.emplace_back(line);
+  }
+  s_logWake.notify_one();
+}
+
+static double NowSeconds()
+{
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// The mode list says 59.94 Hz even when RADV has switched the output to
+// 119.88 Hz (it does that when param.json's attribute3 has 0x40 and the TV
+// offers it), so the refresh is timed: blank frames presented back to back
+// (FIFO) come one a vblank.
+static void MeasureRefresh()
+{
+  PS5Vk::Picture blank;
+  std::vector<double> gaps;
+  double last = 0;
+  for (int i = 0; i < 16; i++)
+  {
+    if (!PS5Vk::Present(blank))
+      return;
+    double now = NowSeconds();
+    if (i >= 6)   // after the swapchain's images have filled
+      gaps.push_back(now - last);
+    last = now;
+  }
+  std::sort(gaps.begin(), gaps.end());
+  double median = gaps[gaps.size() / 2];
+  if (median <= 0)
+    return;
+  double hz = 1.0 / median;
+  s_measuredHz = hz > 100.0 ? 119.880 : hz > 52.0 ? 59.940 : hz;
+  Log("refresh timed at %.2f Hz (median vblank %.3f ms): %.3f Hz output%s", hz, median * 1000.0, s_measuredHz,
+      s_measuredHz > 100.0 && PS5Vk::DisplayHz() < 100.0 ? " (the mode list says 59.94; RADV set 119.88)" : "");
+  PS5Vk::TakeStats();   // these frames don't count
 }
 
 bool Open(bool want120)
@@ -64,12 +139,21 @@ bool Open(bool want120)
     Log("the screen didn't open: %s", error);
     return false;
   }
-  Log("screen %dx%d at %.3f Hz", PS5Vk::ScreenWidth(), PS5Vk::ScreenHeight(), PS5Vk::DisplayHz());
+  MeasureRefresh();
+  Log("screen %dx%d at %.3f Hz", PS5Vk::ScreenWidth(), PS5Vk::ScreenHeight(), DisplayHz());
+  if (!s_logThreadStarted)
+  {
+    s_logThreadStarted = true;
+    std::thread(LogThread).detach();
+  }
+  s_logAsync = true;
   return true;
 }
 
 void Close()
 {
+  s_logAsync = false;
+  s_measuredHz = 0;
   PS5Vk::Close();
 }
 
@@ -90,7 +174,7 @@ int ScreenHeight()
 
 double DisplayHz()
 {
-  return PS5Vk::DisplayHz();
+  return s_measuredHz > 0 ? s_measuredHz : PS5Vk::DisplayHz();
 }
 
 const char *Describe()
@@ -161,8 +245,9 @@ void EndFrame()
   if (++s_frames % 600 == 0)
   {
     PS5Vk::Stats s = PS5Vk::TakeStats();
-    Log("%.2f presents/s, longest gap %.2f ms, waits: image %.2f ms/frame, GPU %.2f ms/frame", s.frames / s.seconds,
-        s.worstGapMs, s.frames ? s.acquireMs / s.frames : 0.0, s.frames ? s.fenceMs / s.frames : 0.0);
+    Log("%.2f presents/s, longest gap %.2f ms (before present %u of %u), longest present %.2f ms, waits: image %.2f ms/frame, GPU %.2f ms/frame",
+        s.frames / s.seconds, s.worstGapMs, s.worstGapFrame, s.frames, s.worstPresentMs,
+        s.frames ? s.acquireMs / s.frames : 0.0, s.frames ? s.fenceMs / s.frames : 0.0);
   }
 }
 
