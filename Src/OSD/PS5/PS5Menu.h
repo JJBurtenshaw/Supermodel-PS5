@@ -52,8 +52,10 @@ namespace PS5Menu
   // The main menu (blocking), shown at start: the Supermodel logo, then
   // Select game, Options, About and Quit. Options change config (the run-time
   // settings) and save them, with the ROM source and NFS share, to
-  // src.iniPath. Returns true for Select game, false to quit.
-  bool MainMenu(const Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config);
+  // src.iniPath. Returns true for Select game, false to quit. With
+  // launchStation, a "Launch SS" row too: true with *launchStation set.
+  bool MainMenu(const Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
+                bool *launchStation = nullptr);
 
   // A full-screen question (blocking). Returns the chosen option's index, or
   // -1 when the app is asked to quit.

@@ -1894,7 +1894,8 @@ namespace
   }
 }
 
-bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config)
+bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
+                       bool *launchStation)
 {
   if (!s_ready)
     return true;
@@ -1946,18 +1947,27 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
     if (page == MPage::Main)
     {
       Masthead(240.0f);
-      const char *rows[] = { "Select game", "Options", "About", "Quit Supermodel" };
-      for (int i = 0; i < 4; i++)
+      // "Launch SS": StubStation's shelf (Station/StationHost.h), in the
+      // Vulkan build only, while the game list stays the default
+      enum { RowSelect, RowStation, RowOptions, RowAbout, RowQuit };
+      static const char *const names[] = { "Select game", "Launch SS", "Options", "About", "Quit Supermodel" };
+      std::vector<int> rows = { RowSelect };
+      if (launchStation)
+        rows.push_back(RowStation);
+      rows.insert(rows.end(), { RowOptions, RowAbout, RowQuit });
+      for (int i = 0; i < (int)rows.size(); i++)
       {
         if (i == focusRow)
           FocusHere(&focusPending);
-        if (!Row(rows[i]))
+        if (!Row(names[rows[i]]))
           continue;
-        if (i == 0)
+        if (rows[i] == RowSelect)
           result = 0;
-        else if (i == 1)
+        else if (rows[i] == RowStation)
+          result = 2;
+        else if (rows[i] == RowOptions)
           setPage(MPage::Options, 0);
-        else if (i == 2)
+        else if (rows[i] == RowAbout)
           setPage(MPage::About, 0);
         else
           result = 1;
@@ -1997,7 +2007,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
       DebugRows(ctx);
       ImGui::Spacing();
       if (Row("Back") || BackPressed())
-        setPage(MPage::Main, 1);
+        setPage(MPage::Main, launchStation ? 2 : 1);
       Status();
       ImGui::Spacing();
       ImGui::TextDisabled("Left/Right: change   Cross: edit   Circle: back");
@@ -2023,7 +2033,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
       ImGui::Spacing();
       FocusHere(&focusPending);
       if (Row("Back") || BackPressed())
-        setPage(MPage::Main, 2);
+        setPage(MPage::Main, launchStation ? 3 : 2);
     }
 
     ImGui::End();
@@ -2057,9 +2067,11 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
   s_takeInput = false;
   ClearScreen(0, 0);
   SwapScreen();
-  printf("[ps5-menu] main menu: %s\n", result == 0 ? "select game" : "quit");
+  printf("[ps5-menu] main menu: %s\n", result == 0 ? "select game" : result == 2 ? "launch SS" : "quit");
   fflush(stdout);
-  return result == 0;
+  if (launchStation)
+    *launchStation = result == 2;
+  return result == 0 || result == 2;
 }
 
 bool PS5Menu::TogglePressed()

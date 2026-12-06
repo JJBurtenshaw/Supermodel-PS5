@@ -56,7 +56,7 @@ else
   sources+=(Src/OSD/PS5/Vulkan/VkPresenter.cpp Src/OSD/PS5/Vulkan/PS5VkShims.c Src/OSD/PS5/Vulkan/Display.cpp Src/Pkgs/volk_impl.cpp \
     Src/Graphics/Vulkan3D/VulkanContext.cpp Src/Graphics/Vulkan3D/VulkanMemory.cpp Src/Graphics/Vulkan3D/VulkanRingBuffer.cpp \
     Src/Graphics/Vulkan3D/VulkanTextureCache.cpp Src/Graphics/Vulkan3D/R3DSceneBuilder.cpp Src/Graphics/Vulkan3D/Vulkan2D.cpp \
-    Src/Graphics/Vulkan3D/Vulkan3D.cpp Src/Graphics/Vulkan/VkModel1Render.cpp)
+    Src/Graphics/Vulkan3D/Vulkan3D.cpp Src/Graphics/Vulkan/VkModel1Render.cpp Src/OSD/PS5/Station/StationHost.cpp)
   packages=$repo/ps5/vulkan/packages.txt
   # The 68K core's opcode tables, made by Musashi's generator on this machine.
   musashi=$repo/Src/CPU/68K/Musashi
@@ -140,6 +140,12 @@ if ! ninja -C "$out" > "$out/ninja.log" 2>&1; then
   exit 1
 fi
 mapfile -t objects < "$out/build.ninja.objects"
+# StubStation's shelf ("Launch SS", Src/OSD/PS5/Station/): the checkout's interface as one object, every symbol of it
+# local but station_embedded_run (its tools/build-embedded.sh, on its supermodel-embed branch).
+if [[ $target == emulator ]]; then
+  bash "$station/tools/build-embedded.sh"
+  objects+=("$station/build/embedded/station.o")
+fi
 for name in app_crt app_cpp_runtime; do
   cc -std=c++20 -O2 -fno-exceptions -fno-rtti -c "$native/$name.cpp" -o "$obj/$name.o"
 done
@@ -230,6 +236,10 @@ PY
     [[ -f $repo/ps5/Supermodel.ini ]] && cp "$repo/ps5/Supermodel.ini" "$app/assets/Config/"
     cp "$repo/Assets/p1crosshair.bmp" "$repo/Assets/p2crosshair.bmp" "$app/assets/Assets/"
     cp "$repo/Docs/LICENSE.txt" "$app/assets/LICENSE.txt"
+    # StubStation's interface files (fonts, case art, sounds) for "Launch SS"
+    cp -r "$station/build/embedded/assets" "$app/assets/station"
+    cp "$station/LICENSE" "$app/licenses/LICENSE-StubStation.txt"
+    cp "$station/systems/stub/THIRD-PARTY.txt" "$app/licenses/THIRD-PARTY-StubStation.txt"
     echo "$version (Vulkan)" > "$app/assets/ps5-version.txt"
   fi
   echo "$version" > "$app/version.txt"

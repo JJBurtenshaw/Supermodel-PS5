@@ -141,6 +141,7 @@ extern void PS5Crumb(const char *msg);
 #include "OSD/PS5/Vulkan/VkVideo.h"
 #include "OSD/PS5/Vulkan/VkModel3.h"
 #include "OSD/PS5/Vulkan/VkPresenter.h"
+#include "OSD/PS5/Station/StationHost.h"
 #endif
 #include "Gui.h"
 
@@ -1029,6 +1030,9 @@ static CInputs *videoInputs = NULL;
 #ifdef SUPERMODEL_PS5_MENU
 static const Game *s_menuGame = nullptr;   // the running game, for the menu's title
 static bool s_ps5ChangeGame = false;       // Supermodel() returned for "Change game"
+#ifdef SUPERMODEL_PS5_VULKAN
+static bool s_ps5FromShelf = false;        // games are picked on StubStation's shelf ("Launch SS")
+#endif
 #endif
 static uint32_t currentInputs = 0;
 #ifdef SUPERMODEL_PS5
@@ -3561,7 +3565,11 @@ int main(int argc, char **argv)
         bool play;
         {
           GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
+#ifdef SUPERMODEL_PS5_VULKAN
+          play = PS5Menu::MainMenu(sources(), loader.GetGames(), &s_runtime_config, &s_ps5FromShelf);
+#else
           play = PS5Menu::MainMenu(sources(), loader.GetGames(), &s_runtime_config);
+#endif
         }
         if (!play)
           goto Exit;
@@ -3569,6 +3577,23 @@ int main(int argc, char **argv)
       }
       std::string rom;
       bool back = false;
+#ifdef SUPERMODEL_PS5_VULKAN
+      if (s_ps5FromShelf)
+      {
+        // StubStation's shelf: a game picked there, or back to the main menu
+        if (!error.empty())
+          PS5Menu::Ask("Could not start the game", error, { "Back to the shelf" });
+        error.clear();
+        GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
+        if (!PS5Station::Run(romDir, loader.GetGames(), &rom))
+        {
+          s_ps5FromShelf = false;
+          showMainMenu = true;
+          continue;
+        }
+      }
+      else
+#endif
       {
         GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
         rom = PS5Menu::PickROM(sources(), loader.GetGames(), last, error, &back);
