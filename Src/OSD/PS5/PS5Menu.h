@@ -64,6 +64,7 @@ namespace PS5Menu
     None,
     InsertCoin,     // menu closed: pulse coin 1
     TestButton,     // menu closed: press the Test button (opens the game's test menu)
+    Screenshot,     // menu closed: save the next frames' picture (Screenshots/)
     SaveState,      // menu stays open
     LoadState,      // menu stays open: closed by the caller once loaded
     Reset,          // menu closed
@@ -91,6 +92,12 @@ namespace PS5Menu
 
   // Draws the menu over the current frame; call before the buffer swap.
   void Draw(const Context &ctx);
+
+  // Light gun crosshairs over the game (Vulkan build), drawn with ImGui while
+  // the menu is closed. x, y: 0..1 within the game's picture; the picture is
+  // at (vx, vy) and vw x vh, in 0..1 of the screen.
+  struct Crosshair { bool show = false; float x = 0, y = 0; };
+  void DrawCrosshairs(const Crosshair c[2], float vx, float vy, float vw, float vh);
   // The action chosen in the last Draw(), once.
   Action TakeAction();
   // A line shown at the bottom of the menu (e.g. "State saved").

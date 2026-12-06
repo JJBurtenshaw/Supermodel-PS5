@@ -444,6 +444,14 @@ void *Context()
   return S.open ? (void *)S.context : nullptr;
 }
 
+bool RequestScreenshot(const std::string &path)
+{
+  if (!S.open || !S.context || !S.context->ScreenshotsAvailable())
+    return false;
+  S.context->RequestScreenshot(path);
+  return true;
+}
+
 bool PresentRGBA(const uint32_t *pixels, int width, int height, int pitch, float aspect, bool smooth)
 {
   Picture p;
@@ -558,6 +566,7 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
   if (overlay)
     overlay((void *)cb, user);
   Vulkan3D::CmdEndRendering(cb);
+  ctx.RecordScreenshotCopy(cb);   // when one was asked for; leaves the image as a colour attachment
   Vulkan3D::CmdTransition(cb, swapImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                           VK_IMAGE_ASPECT_COLOR_BIT);
   ctx.MarkSwapchainReady();

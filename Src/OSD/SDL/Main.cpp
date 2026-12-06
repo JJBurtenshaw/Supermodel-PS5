@@ -140,6 +140,7 @@ extern void PS5Crumb(const char *msg);
 #ifdef SUPERMODEL_PS5_VULKAN
 #include "OSD/PS5/Vulkan/VkVideo.h"
 #include "OSD/PS5/Vulkan/VkModel3.h"
+#include "OSD/PS5/Vulkan/VkPresenter.h"
 #endif
 #include "Gui.h"
 
@@ -654,7 +655,10 @@ static void DumpPPCRegisters(IBus *bus)
 static void SaveFrameBuffer(const std::string& file)
 {
 #ifdef SUPERMODEL_PS5_VULKAN
-  ErrorLog("Screenshots aren't in the Vulkan build yet (%s)", file.c_str());
+  // Copied from the screen's image when a later frame is drawn, and written
+  // as a PNG on a worker thread (CVulkanContext::RequestScreenshot)
+  if (!PS5Vk::RequestScreenshot(file))
+    ErrorLog("Screenshots can't be taken on this screen (%s)", file.c_str());
 #else
     std::shared_ptr<uint8_t> pixels(new uint8_t[totalXRes * totalYRes * 4], std::default_delete<uint8_t[]>());
     glReadPixels(0, 0, totalXRes, totalYRes, GL_RGBA, GL_UNSIGNED_BYTE, pixels.get());
@@ -680,7 +684,11 @@ void Screenshot()
         << std::setw(2) << ltm->tm_min
         << '-'
         << std::setw(2) << ltm->tm_sec
+#ifdef SUPERMODEL_PS5_VULKAN
+        << ").png";
+#else
         << ").bmp";
+#endif
 
     std::cout << "Screenshot created: " << file << std::endl;
     SaveFrameBuffer(file);
@@ -1066,9 +1074,49 @@ static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
 }
 #endif
 
+#ifdef SUPERMODEL_PS5_VULKAN
+// Light gun crosshairs, drawn by the menu's ImGui over the frame (the OpenGL
+// build's CCrosshair::Update, without OpenGL). Done before the frame is drawn,
+// because the Model 3 renderer draws the overlay inside the frame.
+static void PS5VkCrosshairs()
+{
+  if (!videoInputs || PS5Menu::IsOpen() || !totalXRes || !totalYRes)
+    return;
+  unsigned crosshairs = s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3;
+  if (!crosshairs)
+    return;
+  CInputs *in = videoInputs;
+  PS5Menu::Crosshair c[2];
+  for (int i = 0; i < 2; i++)
+  {
+    bool offscreen = false;
+    const uint32_t analog = i ? Game::INPUT_ANALOG_GUN2 : Game::INPUT_ANALOG_GUN1;
+    const uint32_t gun = i ? Game::INPUT_GUN2 : Game::INPUT_GUN1;
+    if (currentInputs & analog)
+    {
+      c[i].x = (float)in->analogGunX[i]->value / 255.0f;
+      c[i].y = (255.0f - (float)in->analogGunY[i]->value) / 255.0f;
+      offscreen = in->analogTriggerLeft[i]->value || in->analogTriggerRight[i]->value;
+    }
+    else if (currentInputs & gun)
+    {
+      c[i].x = ((float)in->gunX[i]->value - 150.0f) / (651.0f - 150.0f);
+      c[i].y = ((float)in->gunY[i]->value - 80.0f) / (465.0f - 80.0f);
+      offscreen = in->trigger[i]->offscreenValue > 0;
+    }
+    else
+      continue;
+    c[i].show = (crosshairs & (1u << i)) && !offscreen;
+  }
+  PS5Menu::DrawCrosshairs(c, (float)xOffset / totalXRes, (float)yOffset / totalYRes,
+                          (float)xRes / totalXRes, (float)yRes / totalYRes);
+}
+#endif
+
 bool BeginFrameVideo()
 {
 #ifdef SUPERMODEL_PS5_VULKAN
+  PS5VkCrosshairs();
   // Model 3 draws into the screen's image itself (VkModel3)
   if (PS5VkModel3::Active())
     return PS5VkModel3::BeginFrame();
@@ -1341,6 +1389,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   bool menuPaused = false;
   unsigned coinFrames = 0;
   unsigned testFrames = 0;
+  unsigned screenshotFrames = 0;
   auto rebuildRenderers = [&]() -> bool
   {
     #ifdef SUPERMODEL_PS5_VULKAN
@@ -1479,6 +1528,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     case PS5Menu::Action::TestButton:
       testFrames = 8;
       break;
+    case PS5Menu::Action::Screenshot:
+      screenshotFrames = 3;   // once the menu is off the picture
+      break;
     case PS5Menu::Action::SaveState:
       if (SaveState(Emu))
         PS5Menu::SetStatus(Util::Format() << "State saved to slot " << s_saveSlot);
@@ -1526,6 +1578,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     {
       Inputs->test[0]->value = 1;
       testFrames--;
+    }
+    if (screenshotFrames && !paused && --screenshotFrames == 0)
+    {
+      Screenshot();
+      PS5Menu::SetStatus("Screenshot saved");
     }
 #endif
 

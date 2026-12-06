@@ -430,6 +430,13 @@ namespace
       s_action = PS5Menu::Action::TestButton;
       PS5Menu::Close();
     }
+#ifdef SUPERMODEL_PS5_VULKAN
+    if (Row("Take screenshot"))
+    {
+      s_action = PS5Menu::Action::Screenshot;
+      PS5Menu::Close();
+    }
+#endif
     if (ctx.saveSlot)
     {
       char slot[8];
@@ -537,6 +544,19 @@ namespace
         s_videoOut = s_videoOut == 120 ? 60 : 120;
         Save(ctx, "VideoOutRate", std::to_string(s_videoOut));
         PS5Menu::SetStatus("Video output: used after restarting Supermodel");
+      }
+    }
+
+    if (ctx.game && (ctx.game->inputs & (Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2)))
+    {
+      // live: read every frame
+      static const char *names[] = { "Off", "Player 1", "Player 2", "Players 1 and 2" };
+      int v = cfg["Crosshairs"].ValueAs<int>() & 3;
+      if (int d = ValueRow("Crosshairs", names[v]))
+      {
+        v = (v + d + 4) % 4;
+        cfg.Get("Crosshairs").SetValue(v);
+        Save(ctx, "Crosshairs", std::to_string(v));
       }
     }
 
@@ -2096,6 +2116,33 @@ void PS5Menu::Draw(const Context &ctx)
     }
   }
   ImGui::End();
+  EndFrame();
+}
+
+void PS5Menu::DrawCrosshairs(const Crosshair c[2], float vx, float vy, float vw, float vh)
+{
+  if (!s_ready || s_open || !(c[0].show || c[1].show))
+    return;
+
+  BeginFrame();
+  ImGuiIO &io = ImGui::GetIO();
+  ImDrawList *dl = ImGui::GetForegroundDrawList();
+  const float px = vx * io.DisplaySize.x, py = vy * io.DisplaySize.y;
+  const float pw = vw * io.DisplaySize.x, ph = vh * io.DisplaySize.y;
+  // The OpenGL build's vector crosshair (Crosshair.cpp): four triangles
+  // pointing at the spot, sized in units of the picture's width.
+  const float base = 0.01f * pw, height = 0.02f * pw, dist = 0.004f * pw;
+  for (int i = 0; i < 2; i++)
+  {
+    if (!c[i].show)
+      continue;
+    const float x = px + c[i].x * pw, y = py + c[i].y * ph;
+    const ImU32 col = i ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255);
+    dl->AddTriangleFilled(ImVec2(x, y + dist), ImVec2(x + base / 2, y + dist + height), ImVec2(x - base / 2, y + dist + height), col);
+    dl->AddTriangleFilled(ImVec2(x, y - dist), ImVec2(x - base / 2, y - dist - height), ImVec2(x + base / 2, y - dist - height), col);
+    dl->AddTriangleFilled(ImVec2(x - dist, y), ImVec2(x - dist - height, y + base / 2), ImVec2(x - dist - height, y - base / 2), col);
+    dl->AddTriangleFilled(ImVec2(x + dist, y), ImVec2(x + dist + height, y - base / 2), ImVec2(x + dist + height, y + base / 2), col);
+  }
   EndFrame();
 }
 
