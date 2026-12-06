@@ -24,6 +24,7 @@
 #include <vector>
 
 extern "C" int sceSystemServiceHideSplashScreen(void);
+extern void PS5Crumb(const char *msg);   // PS5Main.cpp
 
 namespace PS5VkVideo
 {
@@ -146,7 +147,11 @@ void EndFrame()
     p.smooth = s_smooth;
     p.flipY = s_flipY;
   }
+  if (s_frames < 2)
+    PS5Crumb(s_frames == 0 ? "video: first present" : "video: second present");
   PS5Vk::Present(p, s_overlay, s_overlayUser);
+  if (s_frames == 0)
+    PS5Crumb("video: first present done");
   if (!s_splashHidden)
   {
     s_splashHidden = true;

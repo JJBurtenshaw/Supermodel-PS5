@@ -515,7 +515,7 @@ static bool ImGui_ImplSDL2_Init(SDL_Window* window, SDL_Renderer* renderer, void
     const char* sdl_backend = SDL_GetCurrentVideoDriver();
     const char* capture_and_global_state_whitelist[] = { "windows", "cocoa", "x11", "DIVE", "VMAN" };
     for (const char* item : capture_and_global_state_whitelist)
-        if (strncmp(sdl_backend, item, strlen(item)) == 0)
+        if (sdl_backend != nullptr && strncmp(sdl_backend, item, strlen(item)) == 0)   // PS5 Vulkan build: no SDL video driver
             bd->MouseCanUseGlobalState = bd->MouseCanUseCapture = true;
 #endif
 

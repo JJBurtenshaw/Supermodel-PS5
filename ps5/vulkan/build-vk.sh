@@ -230,7 +230,16 @@ PY
     echo "$version (Vulkan)" > "$app/assets/ps5-version.txt"
   fi
   echo "$version" > "$app/version.txt"
+  # A readable copy of param.json and the title ID: RADV reads attribute3 for
+  # the 120 Hz mode (PS5_VIDEOOUT_PARAM_JSON), and /app0/sce_sys may be hidden.
+  mkdir -p "$app/assets"
+  cp "$app/sce_sys/param.json" "$app/assets/param.json"
+  echo "$title" > "$app/assets/title-id.txt"
 done < "$packages"
+# The linked ELF, kept per version so crash reports (offsets from PS5Crumb)
+# can be turned into function names: llvm-symbolizer-18 --obe=<elf> <address>.
+mkdir -p "$out/symbols"
+cp "$out/llvm-pie.elf" "$out/symbols/supermodel-vk-$version.elf"
 
 mkdir -p "$out/delivery"
 zip=$out/delivery/supermodel-ps5-vk-$version.zip

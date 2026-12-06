@@ -44,6 +44,8 @@
 
 extern int g_ps5Test3D;   // Src/Graphics/New3D/New3D.cpp
 
+extern void PS5Crumb(const char *msg);
+
 namespace
 {
   SDL_Window *s_window = nullptr;
@@ -118,8 +120,12 @@ namespace
     info.PipelineInfoMain.RenderPass = (VkRenderPass)h.renderPass;
     info.PipelineInfoMain.Subpass = 0;
     info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    PS5Crumb("menu: ImGui_ImplVulkan_Init");
     if (!ImGui_ImplVulkan_Init(&info))
+    {
+      printf("[ps5-menu] ImGui_ImplVulkan_Init failed\n");
       return false;
+    }
     PS5VkVideo::SetOverlay(VkOverlay, nullptr);
     return true;
   }
@@ -676,7 +682,15 @@ bool PS5Menu::Init(SDL_Window *window)
   style.ScrollbarSize = 18.0f;
   style.SelectableTextAlign = ImVec2(0.0f, 0.5f);
 
-  if (!PlatformInit(window) || !RendererInit())
+  PS5Crumb("menu: ImGui SDL2 backend");
+  if (!PlatformInit(window))
+  {
+    printf("[ps5-menu] ImGui SDL2 backend init failed\n");
+    ImGui::DestroyContext();
+    return false;
+  }
+  PS5Crumb("menu: ImGui renderer backend");
+  if (!RendererInit())
   {
     printf("[ps5-menu] ImGui backend init failed\n");
     ImGui::DestroyContext();
@@ -685,6 +699,7 @@ bool PS5Menu::Init(SDL_Window *window)
   ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoAll);
   SDL_AddEventWatch(EventWatch, nullptr);
   s_ready = true;
+  PS5Crumb("menu: ready");
   printf("[ps5-menu] ready\n");
   return true;
 }

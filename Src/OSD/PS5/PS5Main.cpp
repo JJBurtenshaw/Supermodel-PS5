@@ -39,6 +39,67 @@
 
 extern int SupermodelMain(int argc, char **argv);
 
+#ifdef SUPERMODEL_PS5_VULKAN
+#include <signal.h>
+#include <ucontext.h>
+#include <time.h>
+void PS5Crumb(const char *msg);
+
+// A crash report in console.txt (StubStation's ps5_crash.c): the signal, the
+// faulting address, the last boot step and return addresses found on the
+// stack, each also as an offset from PS5Crumb, which the build's
+// build-vk/emulator/symbols/supermodel-vk-<version>.elf turns into names.
+static char s_lastStep[160] = "start";
+static bool s_stepsToConsole = false;   // after the console log is open
+static void CrashPut(const char *s)
+{
+  (void)!write(2, s, strlen(s));
+}
+static void CrashAddress(const char *label, uintptr_t addr)
+{
+  char line[160];
+  snprintf(line, sizeof(line), "  %s 0x%llx (PS5Crumb%+lld)\n", label, (unsigned long long)addr,
+           (long long)((intptr_t)addr - (intptr_t)(uintptr_t)&PS5Crumb));
+  CrashPut(line);
+}
+static void OnCrash(int sig, siginfo_t *info, void *context)
+{
+  char line[256];
+  snprintf(line, sizeof(line), "[ps5] CRASH: signal %d at address %p after step '%s'; PS5Crumb at %p\n", sig,
+           info ? info->si_addr : nullptr, s_lastStep, (void *)(uintptr_t)&PS5Crumb);
+  CrashPut(line);
+  if (ucontext_t *uc = (ucontext_t *)context)
+  {
+    CrashAddress("rip", (uintptr_t)uc->uc_mcontext.mc_rip);
+    uintptr_t *stack = (uintptr_t *)uc->uc_mcontext.mc_rsp;
+    uintptr_t lo = (uintptr_t)&PS5Crumb - 0x8000000, hi = (uintptr_t)&PS5Crumb + 0x8000000;
+    int found = 0;
+    for (int i = 0; i < 1024 && found < 16; ++i)
+    {
+      if (stack[i] > lo && stack[i] < hi)
+      {
+        CrashAddress("stack", stack[i]);
+        ++found;
+      }
+    }
+  }
+  CrashPut("[ps5] END CRASH\n");
+  fsync(2);
+  signal(sig, SIG_DFL);
+  raise(sig);
+}
+static void InstallCrashReport()
+{
+  struct sigaction sa;
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_sigaction = OnCrash;
+  sa.sa_flags = SA_SIGINFO;
+  sigemptyset(&sa.sa_mask);
+  for (int sig : { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGSYS })
+    sigaction(sig, &sa, nullptr);
+}
+#endif
+
 extern "C" int sceSystemServiceLoadExec(const char *path, char *const *args);
 extern "C" int sceSystemServiceHideSplashScreen(void);
 
@@ -84,6 +145,11 @@ void PS5Crumb(const char *msg)
 {
   char line[256];
   int step = s_crumbStep++;
+#ifdef SUPERMODEL_PS5_VULKAN
+  snprintf(s_lastStep, sizeof(s_lastStep), "%s", msg);
+  if (s_stepsToConsole)
+    printf("[ps5-step] %d: %s\n", step, msg);
+#endif
   snprintf(line, sizeof(line), "[supermodel-ps5] step %d: %s\n", step, msg);
   CrumbWrite(line);
   if (step == s_crumbStop)
@@ -192,8 +258,57 @@ static std::string IniValue(const std::string &path, const std::string &key)
 static void RequestOutputRate(int hz)
 {
 #ifdef SUPERMODEL_PS5_VULKAN
-  // The Vulkan screen picks its mode itself (Ps5Output120Hz, VkPresenter).
-  printf("[ps5] output %d Hz: chosen by the Vulkan screen\n", hz);
+  // The Vulkan screen picks its mode itself (VkPresenter): it asks for the
+  // 120 Hz mode when SUPERMODEL_VK_HZ says 120. RADV offers that mode only
+  // when it can read the package's param.json and finds attribute3's 0x40
+  // (PS5_VIDEOOUT_PARAM_JSON; it tries /app0/sce_sys/param.json otherwise).
+  setenv("SUPERMODEL_VK_HZ", hz == 120 ? "120" : "60", 1);
+  std::string title;
+  if (FILE *f = fopen("/app0/assets/title-id.txt", "r"))
+  {
+    char buf[32] = {};
+    if (fgets(buf, sizeof(buf), f))
+      title = buf;
+    fclose(f);
+    while (!title.empty() && (title.back() == '\n' || title.back() == '\r'))
+      title.pop_back();
+  }
+  std::vector<std::string> params;
+  if (!title.empty())
+    params.push_back("/mnt/sandbox/" + title + "_000/app0/sce_sys/param.json");
+  params.push_back("/app0/sce_sys/param.json");
+  if (!title.empty())
+    params.push_back("/data/homebrew/" + title + "/sce_sys/param.json");
+  params.push_back("/app0/assets/param.json");
+  const char *found = nullptr;
+  for (const std::string &path : params)
+  {
+    FILE *f = fopen(path.c_str(), "rb");
+    if (!f)
+    {
+      printf("[ps5] param.json: %s not readable\n", path.c_str());
+      continue;
+    }
+    char text[4096];
+    size_t got = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[got] = '\0';
+    const char *at = strstr(text, "\"attribute3\"");
+    at = at ? strchr(at, ':') : nullptr;
+    unsigned attribute3 = at ? (unsigned)strtoul(at + 1, nullptr, 10) : 0;
+    printf("[ps5] param.json for the 120 Hz mode: %s (title %s, attribute3 %u = 0x%x)\n", path.c_str(),
+           title.empty() ? "?" : title.c_str(), attribute3, attribute3);
+    static std::string chosen;
+    chosen = path;
+    found = chosen.c_str();
+    break;
+  }
+  if (hz == 120 && found)
+    setenv("PS5_VIDEOOUT_PARAM_JSON", found, 1);
+  else
+    setenv("PS5_VIDEOOUT_PARAM_JSON", "/nonexistent", 1);   // 60 Hz asked for: RADV leaves the output alone
+  printf("[ps5] output %d Hz asked of the Vulkan screen%s\n", hz,
+         hz == 120 && !found ? " (no readable param.json: RADV won't offer 120 Hz)" : "");
 #else
   typedef EGLBoolean (*SetRefresh)(EGLDisplay, EGLint);
   SetRefresh set = (SetRefresh)eglGetProcAddress("eglSetDisplayRefreshPS5");
@@ -287,6 +402,10 @@ int main(int, char **)
   }
   printf("[ps5] Supermodel starting, data root %s\n", root.c_str());
   PS5Crumb("console log opened");
+#ifdef SUPERMODEL_PS5_VULKAN
+  InstallCrashReport();
+  s_stepsToConsole = true;
+#endif
 
   // Report how much of the heap (ps5/native/supermodel_shims.c asks for 1 GiB)
   // the app really got: the Model 3 object alone needs about 241 MB.
@@ -391,6 +510,10 @@ int main(int, char **)
     const std::string rate = IniValue(configDir + "/Supermodel.ini", "VideoOutRate");
     if (atoi(rate.c_str()) == 120)
       RequestOutputRate(120);
+#ifdef SUPERMODEL_PS5_VULKAN
+    else
+      RequestOutputRate(60);
+#endif
   }
   const std::string assetsDir = root + "/Assets";
   mkdir(assetsDir.c_str(), 0777);

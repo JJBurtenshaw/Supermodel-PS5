@@ -321,10 +321,14 @@ static Result CreateGLScreen(bool coreContext, const std::string &caption, bool 
   // the OpenGL build's VRR output.
   (void)coreContext; (void)caption; (void)focusWindow; (void)fullScreen;
   PS5_CRUMB("CreateGLScreen: Vulkan screen");
-  const bool want120 = s_runtime_config["Ps5Output120Hz"].ValueAsDefault<bool>(true);
+  // VideoOutRate in Supermodel.ini (60 or 120, passed on by PS5Main as
+  // SUPERMODEL_VK_HZ); without it, Ps5Output120Hz.
+  const char *hzEnv = getenv("SUPERMODEL_VK_HZ");
+  const bool want120 = hzEnv ? atoi(hzEnv) == 120 : s_runtime_config["Ps5Output120Hz"].ValueAsDefault<bool>(true);
   if (!PS5VkVideo::Open(want120))
     return ErrorLog("Unable to open the Vulkan screen (see console.txt).");
   printf("GPU info: Vulkan (RADV), %s\n\n", PS5VkVideo::Describe());
+  PS5_CRUMB("CreateGLScreen: Vulkan screen open");
   *xResPtr = PS5VkVideo::ScreenWidth();
   *yResPtr = PS5VkVideo::ScreenHeight();
   return SetGLGeometry(xOffsetPtr, yOffsetPtr, xResPtr, yResPtr, totalXResPtr, totalYResPtr, keepAspectRatio);
@@ -3199,6 +3203,7 @@ int main(int argc, char **argv)
 #endif
 
   // Create input system
+  PS5_CRUMB("Supermodel main: input system");
   if (selectedInputSystem == "sdl")
     InputSystem = std::shared_ptr<CInputSystem>(new CSDLInputSystem(s_runtime_config, false));
   else if (selectedInputSystem == "sdlgamepad")
@@ -3219,6 +3224,7 @@ int main(int argc, char **argv)
   }
 
   // Create inputs from input system (configuring them if required)
+  PS5_CRUMB("Supermodel main: inputs");
   Inputs = new CInputs(InputSystem);
   if (!Inputs->Initialize())
   {
@@ -3230,11 +3236,13 @@ int main(int argc, char **argv)
   // NOTE: fileConfig is passed so that the global section is used for input settings
   // and because this function may write out a new config file, which must preserve
   // all sections. We don't want to pollute the output with built-in defaults.
+  PS5_CRUMB("Supermodel main: configure inputs");
   if (ConfigureInputs(Inputs, &fileConfig, &s_runtime_config, game, cmd_line.config_inputs) != Result::OKAY)
   {
     exitCode = 1;
     goto Exit;
   }
+  PS5_CRUMB("Supermodel main: inputs ready");
 
   if (cmd_line.print_inputs)
   {
@@ -3284,6 +3292,7 @@ int main(int argc, char **argv)
 #ifdef SUPERMODEL_PS5_MENU
   // ROM picker and "Change game": the window, inputs and outputs stay; each
   // game gets its own configuration (the .ini read again) and emulator.
+  PS5_CRUMB("Supermodel main: menu");
   if (!PS5Menu::Init(s_window))
   {
     exitCode = 1;
