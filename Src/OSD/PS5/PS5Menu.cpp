@@ -5,6 +5,9 @@
 #include "PS5Menu.h"
 #include "PS5IniEdit.h"
 #include "PS5Nfs.h"
+#ifdef SUPERMODEL_PS5_VULKAN
+#include "PS5Gyro.h"
+#endif
 
 #include <SDL.h>
 #ifndef SUPERMODEL_PS5_VULKAN
@@ -569,6 +572,15 @@ namespace
         cfg.Get("Crosshairs").SetValue(v);
         Save(ctx, "Crosshairs", std::to_string(v));
       }
+#ifdef SUPERMODEL_PS5_VULKAN
+      // live: the motion sensor (R1 centres the aim) or the left stick
+      bool motion = PS5Gyro::Motion(ctx.iniPath);
+      if (ValueRow("Aim with", motion ? "Motion (R1: centre)" : "Left stick"))
+      {
+        PS5Gyro::SetMotion(!motion);
+        Save(ctx, "GunAim", motion ? "stick" : "motion");
+      }
+#endif
     }
 
     struct Volume { const char *label, *key; };

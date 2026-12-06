@@ -1,0 +1,200 @@
+/*
+ * Supermodel PS5 port (Vulkan): light gun aiming with the motion sensor
+ * (PS5Gyro.h). The aim follows StubStation-PS5's src/controls.c
+ * (aim_from_motion), by JJBurtenshaw, GPL-3.0-or-later.
+ */
+#include "OSD/PS5/PS5Gyro.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#include <SDL.h>
+
+#include "Game.h"
+#include "Inputs/Inputs.h"
+#include "OSD/PS5/PS5IniEdit.h"
+
+extern "C"
+{
+  int sceUserServiceGetLoginUserIdList(int ids[4]);
+  int scePadGetHandle(int user_id, int type, int index);
+  int scePadReadState(int handle, void *data);
+  int scePadSetMotionSensorState(int handle, bool enable);
+}
+
+namespace
+{
+  // scePad's state (layout as in Sony's pad.h; the read gets room to spare)
+  struct PadData
+  {
+    uint32_t buttons;
+    uint8_t lx, ly, rx, ry, l2, r2;
+    uint16_t padding;
+    float quat[4];   // x, y, z, w
+    float vel[3];
+    float acc[3];
+  };
+  union PadBuffer
+  {
+    PadData d;
+    uint8_t raw[512];
+  };
+  constexpr uint32_t ButtonR1 = 0x0800;
+
+  struct Aim
+  {
+    int handle = -1;
+    bool tried = false, motionSet = false, centred = false, r1 = false;
+    float centre[4] = {};
+    float x = 0, y = 0;
+  };
+  Aim s_aim[2];
+  int s_mode = -1;   // -1: not read yet, 0: the stick, 1: motion
+  uint64_t s_last = 0;
+
+  void QuatMul(const float a[4], const float b[4], float out[4])
+  {
+    out[0] = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1];
+    out[1] = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0];
+    out[2] = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3];
+    out[3] = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+  }
+
+  // Where the controller points, from the centre: -1 to 1 across the screen
+  // (y down). The sensor's axes are x right, y up, z towards the player.
+  void AimFromMotion(const float centre[4], const float q[4], float *ax, float *ay)
+  {
+    float inv[4] = { -centre[0], -centre[1], -centre[2], centre[3] }, r[4];
+    QuatMul(inv, q, r);
+    float x = r[0], y = r[1], z = r[2], w = r[3];
+    float vx = -(2.0f * (x * z + w * y));
+    float vy = -(2.0f * (y * z - w * x));
+    float vz = -(1.0f - 2.0f * (x * x + y * y));
+    float yaw = atan2f(vx, -vz);
+    float pitch = asinf(vy < -1.0f ? -1.0f : vy > 1.0f ? 1.0f : vy);
+    const float yawRange = 0.42f, pitchRange = 0.26f;   // about 24 and 15 degrees to the edges
+    *ax = yaw / yawRange;
+    *ay = -pitch / pitchRange;
+  }
+
+  int Handle(int player)
+  {
+    Aim &a = s_aim[player];
+    if (a.handle < 0 && !a.tried)
+    {
+      a.tried = true;
+      int ids[4] = { -1, -1, -1, -1 }, users[4], n = 0;
+      if (sceUserServiceGetLoginUserIdList(ids) == 0)
+        for (int id : ids)
+          if (id != -1)
+            users[n++] = id;
+      if (player < n)
+      {
+        a.handle = scePadGetHandle(users[player], 0, 0);
+        printf("[ps5-gyro] player %d: pad handle %d\n", player + 1, a.handle);
+      }
+    }
+    return a.handle;
+  }
+
+  // The aim of one player from the motion sensor, false without one
+  bool Read(int player, float dt, float *x, float *y)
+  {
+    Aim &a = s_aim[player];
+    int h = Handle(player);
+    if (h < 0)
+      return false;
+    if (!a.motionSet)
+    {
+      int err = scePadSetMotionSensorState(h, true);
+      printf("[ps5-gyro] player %d: motion sensor %s (0x%08x)\n", player + 1, err ? "failed" : "on", (unsigned)err);
+      a.motionSet = true;
+    }
+    PadBuffer b;
+    memset(&b, 0, sizeof(b));
+    if (scePadReadState(h, &b) != 0)
+      return false;
+    const float *q = b.d.quat;
+    if (!q[0] && !q[1] && !q[2] && !q[3])
+      return false;
+    bool r1 = (b.d.buttons & ButtonR1) != 0;
+    if (!a.centred || (r1 && !a.r1))
+    {
+      memcpy(a.centre, q, sizeof(a.centre));
+      a.centred = true;
+      a.x = a.y = 0;
+    }
+    a.r1 = r1;
+    float tx, ty;
+    AimFromMotion(a.centre, q, &tx, &ty);
+    float k = dt * 40.0f;   // a little smoothing against the sensor's jitter
+    if (k > 1.0f)
+      k = 1.0f;
+    a.x += (tx - a.x) * k;
+    a.y += (ty - a.y) * k;
+    *x = a.x;
+    *y = a.y;
+    return true;
+  }
+
+  float Clamp1(float v)
+  {
+    return v < -1.0f ? -1.0f : v > 1.0f ? 1.0f : v;
+  }
+}
+
+bool PS5Gyro::Motion(const std::string &iniPath)
+{
+  if (s_mode < 0)
+    s_mode = PS5Ini::GetGlobal(iniPath, "GunAim") == "stick" ? 0 : 1;
+  return s_mode == 1;
+}
+
+void PS5Gyro::SetMotion(bool on)
+{
+  s_mode = on ? 1 : 0;
+  for (Aim &a : s_aim)
+    a.centred = false;
+}
+
+void PS5Gyro::Apply(CInputs *inputs, uint32_t gameInputs, const std::string &iniPath)
+{
+  const uint32_t guns = Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2;
+  if (!inputs || !(gameInputs & guns) || !Motion(iniPath))
+    return;
+  uint64_t now = SDL_GetPerformanceCounter();
+  float dt = s_last ? float(double(now - s_last) / double(SDL_GetPerformanceFrequency())) : 0.0f;
+  s_last = now;
+  if (dt > 1.0f)   // a pause or a new game: centre again where the controller points
+  {
+    for (Aim &a : s_aim)
+      a.centred = false;
+    dt = 0.0f;
+  }
+  for (int i = 0; i < 2; i++)
+  {
+    const uint32_t gun = i ? Game::INPUT_GUN2 : Game::INPUT_GUN1;
+    const uint32_t analog = i ? Game::INPUT_ANALOG_GUN2 : Game::INPUT_ANALOG_GUN1;
+    if (!(gameInputs & (gun | analog)))
+      continue;
+    float x, y;
+    if (!Read(i, dt, &x, &y))
+      continue;   // no motion sensor: the stick, as mapped
+    bool off = fabsf(x) > 1.05f || fabsf(y) > 1.05f;
+    x = Clamp1(x);
+    y = Clamp1(y);
+    if (gameInputs & gun)
+    {
+      inputs->gunX[i]->value = (UINT16)lroundf(400.5f + x * 250.5f);   // 150 to 651
+      inputs->gunY[i]->value = (UINT16)lroundf(272.5f + y * 192.5f);   // 80 (top) to 465
+      if (off)   // pointed away from the screen: reloads, as a real gun
+        inputs->trigger[i]->offscreenValue = 1;
+    }
+    else
+    {
+      inputs->analogGunX[i]->value = (UINT16)lroundf(127.5f + x * 127.5f);   // 0 to 255
+      inputs->analogGunY[i]->value = (UINT16)lroundf(127.5f - y * 127.5f);   // 255 at the top
+    }
+  }
+}

@@ -1,0 +1,25 @@
+/*
+ * Supermodel PS5 port (Vulkan): aiming the light guns with the DualSense's
+ * motion sensor, as StubStation-PS5 (JJBurtenshaw, GPL-3.0-or-later) aims
+ * its gun (src/controls.c): the controller's orientation, from scePad,
+ * relative to where it pointed when the aim was centred.
+ */
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+class CInputs;
+
+namespace PS5Gyro
+{
+  // Motion aiming (the default) or the left stick, saved as GunAim in
+  // Supermodel.ini ("motion" or "stick")
+  bool Motion(const std::string &iniPath);
+  void SetMotion(bool on);
+
+  // After the inputs are polled: points player 1's gun (and player 2's, with
+  // a second controller) where each controller points, for the gun inputs
+  // in gameInputs (Game::INPUT_GUN1 and the like). R1 centres the aim.
+  void Apply(CInputs *inputs, uint32_t gameInputs, const std::string &iniPath);
+}

@@ -142,6 +142,7 @@ extern void PS5Crumb(const char *msg);
 #include "OSD/PS5/Vulkan/VkModel3.h"
 #include "OSD/PS5/Vulkan/VkPresenter.h"
 #include "OSD/PS5/Station/StationHost.h"
+#include "OSD/PS5/PS5Gyro.h"
 #endif
 #include "Gui.h"
 
@@ -1510,6 +1511,10 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     // Poll the inputs
     if (!Inputs->Poll(&game, xOffset, yOffset, xRes, yRes))
       quit = true;
+#ifdef SUPERMODEL_PS5_VULKAN
+    // the light guns: aimed with the DualSense's motion sensor (PS5Gyro.h)
+    PS5Gyro::Apply(Inputs, game.inputs, s_configFilePath);
+#endif
 
 #ifdef SUPERMODEL_PS5_MENU
     // Touchpad: open or close the in-game menu, which pauses the game
