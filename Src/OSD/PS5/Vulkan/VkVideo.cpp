@@ -67,7 +67,7 @@ static void LogThread()
     std::string line = std::move(s_logQueue.front());
     s_logQueue.pop_front();
     lock.unlock();
-    printf("[ps5-vk] %s\n", line.c_str());
+    fputs(line.c_str(), stdout);
     lock.lock();
   }
 }
@@ -87,9 +87,26 @@ static void Log(const char *fmt, ...)
   }
   {
     std::lock_guard<std::mutex> lock(s_logLock);
-    s_logQueue.emplace_back(line);
+    s_logQueue.emplace_back(std::string("[ps5-vk] ") + line + "\n");
   }
   s_logWake.notify_one();
+}
+
+// Text written to stderr by the driver (PS5VkShims.c's fprintf wrap): RADV
+// prints a submission summary every 10 s from inside vkQueueSubmit, and that
+// write cost ~80 ms of the frame. Queued here, it costs a copy.
+extern "C" bool PS5VkQueueText(const char *text)
+{
+  if (!s_logAsync)
+    return false;
+  {
+    std::lock_guard<std::mutex> lock(s_logLock);
+    if (s_logQueue.size() > 256)
+      return true;   // dropped rather than held up
+    s_logQueue.emplace_back(text);
+  }
+  s_logWake.notify_one();
+  return true;
 }
 
 static double NowSeconds()

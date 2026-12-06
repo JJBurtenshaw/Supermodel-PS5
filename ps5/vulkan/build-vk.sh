@@ -162,7 +162,7 @@ source "$station/tooling/radv/radv-link.sh"
 PS5_CLANG="$clang" LLVM_NM="$(command -v llvm-nm-18 || command -v llvm-nm)" \
   radv_link_recipe "$station" "$sdk" "$archive"
 # The real IDs for the effective ones (Mesa's disk cache: PS5VkShims.c).
-radv_link_flags+=(--wrap=geteuid --wrap=getegid)
+radv_link_flags+=(--wrap=geteuid --wrap=getegid --wrap=fprintf)
 
 # PacBrew's SDL2 (pkg-config's list for sdl2, less the keyboard and IME
 # modules, which stop a title from launching: PS5VkShims.c), SDL2_net and

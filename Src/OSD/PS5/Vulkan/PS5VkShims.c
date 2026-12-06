@@ -193,3 +193,33 @@ int getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host,
     snprintf(serv, servlen, "%u", port);
   return 0;
 }
+
+/*
+ * fprintf to stderr, queued (ps5/vulkan/build-vk.sh links with
+ * --wrap=fprintf). RADV's PS5 winsys prints "radv/ps5 submissions: window ..."
+ * from inside vkQueueSubmit every 10 s, and that write held the submit for
+ * ~80 ms (a frame lost every 10 s). Once the screen is open, stderr text goes
+ * to VkVideo's log thread instead; other streams are untouched.
+ */
+#include <stdbool.h>
+extern bool PS5VkQueueText(const char *text) __attribute__((weak));   /* VkVideo.cpp; absent in the bring-up test */
+
+
+int __wrap_fprintf(FILE *stream, const char *format, ...)
+{
+  va_list ap;
+  int n;
+  if (stream == stderr)
+  {
+    char text[1024];
+    va_start(ap, format);
+    n = vsnprintf(text, sizeof(text), format, ap);
+    va_end(ap);
+    if (n >= 0 && PS5VkQueueText && PS5VkQueueText(text))
+      return n;
+  }
+  va_start(ap, format);
+  n = vfprintf(stream, format, ap);
+  va_end(ap);
+  return n;
+}
