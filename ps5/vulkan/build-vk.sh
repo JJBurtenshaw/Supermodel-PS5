@@ -194,6 +194,12 @@ rm -f "$out/llvm-pie.elf"
 "$tool" link --in "$out/llvm-pie.elf" --out "$out/eboot.elf" --stub-dir "$sdk/target/lib" "${stub_options[@]}" \
   --module-sdk 0x02000009 --companion-sdk 0x08050001 --file-name eboot.elf
 
+# statfs (libkernel_sys's) crashed the shelf as it opened (vk64): fail a build that calls it again.
+if llvm-nm-18 -u "$out/llvm-pie.elf" | awk '{print $2}' | grep -qx statfs; then
+  echo "build-vk.sh: the app calls statfs, which crashed the shelf at startup on the PS5" >&2
+  exit 1
+fi
+
 # Modules that stop a title from launching (StubStation's tools/check-imports.py).
 python3 -I "$station/tools/check-imports.py" "$out/eboot.elf"
 

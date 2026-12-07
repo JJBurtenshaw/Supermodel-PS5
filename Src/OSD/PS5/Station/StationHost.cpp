@@ -16,6 +16,7 @@
 #include <thread>
 #include <cctype>
 #include <vector>
+#include <set>
 #include <SDL.h>
 
 #include "OSD/PS5/Vulkan/VkPresenter.h"
@@ -25,6 +26,7 @@
 #include "OSD/FileSystemPath.h"
 #include "Model3/NvramSettings.h"
 #include <dirent.h>
+#include <sys/stat.h>
 
 extern "C"
 {
@@ -216,7 +218,8 @@ namespace
     }
     trim();
     // later editions of a game, under it on the shelf (Spikeout's Final Edition)
-    static const char *const editions[] = { " Final Edition", " '98" };   // (Virtua Striker 2 '98 under Virtua Striker 2)
+    // (Virtua Striker 2 '98, '99 and '99.1 under Virtua Striker 2)
+    static const char *const editions[] = { " Final Edition", " '98", " '99.1", " '99" };
     for (const char *e : editions)
     {
       const size_t n = strlen(e);
@@ -236,6 +239,40 @@ namespace
     for (char c : s)
       out += (char)tolower((unsigned char)c);
     return out;
+  }
+
+  // A title ending in a year edition: Virtua Striker 2 '98, '99, '99.1
+  bool IsYearEdition(const std::string &title)
+  {
+    const size_t q = title.rfind(" '9");
+    return q != std::string::npos && title.find(' ', q + 1) == std::string::npos;
+  }
+
+  template <typename Find>
+  bool HasYearEditions(const std::map<std::string, Game> &games, const std::string &root, Find &find)
+  {
+    for (const auto &g : games)
+      if (IsYearEdition(g.second.title) && find(g.first) == root)
+        return true;
+    return false;
+  }
+
+  // The place of a set's edition among its game's: by year, then by title ('99 before '99.1)
+  template <typename Find>
+  int EditionIndex(const std::map<std::string, Game> &games, const std::string &root, Find &find, const Game &set)
+  {
+    std::set<std::pair<unsigned, std::string>> editions;
+    for (const auto &g : games)
+      if (find(g.first) == root)
+        editions.insert({ g.second.year, g.second.title });
+    int index = 0;
+    for (const auto &e : editions)
+    {
+      if (e.first == set.year && e.second == set.title)
+        return index;
+      index++;
+    }
+    return 0;
   }
 
   // One game on the shelf for each of the arcade's games: a parent set and
@@ -286,9 +323,9 @@ namespace
            BaseTitle(games.at(m->second).title) != games.at(m->second).title))
         main[r] = g.first;
     }
-    // the set that heads its game whatever the data says (MAME makes '99.1 the parent of Virtua Striker 2 '99)
-    // (and Power Sled's main unit, the only one that plays alone: the slave waits for it on the network)
-    for (const char *preferred : { "vs299", "powsledm" })
+    // the set that heads its game whatever the data says: Power Sled's main unit, the only one that plays alone (the
+    // slave waits for it on the network)
+    for (const char *preferred : { "powsledm" })
       if (games.count(preferred))
         main[find(preferred)] = preferred;
     for (const auto &g : games)
@@ -310,6 +347,9 @@ namespace
       if (s.about.empty())
         s.about = PS5Station::GameAbout(title);
       s.rank = g.first == main[r] ? 0 : g.second.parent.empty() ? 1 : 2;
+      // a game's yearly editions in release order (Virtua Striker 2, '98, '99, '99.1), each with its USA set first
+      if (HasYearEditions(games, r, find))
+        s.rank += 30 * EditionIndex(games, r, find, g.second);
       // the set the shelf starts, of those on hand: a USA one, then an export
       // or world one, then Japan's (and the other markets'); prototypes and
       // hacks last
@@ -357,6 +397,49 @@ namespace
   // picked (the tools are in the in-game menu's Settings too)
   std::map<std::string, Game> s_gamesCopy;
   const std::map<std::string, Game> *s_games = nullptr;
+
+  // The games copied from an NFS share for one game's play: <data>/cache/nfs-games, emptied as the shelf opens
+  std::string NfsCopyDir()
+  {
+    std::string root = s_romDir;
+    while (!root.empty() && root.back() == '/')
+      root.pop_back();
+    root = root.substr(0, root.find_last_of('/'));   // ROMs' parent: /data/supermodel
+    return root + "/cache/nfs-games";
+  }
+
+  void EmptyNfsCopyDir()
+  {
+    const std::string dir = NfsCopyDir();
+    int removed = 0;
+    if (DIR *d = opendir(dir.c_str()))
+    {
+      while (dirent *e = readdir(d))
+        if (e->d_name[0] != '.' && remove((dir + "/" + e->d_name).c_str()) == 0)
+          removed++;
+      closedir(d);
+    }
+    if (removed)
+      printf("[station] %d games copied from the NFS share for the last game removed from %s\n", removed, dir.c_str());
+  }
+
+  bool CopyLocalFile(const std::string &from, const std::string &to)
+  {
+    FILE *in = fopen(from.c_str(), "rb");
+    if (!in)
+      return false;
+    FILE *out = fopen(to.c_str(), "wb");
+    bool ok = out != nullptr;
+    static char buf[1 << 20];
+    for (size_t n; ok && (n = fread(buf, 1, sizeof(buf), in)) > 0;)
+      ok = fwrite(buf, 1, n, out) == n;
+    fclose(in);
+    if (out && fclose(out) != 0)
+      ok = false;
+    if (!ok)
+      remove(to.c_str());
+    return ok;
+  }
 
   // Clear all NVRAM: every .nv file in the NVRAM folder
   const char *ClearNVRAM()
@@ -694,6 +777,7 @@ namespace PS5Station
       s_gamesCopy = games;
       s_games = &s_gamesCopy;
     }
+    EmptyNfsCopyDir();   // the last game's copies from a share
     printf("[station] opening the shelf: %s%s%s, %zu known games\n", romDir.c_str(), s_nfsShare.empty() ? "" : " and ",
            s_nfsShare.c_str(), games.size());
     char path[1024] = {};
@@ -706,8 +790,12 @@ namespace PS5Station
     *rom = path;
     if (rom->compare(0, 5, "/nfs/") == 0)
     {
-      // on one of the shelf's NFS shares: copied into the ROMs folder through
-      // the shelf's own NFS client, with the parent set beside it (clones)
+      // on one of the shelf's NFS shares: copied for this game only into a
+      // folder of its own (removed as the shelf next opens: nothing of the
+      // share's is kept on the console), through the shelf's own NFS client,
+      // with the parent set beside it (clones)
+      const std::string tempDir = NfsCopyDir();
+      mkdir(tempDir.c_str(), 0777);
       const std::string dir = rom->substr(0, rom->find_last_of('/'));
       const std::string file = rom->substr(rom->find_last_of('/') + 1);
       std::vector<std::string> files = { file };
@@ -735,7 +823,7 @@ namespace PS5Station
           return true;
         }
         auto copy = std::make_shared<Copy>();
-        const std::string from = dir + "/" + files[i], to = romDir + "/" + files[i];
+        const std::string from = dir + "/" + files[i], to = tempDir + "/" + files[i];
         printf("[station] copying %s to %s\n", from.c_str(), to.c_str());
         s_copyBusy = true;
         std::thread([copy, from, to]() {
@@ -790,7 +878,12 @@ namespace PS5Station
         char why[512];
         snprintf(why, sizeof(why), "%s", copy->why);
         if (!ok && i > 0 && strncmp(why, "not found", 9) == 0)
-          continue;   // no parent set on the share: the game may not need it
+        {
+          // no parent set on the share: the console's own, if it has it (copied beside the game, where Supermodel
+          // looks), else the game may not need it
+          CopyLocalFile(romDir + "/" + files[i], to);
+          continue;
+        }
         if (!ok)
         {
           *error = "Could not copy " + files[i] + " from the NFS share: " + why;
@@ -798,8 +891,8 @@ namespace PS5Station
           return true;
         }
       }
-      *rom = romDir + "/" + file;
-      printf("[station] %s copied from the share to %s\n", file.c_str(), rom->c_str());
+      *rom = tempDir + "/" + file;
+      printf("[station] %s copied from the share to %s (for this game only)\n", file.c_str(), rom->c_str());
     }
     return true;
   }

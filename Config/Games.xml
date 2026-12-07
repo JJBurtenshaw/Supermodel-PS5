@@ -51,7 +51,7 @@
       </region>
       <!-- TGP program (MAME marks this dump as bad) -->
       <region name="tgp_program" stride="1" chunk_size="1">
-        <file offset="0" name="315-5711.bin" crc32="0x6A21F304" size="0x2000" />
+        <file offset="0" name="315-5711.bin" size="0x2000" />
       </region>
       <region name="geo_5571" stride="1" chunk_size="1">
         <file offset="0" name="315-5571.bin" crc32="0x1233DB2A" size="0x2000" />
@@ -130,7 +130,7 @@
       </region>
       <!-- TGP program (MAME marks this dump as bad) -->
       <region name="tgp_program" stride="1" chunk_size="1">
-        <file offset="0" name="315-5711.bin" crc32="0x6A21F304" size="0x2000" />
+        <file offset="0" name="315-5711.bin" size="0x2000" />
       </region>
       <region name="geo_5571" stride="1" chunk_size="1">
         <file offset="0" name="315-5571.bin" crc32="0x1233DB2A" size="0x2000" />
@@ -219,7 +219,7 @@
       </region>
       <!-- TGP program (MAME marks this dump as bad) -->
       <region name="tgp_program" stride="1" chunk_size="1">
-        <file offset="0" name="315-5711.bin" crc32="0x6A21F304" size="0x2000" />
+        <file offset="0" name="315-5711.bin" size="0x2000" />
       </region>
       <region name="geo_5571" stride="1" chunk_size="1">
         <file offset="0" name="315-5571.bin" crc32="0x1233DB2A" size="0x2000" />
@@ -519,7 +519,7 @@
       </region>
       <!-- TGP program (MAME marks this dump as bad) -->
       <region name="tgp_program" stride="1" chunk_size="1">
-        <file offset="0" name="315-5711.bin" crc32="0x6A21F304" size="0x2000" />
+        <file offset="0" name="315-5711.bin" size="0x2000" />
       </region>
       <region name="geo_5571" stride="1" chunk_size="1">
         <file offset="0" name="315-5571.bin" crc32="0x1233DB2A" size="0x2000" />
