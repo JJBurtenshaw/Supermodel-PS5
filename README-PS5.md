@@ -32,7 +32,7 @@ port, kept for reference.
 
 ## Playing
 
-- {L3} + {R3}: the game menu (save states, insert coin, buttons, screenshot, settings, quit to shelf).
+- L3 + R3: the game menu (save states, insert coin, buttons, screenshot, settings, quit to shelf).
 - Free play is on by default: Start puts a coin in first.
 - Settings > Controls > Region: the country Model 3 games keep in their NVRAM (USA by default).
 - Settings > Library > Hide games that don't work: on by default (Power Sled, NetMerc).
