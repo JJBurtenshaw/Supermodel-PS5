@@ -38,12 +38,19 @@ NFS share), in a `media/` folder in the ROMs folder or the one above it:
 
 - `media/screenshottitle/` (Skraper's title screens), then `media/titlescreens/`, `media/titles/`,
   `media/screenshot/`, `media/screenshots/`, `media/snap/`, `media/snaps/`
-- named after the ROM set (`doa.png`, `doa.jpg`), or after the game's title with each character
-  that isn't a letter or digit as `_` (`Dead_or_Alive.png`, `Spider_Man__The_Videogame.png`)
+- named after the ROM set (`doa.png`, `doa.jpg`), after the game's title with each character that
+  isn't a letter or digit as `_` (`Dead_or_Alive.png`, `Spider_Man__The_Videogame.png`), or as the
+  game menu's Just save it names them (`doa-20261207-183512.png`; with several, the newest)
 
-A picture you take in a game (game menu > Screenshot > Use on the shelf) is kept on the console as
-`/data/supermodel/covers/custom/<Title_Name>.png`. Copy those files to `media/screenshottitle/` on
-the share as they are, and every console using the share shows them.
+The gameplay picture in Details is looked for the same way in `media/screenshot/` (then `media/screenshots/`,
+`media/snap/`).
+
+Pictures taken in a game (game menu > Screenshot) are kept on the console under those names: Use on
+the shelf in `/data/supermodel/covers/custom/<Title_Name>.png`, Use in Details in
+`/data/supermodel/art/snaps/<set>.png`, Just save it in `/data/supermodel/Screenshots/`. Copy them to
+the share's `media/screenshottitle/` and `media/screenshot/` as they are, and every console using the
+share shows them. (Supermodel's own screenshot key writes `Screenshot_<date>.bmp`, which names no
+game: those can't be matched.)
 
 ## Playing
 
