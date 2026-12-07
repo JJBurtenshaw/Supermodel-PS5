@@ -1032,7 +1032,7 @@ static CInputs *videoInputs = NULL;
 #ifdef SUPERMODEL_PS5_MENU
 static const Game *s_menuGame = nullptr;   // the running game, for the menu's title
 static bool s_ps5ChangeGame = false;       // Supermodel() returned for "Change game"
-static bool s_ps5TestControls = false;     // in a test menu: D-pad down is Service, Cross is Test
+static bool s_ps5TestControls = false;     // in a test menu: D-pad down is Service (D-pad up held is Test)
 #ifdef SUPERMODEL_PS5_VULKAN
 static bool s_ps5FromShelf = false;        // games are picked on StubStation's shelf ("Launch SS")
 #endif
@@ -1097,7 +1097,7 @@ static void PS5VkGameOverlay()
     snprintf(corner, sizeof(corner), "%.1f fps   %u dropped", f.fps, f.dropped);
   }
   if (s_ps5TestControls)   // the test menu's buttons, while they're on
-    snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, Cross selects. To leave, choose Leave test menu in the L3+R3 menu.");
+    snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, hold D-pad up 2 s to select.");
   unsigned crosshairs = videoInputs ? (s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3) : 0;
   CInputs *in = videoInputs;
   PS5Menu::Crosshair c[2];
@@ -1622,12 +1622,46 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     // from the in-game menu's Test menu
     if (!PS5Menu::IsOpen() && !paused && PS5Menu::TouchpadGesture() == 1)
       coinFrames = 8;
-    if (s_ps5TestControls && !paused)
+    // The board's Test button: D-pad up held two seconds (once a hold). It
+    // turns on the test menu's controls too, where D-pad down is Service (the
+    // next item); they go off after 20 s without D-pad up or down
+    if (!paused)
     {
-      if (PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN))
-        Inputs->service[0]->value = 1;
-      if (PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_A))
-        Inputs->test[0]->value = 1;
+      static uint32_t s_upSince = 0, s_testUsed = 0;
+      static bool s_upFired = false;
+      const uint32_t now = SDL_GetTicks();
+      const bool up = PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_DPAD_UP);
+      const bool down = PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+      if (up)
+      {
+        if (!s_upSince)
+          s_upSince = now ? now : 1;
+        if (!s_upFired && now - s_upSince >= 2000)
+        {
+          s_upFired = true;
+          testFrames = 8;
+          if (!s_ps5TestControls)
+            printf("[ps5-pad] test controls on\n");
+          s_ps5TestControls = true;
+        }
+      }
+      else
+      {
+        s_upSince = 0;
+        s_upFired = false;
+      }
+      if (s_ps5TestControls)
+      {
+        if (up || down)
+          s_testUsed = now;
+        if (down)
+          Inputs->service[0]->value = 1;
+        if (now - s_testUsed > 20000)
+        {
+          s_ps5TestControls = false;
+          printf("[ps5-pad] test controls off\n");
+        }
+      }
     }
     // "Insert coin": coin 1 held for a few frames of play
     if (coinFrames && !paused)
