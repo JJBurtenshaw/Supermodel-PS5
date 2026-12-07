@@ -1076,6 +1076,15 @@ static void ListButtons(ButtonsHost *h)
     // the fishing games' Cast and Select are buttons; their rod, stick and reel aren't
     if (id == "FishingCast" || id == "FishingSelect")
       skipped = false;
+    // the gear lever's positions are directions, as is anything on a stick or
+    // the D-pad: buttons only (L2 and R2 are buttons here)
+    if (id.rfind("GearShift", 0) == 0 && id != "GearShiftUp" && id != "GearShiftDown")
+      skipped = true;
+    {
+      const std::string m = in->GetMapping() ? in->GetMapping() : "";
+      if (m.find("POV") != std::string::npos || m.find("XAXIS") != std::string::npos || m.find("YAXIS") != std::string::npos)
+        skipped = true;
+    }
     if (!skipped)
       h->list.push_back(in);
   }
