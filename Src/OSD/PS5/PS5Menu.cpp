@@ -1217,6 +1217,10 @@ static std::string KnownNfsFolder(const PS5Menu::Sources &src)
   return folder;
 }
 
+// The address offered when a share is first typed in (none is set by default): a Synology NAS's first volume, as the
+// shelf's (StubStation's settings_screen.c)
+static const char *const kNfsShareSuggestion = "nfs://192.168.1.171/volume1/STORAGE/";
+
 std::string PS5Menu::NfsRomFolderURL(const Sources &src)
 {
   if (src.source != "nfs" && src.source != "both")
@@ -1380,7 +1384,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
     PS5Ini::SetGlobal(src.iniPath, { { "ROMSource", source } });
     if (source != "local")
     {
-      std::string url = nfsURL.empty() ? std::string("nfs://") : nfsURL;
+      std::string url = nfsURL.empty() ? std::string(kNfsShareSuggestion) : nfsURL;
       if (EditText("NFS share", "nfs://server/export/folder/  (for a Synology: nfs://<NAS address>/volume1/<shared folder>/)", &url))
       {
         nfsURL = url;
@@ -1781,7 +1785,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
     if (editShare)
     {
       editShare = false;
-      std::string url = nfsURL.empty() ? std::string("nfs://") : nfsURL;
+      std::string url = nfsURL.empty() ? std::string(kNfsShareSuggestion) : nfsURL;
       if (EditText("NFS share", "nfs://server/export/folder/  (for a Synology: nfs://<NAS address>/volume1/<shared folder>/)", &url) && url != nfsURL)
       {
         nfsURL = url;
@@ -2119,7 +2123,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
     if (editShare)
     {
       editShare = false;
-      std::string url = nfsURL.empty() ? std::string("nfs://") : nfsURL;
+      std::string url = nfsURL.empty() ? std::string(kNfsShareSuggestion) : nfsURL;
       if (EditText("NFS share", "nfs://server/export/folder/  (for a Synology: nfs://<NAS address>/volume1/<shared folder>/)", &url) && url != nfsURL)
       {
         nfsURL = url;
