@@ -156,7 +156,7 @@ namespace
     { "Display", "Timing", "Frame rate", "The arcade's own 57.524 Hz, or 60 Hz. Used from the next game start.", "RefreshRate", Kind::FrameRate, FRAME_RATES, 2, 0 },
     { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
     { "Display", nullptr, "Show frame rate", "The frame rate and dropped frames in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
-    { "Controls", "Arcade", "Free play", "Start puts a coin in first, in every game: no Insert coin needed. The game's own coin settings stay as they are.", "FreePlay", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", "Arcade", "Free play", "On by default. Start puts a coin in first, in every game: no Insert coin needed. The game's own coin settings stay as they are.", "FreePlay", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Light guns", "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },

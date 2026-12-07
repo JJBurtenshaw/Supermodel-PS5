@@ -2706,7 +2706,7 @@ Util::Config::Node DefaultConfig()
   config.Set("RefreshRate", 60.0f, "Video", 0.0f, 0.0f, { 57.524f, 60.f });
   SetLabels("RefreshRate", { "57.524 Hz (original hardware)", "60 Hz" });
   config.Set("ShowFrameRate", false, "Video");
-  config.Set("FreePlay", false, "Core");   // PS5: Start with no credit puts a coin in first
+  config.Set("FreePlay", true, "Core");   // PS5: Start puts a coin in first (on unless turned off)
   #ifdef SUPERMODEL_PS5
   config.Set("Crosshairs", int(1), "Video", 0, 0, { 0,1,2,3 });   // no light gun on a PS5: player 1's aim shown
 #else
