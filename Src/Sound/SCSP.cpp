@@ -384,8 +384,11 @@ static DWORD SCSP_Step(_SLOT *slot, int plfo)
 }
 
 
+unsigned g_scspKeyOns = 0;   // PS5 port: key-ons, for the sound check line ([ps5-snd], SoundBoard.cpp)
+
 void SCSP_StartSlot(_SLOT *slot)
 {
+	++g_scspKeyOns;
 	UINT32 start_offset;
 
 	slot->active = 1;

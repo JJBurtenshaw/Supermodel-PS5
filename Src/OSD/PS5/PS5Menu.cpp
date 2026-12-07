@@ -18,6 +18,7 @@
 #include <cerrno>
 
 #include <algorithm>
+#include <cfloat>
 #include <map>
 #include <cctype>
 #include <cstdio>
@@ -64,6 +65,20 @@ namespace
   std::string s_status;
   float s_refreshChoice = 0.0f;   // frame rate shown in Settings (0: not read yet)
   uint32_t s_statusUntil = 0;
+
+  // Messages over the game in the Station's style (its toasts): a pill at
+  // the bottom in the shelf's theme (SetLook), sliding up and fading out
+  ImFont *s_lookFont = nullptr;
+  std::string s_lookFontPath;
+  uint32_t s_lookPill = 0xf0202430, s_lookText = 0xffffffff, s_lookFocus = 0xff4da3ff;
+  std::string s_toast;
+  uint32_t s_toastStart = 0, s_toastUntil = 0;
+
+  ImU32 FromARGB(uint32_t c, float alpha = 1.0f)
+  {
+    const unsigned a = (unsigned) (((c >> 24) & 0xff) * alpha);
+    return IM_COL32((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, a);
+  }
 
   enum class Page { Main, Settings, ConfirmQuit };
   Page s_page = Page::Main;
@@ -2237,20 +2252,89 @@ void PS5Menu::Draw(const Context &ctx)
   EndFrame();
 }
 
+void PS5Menu::SetLook(const std::string &font, uint32_t pill, uint32_t text, uint32_t focus)
+{
+  s_lookPill = pill;
+  s_lookText = text;
+  s_lookFocus = focus;
+  if (!s_ready || font.empty())
+    return;
+  // (outside a frame: the backend makes the atlas's textures as they are needed)
+  ImFontConfig cfg;
+  cfg.OversampleH = 2;
+  ImFont *f = font == s_lookFontPath ? s_lookFont : ImGui::GetIO().Fonts->AddFontFromFileTTF(font.c_str(), 26.0f, &cfg);
+  if (f)
+  {
+    s_lookFont = f;
+    s_lookFontPath = font;
+    ImGui::GetIO().FontDefault = f;   // the questions and status screens too
+  }
+  else
+    printf("[ps5-menu] theme font %s won't load: messages keep the menu's\n", font.c_str());
+  // their colours: the theme's
+  auto col = [](uint32_t c, float a) {
+    return ImVec4(((c >> 16) & 0xff) / 255.0f, ((c >> 8) & 0xff) / 255.0f, (c & 0xff) / 255.0f, a);
+  };
+  ImGuiStyle &style = ImGui::GetStyle();
+  style.WindowRounding = 24.0f;
+  style.FrameRounding = 12.0f;
+  style.Colors[ImGuiCol_WindowBg] = col(pill, 0.96f);
+  style.Colors[ImGuiCol_Text] = col(text, 1.0f);
+  style.Colors[ImGuiCol_TextDisabled] = col(text, 0.6f);
+  style.Colors[ImGuiCol_Header] = col(focus, 0.35f);
+  style.Colors[ImGuiCol_HeaderHovered] = col(focus, 0.55f);
+  style.Colors[ImGuiCol_HeaderActive] = col(focus, 0.75f);
+  style.Colors[ImGuiCol_NavCursor] = col(focus, 1.0f);
+  style.Colors[ImGuiCol_PlotHistogram] = col(focus, 1.0f);
+}
+
+void PS5Menu::Notify(const std::string &text)
+{
+  s_toast = text;
+  s_toastStart = SDL_GetTicks();
+  s_toastUntil = s_toastStart + 3000;
+}
+
 void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw, float vh, const char *corner)
 {
-  if (!s_ready || s_open || !(c[0].show || c[1].show || (corner && *corner)))
+  const uint32_t now = SDL_GetTicks();
+  const bool toast = !s_toast.empty() && now < s_toastUntil;
+  if (!s_ready || s_open || !(c[0].show || c[1].show || (corner && *corner) || toast))
     return;
 
   BeginFrame();
   ImGuiIO &io = ImGui::GetIO();
   ImDrawList *dl = ImGui::GetForegroundDrawList();
+  ImFont *font = s_lookFont ? s_lookFont : ImGui::GetFont();
+  const float scale = io.DisplaySize.y / 1080.0f;
   if (corner && *corner)
   {
-    const ImVec2 at(24.0f, 20.0f);
-    const ImVec2 size = ImGui::CalcTextSize(corner);
-    dl->AddRectFilled(ImVec2(at.x - 10, at.y - 6), ImVec2(at.x + size.x + 10, at.y + size.y + 6), IM_COL32(0, 0, 0, 160), 6.0f);
-    dl->AddText(at, IM_COL32(255, 255, 255, 255), corner);
+    // the frame rate or the test menu's hint: a small pill at the top left, in the theme
+    const float size = 24.0f * scale;
+    const ImVec2 at(32.0f * scale, 28.0f * scale);
+    const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, corner);
+    const float h = ts.y + 20.0f * scale;
+    dl->AddRectFilled(ImVec2(at.x - 18 * scale, at.y - 10 * scale), ImVec2(at.x + ts.x + 18 * scale, at.y - 10 * scale + h),
+                      FromARGB(s_lookPill), h * 0.5f);
+    dl->AddText(font, size, at, FromARGB(s_lookText), corner);
+  }
+  if (toast)
+  {
+    // the Station's toast: slides up in its first 150 ms, fades out in its last 300
+    const float shown = (now - s_toastStart) / 1000.0f, left = (s_toastUntil - now) / 1000.0f;
+    const float a = left < 0.3f ? left / 0.3f : 1.0f;
+    const float rise = shown < 0.15f ? (1.0f - shown / 0.15f) * 24.0f : 0.0f;
+    const float size = 26.0f * scale, h = 64.0f * scale;
+    const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, s_toast.c_str());
+    const float w = ts.x + 96.0f * scale;
+    const float x = (io.DisplaySize.x - w) * 0.5f, y = io.DisplaySize.y - (190.0f - rise) * scale;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), FromARGB(s_lookPill, a), h * 0.5f);
+    // its icon: an "i" in a ring of the accent
+    const ImVec2 ic(x + 36.0f * scale, y + h * 0.5f);
+    dl->AddCircle(ic, 13.0f * scale, FromARGB(s_lookFocus, a), 24, 2.5f * scale);
+    dl->AddRectFilled(ImVec2(ic.x - 1.5f * scale, ic.y - 2.0f * scale), ImVec2(ic.x + 1.5f * scale, ic.y + 7.0f * scale), FromARGB(s_lookFocus, a));
+    dl->AddCircleFilled(ImVec2(ic.x, ic.y - 6.5f * scale), 1.9f * scale, FromARGB(s_lookFocus, a));
+    dl->AddText(font, size, ImVec2(x + 62.0f * scale, y + (h - ts.y) * 0.5f), FromARGB(s_lookText, a), s_toast.c_str());
   }
   const float px = vx * io.DisplaySize.x, py = vy * io.DisplaySize.y;
   const float pw = vw * io.DisplaySize.x, ph = vh * io.DisplaySize.y;
@@ -2282,4 +2366,6 @@ void PS5Menu::SetStatus(const std::string &text)
 {
   s_status = text;
   s_statusUntil = SDL_GetTicks() + 4000;
+  if (!s_open)
+    Notify(text);   // over the game: the Station's toast
 }

@@ -1823,6 +1823,10 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           printf("[ps5-pad] %s: buttons back to the defaults\n", h->game->name.c_str());
         };
         const PS5Station::MenuResult r = PS5Station::Menu(host);
+        {
+          const PS5Station::Look look = PS5Station::GetLook();   // (its theme may have changed there)
+          PS5Menu::SetLook(look.fontRegular, look.pill, look.text, look.focus);
+        }
         switch (r.action)
         {
         case PS5Station::MenuAction::Quit:
@@ -3836,6 +3840,11 @@ int main(int argc, char **argv)
         GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
         if (!PS5Station::Run(sources(), loader.GetGames(), &s_runtime_config, &rom, &error))
           goto Exit;   // left the shelf: Supermodel quits
+        {
+          // the messages over the game in the shelf's look
+          const PS5Station::Look look = PS5Station::GetLook();
+          PS5Menu::SetLook(look.fontRegular, look.pill, look.text, look.focus);
+        }
         if (rom.empty())
           continue;   // not copied from the share: the error, then the shelf
       }

@@ -341,8 +341,14 @@ void CSoundBoard::SetMIDIOutCallback(std::function<void(UINT8)> callback)
 		SCSP_SetMidiOutCallback(nullptr, nullptr);
 }
 
+// PS5 port: a line every 10 seconds of sound, to tell a silent game's cause apart: commands from the main board
+// (MIDI bytes), voices started (key-ons), and the loudest sample of each output before the volume setting
+extern unsigned g_scspKeyOns;
+static unsigned s_midiBytes = 0;
+
 void CSoundBoard::WriteMIDIPort(UINT8 data)
 {
+	++s_midiBytes;
 	SCSP_MidiIn(data);
 	if (NULL != DSB)	// DSB receives all commands as well
 		DSB->SendCommand(data);
@@ -394,6 +400,25 @@ bool CSoundBoard::RunFrame(void)
 		memset(audioFR, 0, numSamples * sizeof(float));
 		memset(audioRL, 0, numSamples * sizeof(float));
 		memset(audioRR, 0, numSamples * sizeof(float));
+	}
+
+	{
+		static float peak[4];
+		static unsigned frames;
+		const float *const out[4] = { audioFL, audioFR, audioRL, audioRR };
+		for (int c = 0; c < 4; c++)
+			for (int i = 0; i < numSamples; i++)
+				peak[c] = std::max(peak[c], std::fabs(out[c][i]));
+		if (++frames >= 600)
+		{
+			printf("[ps5-snd] last 600 frames: %u MIDI bytes in, %u key-ons, peak FL %.0f FR %.0f RL %.0f RR %.0f\n",
+				s_midiBytes, g_scspKeyOns, peak[0], peak[1], peak[2], peak[3]);
+			s_midiBytes = 0;
+			g_scspKeyOns = 0;
+			frames = 0;
+			for (float &p : peak)
+				p = 0.0f;
+		}
 	}
 
 	// Compute sound volume as 

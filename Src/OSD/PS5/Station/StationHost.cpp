@@ -85,6 +85,13 @@ extern "C"
     EMBED_MENU_LOADED,
   };
   int station_embedded_menu(const EmbedMenu *menu);
+  typedef struct
+  {
+    char font_regular[512];
+    char font_bold[512];
+    uint32_t pill, text, focus;
+  } EmbedLook;
+  void station_embedded_look(EmbedLook *out);
 }
 
 namespace
@@ -636,6 +643,19 @@ namespace PS5Station
                : MenuAction::Resume;
     out.settingsChanged = s_settingsChanged;
     printf("[station] in-game menu: %d%s\n", r, out.settingsChanged ? ", settings changed" : "");
+    return out;
+  }
+
+  Look GetLook()
+  {
+    EmbedLook l;
+    station_embedded_look(&l);
+    Look out;
+    out.fontRegular = l.font_regular;
+    out.fontBold = l.font_bold;
+    out.pill = l.pill;
+    out.text = l.text;
+    out.focus = l.focus;
     return out;
   }
 }

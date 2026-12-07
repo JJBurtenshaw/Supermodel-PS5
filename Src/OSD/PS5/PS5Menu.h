@@ -117,8 +117,14 @@ namespace PS5Menu
   void DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw, float vh, const char *corner);
   // The action chosen in the last Draw(), once.
   Action TakeAction();
-  // A line shown at the bottom of the menu (e.g. "State saved").
+  // A line shown at the bottom of the menu (e.g. "State saved"); over the
+  // game, a message (Notify).
   void SetStatus(const std::string &text);
+  // A message over the game for a few seconds, as the Station shows its own
+  // (a pill at the bottom), in the look SetLook gives: the shelf theme's
+  // font (a .ttf path) and its colours (0xAARRGGBB)
+  void Notify(const std::string &text);
+  void SetLook(const std::string &font, uint32_t pill, uint32_t text, uint32_t focus);
 }
 
 #endif

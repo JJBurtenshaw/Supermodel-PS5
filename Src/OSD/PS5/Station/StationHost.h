@@ -59,4 +59,14 @@ namespace PS5Station
     bool settingsChanged = false;   // a setting was changed: the renderers are made again
   };
   MenuResult Menu(const MenuHost &host);
+
+  // The shelf's look (its theme's fonts and colours, 0xAARRGGBB), for the
+  // host's messages over a game in the Station's style; empty fonts before
+  // the shelf has run
+  struct Look
+  {
+    std::string fontRegular, fontBold;
+    uint32_t pill = 0xf0202430, text = 0xffffffff, focus = 0xff4da3ff;
+  };
+  Look GetLook();
 }
