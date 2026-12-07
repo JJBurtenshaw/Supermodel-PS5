@@ -51,6 +51,9 @@ namespace PS5Station
     void (*buttonSet)(int index, int choice, void *user) = nullptr;
     void (*buttonsReset)(void *user) = nullptr;
     void *user = nullptr;
+    // where the game's picture is in frame (its letterbox around it): the
+    // in-game menu's Screenshot keeps only the picture
+    int gameX = 0, gameY = 0, gameW = 0, gameH = 0;
   };
   enum class MenuAction { Resume, Quit, Coin, Test };
   struct MenuResult

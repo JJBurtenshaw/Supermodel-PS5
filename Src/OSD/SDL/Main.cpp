@@ -1786,6 +1786,13 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           printf("[ps5-menu] the game's picture wasn't kept: the menu shows over black\n");
         host.saveStates = Emu->SupportsSaveStates();
         host.inTest = s_ps5TestControls;
+        if (totalXRes && totalYRes)
+        {
+          host.gameX = int(uint64_t(xOffset) * host.width / totalXRes);
+          host.gameY = int(uint64_t(yOffset) * host.height / totalYRes);
+          host.gameW = int(uint64_t(xRes) * host.width / totalXRes);
+          host.gameH = int(uint64_t(yRes) * host.height / totalYRes);
+        }
         ButtonsHost buttons;
         buttons.emu = Emu;
         buttons.inputs = Inputs;
