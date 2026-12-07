@@ -478,13 +478,18 @@ namespace
   const char *ApplyRegionToSaved(int pick)
   {
     static const char *const keys[] = { nullptr, "usa", "export", "japan", "australia", "korea" };
-    static char note[96];
+    // whole sentences, one per country, for the shelf's translations
+    static const char *const done[] = { nullptr, "Region set to USA for all saved games",
+                                        "Region set to Export (world) for all saved games",
+                                        "Region set to Japan for all saved games",
+                                        "Region set to Australia for all saved games",
+                                        "Region set to Korea for all saved games" };
     if (pick <= 0 || pick >= int(sizeof(keys) / sizeof(keys[0])))
       return "Region is set to each game's own: nothing to apply";
     if (!s_games)
       return nullptr;
     const std::string dir = FileSystemPath::GetPath(FileSystemPath::NVRAM);
-    int changed = 0;
+    int saved = 0, changed = 0, failed = 0;   // the covered games with an NVRAM file; set now; left unset
     for (const auto &g : *s_games)
     {
       if (g.second.platform != Game::PLATFORM_MODEL3 ||
@@ -495,6 +500,7 @@ namespace
       FILE *f = fopen(path.c_str(), "rb");
       if (!f)
         continue;
+      saved++;
       std::vector<uint8_t> file;
       uint8_t buf[65536];
       for (size_t n; (n = fread(buf, 1, sizeof(buf), f)) > 0;)
@@ -519,29 +525,44 @@ namespace
         at += len;
       }
       if (!eeprom || !backup)
+      {
+        failed++;
+        printf("[station] Apply region: %s's NVRAM file has no EEPROM or backup RAM block\n", g.first.c_str());
         continue;
+      }
       uint16_t words[64];
       memcpy(words, &file[eeprom], sizeof(words));
       NvramSettings::Selection selection;
       selection.values[static_cast<unsigned>(NvramSettings::Setting::Country)] = keys[pick];
-      if (NvramSettings::Apply(g.second, words, &file[backup], 0x20000, selection) != NvramSettings::ApplyResult::Changed)
-        continue;
-      memcpy(&file[eeprom], words, sizeof(words));
-      if (FILE *out = fopen(path.c_str(), "wb"))
+      const NvramSettings::ApplyResult result = NvramSettings::Apply(g.second, words, &file[backup], 0x20000, selection);
+      if (result == NvramSettings::ApplyResult::Unchanged)
+        continue;   // already set to it
+      if (result != NvramSettings::ApplyResult::Changed)
       {
-        const bool ok = fwrite(file.data(), 1, file.size(), out) == file.size();
-        fclose(out);
-        if (ok)
-        {
-          changed++;
-          printf("[station] Apply region: %s set to %s\n", g.first.c_str(), keys[pick]);
-        }
+        failed++;
+        printf("[station] Apply region: %s's settings could not be read\n", g.first.c_str());
+        continue;
       }
+      memcpy(&file[eeprom], words, sizeof(words));
+      FILE *out = fopen(path.c_str(), "wb");
+      bool ok = out != nullptr;
+      if (out)
+      {
+        ok = fwrite(file.data(), 1, file.size(), out) == file.size();
+        ok = fclose(out) == 0 && ok;
+      }
+      if (ok)
+        changed++;
+      else
+        failed++;
+      printf("[station] Apply region: %s %s %s\n", g.first.c_str(), ok ? "set to" : "could not be saved with", keys[pick]);
     }
-    if (!changed)
-      return "The saved games already had that region (or none saved yet)";
-    snprintf(note, sizeof(note), "Region applied to %d saved games", changed);
-    return note;
+    printf("[station] Apply region %s: %d saved games, %d changed, %d not\n", keys[pick], saved, changed, failed);
+    if (!saved)
+      return "No saved games yet: each game gets the region as it starts";
+    if (failed)
+      return "Some saved games could not be set to that region (the log names them)";
+    return done[pick];
   }
 
   void SaveSetting(const char *key, const std::string &value)
