@@ -2177,16 +2177,23 @@ bool PS5Menu::TogglePressed()
 
 int PS5Menu::TouchpadGesture()
 {
-  // a press, once let go (the test menu is in the in-game menu, not on a hold)
-  static bool s_down = false;
-  if (AnyControllerButton(SDL_CONTROLLER_BUTTON_TOUCHPAD))
+  // a press, once let go (the test menu is in the in-game menu, not on a
+  // hold): the pad's number, 1-4 (its JOYn), or 0
+  static bool s_down[4] = {};
+  const int pads = std::min(SDL_NumJoysticks(), 4);
+  for (int j = 0; j < 4; j++)
   {
-    s_down = true;
-    return 0;
+    SDL_GameController *gc = j < pads ? SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j)) : nullptr;
+    const bool down = gc && SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_TOUCHPAD);
+    if (down)
+      s_down[j] = true;
+    else if (s_down[j])
+    {
+      s_down[j] = false;
+      return j + 1;
+    }
   }
-  const bool tap = s_down;
-  s_down = false;
-  return tap ? 1 : 0;
+  return 0;
 }
 
 bool PS5Menu::PadButton(SDL_GameControllerButton b)

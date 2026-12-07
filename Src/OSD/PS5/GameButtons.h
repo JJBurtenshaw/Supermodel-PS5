@@ -118,20 +118,38 @@ namespace PS5GameButtons
     return nullptr;
   }
 
-  // Player 2's input of a player 1 button (the same control on the second
-  // pad), or nullptr
-  inline const char *PlayerTwo(const std::string &id)
+  // Player n's input (2-4) of a player 1 button: the same control on pad n
+  // ("" when the button has none for that player)
+  inline std::string OtherPlayer(const std::string &id, int player)
   {
+    static const char *const players[] = { "Punch", "Kick", "Guard", "Escape" };
+    for (const char *p : players)
+      if (id == p)
+        return id + char('0' + player);
     static const char *const pairs[][2] =
     {
-      { "Punch", "Punch2" }, { "Kick", "Kick2" }, { "Guard", "Guard2" }, { "Escape", "Escape2" },
       { "ShortPass", "ShortPass2" }, { "LongPass", "LongPass2" }, { "Shoot", "Shoot2" },
       { "AnalogJoyTrigger", "AnalogJoy2Trigger" }, { "AnalogJoyTrigger2", "AnalogJoy2Trigger2" },
     };
-    for (const auto &p : pairs)
-      if (id == p[0])
-        return p[1];
-    return nullptr;
+    if (player == 2)
+      for (const auto &p : pairs)
+        if (id == p[0])
+          return p[1];
+    return "";
+  }
+
+  // How many players the cabinet has (one pad each; their coins on the pads'
+  // touchpads): 4 for the System 32 brawlers, 3 for SegaSonic, else 2
+  inline int Players(const std::string &game, const std::string &parent)
+  {
+    for (const std::string &name : { game, parent })
+    {
+      if (ListHas("ga2 arabfgt spidman", name))
+        return 4;
+      if (name == "sonic")
+        return 3;
+    }
+    return 2;
   }
 }
 

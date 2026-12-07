@@ -183,6 +183,7 @@ private:
   CV25          m_v25;
   CProtectionBus m_protectionBus;
   bool          m_hasV25 = false;
+  bool          m_brawlers34 = false;   // Golden Axe 2, Arabian Fight, Spider-Man: players 3 and 4 on EXTRA1-3
   bool          m_has4Player = false;   // the 8255 with players 3 and 4 at C00060
   std::unique_ptr<CYM3438> m_ym[2];     // (the Multi 32 has one)
   CRF5C68       m_rf5c68;
