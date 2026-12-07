@@ -94,8 +94,8 @@ namespace PS5Menu
   // True once L3 and R3 have been held together for half a second (any
   // controller), or once per F10 press on a keyboard.
   bool TogglePressed();
-  // The touchpad: 1 once for a tap (let go within 0.6 s), 2 once when it has
-  // been held 0.8 s, else 0.
+  // The touchpad: once a pad's touchpad is pressed and let go, that pad's
+  // number (1-4, its JOYn), else 0.
   int TouchpadGesture();
   // A button held on any controller
   bool PadButton(SDL_GameControllerButton b);

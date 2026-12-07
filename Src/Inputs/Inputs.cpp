@@ -72,6 +72,11 @@ CInputs::CInputs(std::shared_ptr<CInputSystem> system)
 	start[1]           = AddSwitchInput("Start2",   "P2 Start",  Game::INPUT_COMMON, "NONE");
 	coin[0]            = AddSwitchInput("Coin1",    "P1 Coin",   Game::INPUT_COMMON, "NONE");
 	coin[1]            = AddSwitchInput("Coin2",    "P2 Coin",   Game::INPUT_COMMON, "NONE");
+	// players 3 and 4 (Golden Axe 2, Arabian Fight, Spider-Man, SegaSonic)
+	start[2]           = AddSwitchInput("Start3",   "P3 Start",  Game::INPUT_COMMON, "NONE");
+	start[3]           = AddSwitchInput("Start4",   "P4 Start",  Game::INPUT_COMMON, "NONE");
+	coin[2]            = AddSwitchInput("Coin3",    "P3 Coin",   Game::INPUT_COMMON, "NONE");
+	coin[3]            = AddSwitchInput("Coin4",    "P4 Coin",   Game::INPUT_COMMON, "NONE");
 	service[0]         = AddSwitchInput("ServiceA", "Service A", Game::INPUT_COMMON, "NONE");
 	service[1]         = AddSwitchInput("ServiceB", "Service B", Game::INPUT_COMMON, "NONE");
 	test[0]            = AddSwitchInput("TestA",    "Test A",    Game::INPUT_COMMON, "NONE");
@@ -86,6 +91,14 @@ CInputs::CInputs(std::shared_ptr<CInputSystem> system)
 	down[1]            = AddSwitchInput("JoyDown2",  "P2 Joystick Down",  Game::INPUT_JOYSTICK2, "NONE");
 	left[1]            = AddSwitchInput("JoyLeft2",  "P2 Joystick Left",  Game::INPUT_JOYSTICK2, "NONE");
 	right[1]           = AddSwitchInput("JoyRight2", "P2 Joystick Right", Game::INPUT_JOYSTICK2, "NONE");
+	up[2]              = AddSwitchInput("JoyUp3",    "P3 Joystick Up",    Game::INPUT_JOYSTICK2, "NONE");
+	down[2]            = AddSwitchInput("JoyDown3",  "P3 Joystick Down",  Game::INPUT_JOYSTICK2, "NONE");
+	left[2]            = AddSwitchInput("JoyLeft3",  "P3 Joystick Left",  Game::INPUT_JOYSTICK2, "NONE");
+	right[2]           = AddSwitchInput("JoyRight3", "P3 Joystick Right", Game::INPUT_JOYSTICK2, "NONE");
+	up[3]              = AddSwitchInput("JoyUp4",    "P4 Joystick Up",    Game::INPUT_JOYSTICK2, "NONE");
+	down[3]            = AddSwitchInput("JoyDown4",  "P4 Joystick Down",  Game::INPUT_JOYSTICK2, "NONE");
+	left[3]            = AddSwitchInput("JoyLeft4",  "P4 Joystick Left",  Game::INPUT_JOYSTICK2, "NONE");
+	right[3]           = AddSwitchInput("JoyRight4", "P4 Joystick Right", Game::INPUT_JOYSTICK2, "NONE");
 
 	// Fighting Game Buttons
 	punch[0]           = AddSwitchInput("Punch",   "P1 Punch",  Game::INPUT_FIGHTING, "NONE");
@@ -96,6 +109,14 @@ CInputs::CInputs(std::shared_ptr<CInputSystem> system)
 	kick[1]            = AddSwitchInput("Kick2",   "P2 Kick",   Game::INPUT_FIGHTING, "NONE");
 	guard[1]           = AddSwitchInput("Guard2",  "P2 Guard",  Game::INPUT_FIGHTING, "NONE");
 	escape[1]          = AddSwitchInput("Escape2", "P2 Escape", Game::INPUT_FIGHTING, "NONE");
+	punch[2]           = AddSwitchInput("Punch3",  "P3 Punch",  Game::INPUT_FIGHTING, "NONE");
+	kick[2]            = AddSwitchInput("Kick3",   "P3 Kick",   Game::INPUT_FIGHTING, "NONE");
+	guard[2]           = AddSwitchInput("Guard3",  "P3 Guard",  Game::INPUT_FIGHTING, "NONE");
+	escape[2]          = AddSwitchInput("Escape3", "P3 Escape", Game::INPUT_FIGHTING, "NONE");
+	punch[3]           = AddSwitchInput("Punch4",  "P4 Punch",  Game::INPUT_FIGHTING, "NONE");
+	kick[3]            = AddSwitchInput("Kick4",   "P4 Kick",   Game::INPUT_FIGHTING, "NONE");
+	guard[3]           = AddSwitchInput("Guard4",  "P4 Guard",  Game::INPUT_FIGHTING, "NONE");
+	escape[3]          = AddSwitchInput("Escape4", "P4 Escape", Game::INPUT_FIGHTING, "NONE");
 
 	// Spikeout Buttons
 	shift              = AddSwitchInput("Shift",   "Shift", Game::INPUT_SPIKEOUT, "NONE");

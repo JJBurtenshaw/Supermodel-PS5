@@ -1412,6 +1412,18 @@ void CSystem32::UpdateInputs()
       (p == 0 ? p1 : p2) |= (sw(m_inputs->punch[p]) || sw(jump)) ? 0x01 : 0;
     }
     m_trackballAxisValid = true;
+    // player 3 (MAME's sonic ports): the third trackball, turned by the
+    // directions (the D-pad or the stick of pad 3); the button P1_A bit 2,
+    // coin 3 and start 3 the service port's bits 6 and 7
+    {
+      const int dx = (sw(m_inputs->right[2]) ? KEY_SPEED : 0) - (sw(m_inputs->left[2]) ? KEY_SPEED : 0);
+      const int dy = (sw(m_inputs->down[2]) ? KEY_SPEED : 0) - (sw(m_inputs->up[2]) ? KEY_SPEED : 0);
+      m_trackball[2].x = int16_t(m_trackball[2].x - dx);
+      m_trackball[2].y = int16_t(m_trackball[2].y + dy);
+      p1 |= sw(m_inputs->punch[2]) ? 0x04 : 0;
+      service12 |= sw(m_inputs->coin[2]) ? 0x40 : 0;
+      service12 |= sw(m_inputs->start[2]) ? 0x80 : 0;
+    }
   }
   else
   {
@@ -1540,15 +1552,42 @@ void CSystem32::UpdateInputs()
       m_analog[3] = 0;
     }
   }
+  if (m_brawlers34)
+  {
+    // Players 3 and 4 (MAME's ga2, arabfgt and spidman ports): EXTRA1 and
+    // EXTRA2 as P1_A, buttons 1-3 (Arabian Fight and Spider-Man: 1 and 2)
+    // and the joystick; start 3 and 4 EXTRA3 bits 0 and 1. The US sets'
+    // coins 3 and 4 on the service port's coin bits (below)
+    const uint8_t buttons = m_spidman || m_game.name.rfind("arabfgt", 0) == 0 || m_game.parent == "arabfgt" ? 0x03 : 0x07;
+    for (int p = 2; p < 4; p++)
+    {
+      uint8_t v = 0;
+      v |= sw(m_inputs->punch[p]) ? 0x01 : 0;
+      v |= sw(m_inputs->kick[p]) ? 0x02 : 0;
+      v |= sw(m_inputs->guard[p]) ? 0x04 : 0;
+      v &= buttons;
+      v |= sw(m_inputs->down[p]) ? 0x10 : 0;
+      v |= sw(m_inputs->up[p]) ? 0x20 : 0;
+      v |= sw(m_inputs->right[p]) ? 0x40 : 0;
+      v |= sw(m_inputs->left[p]) ? 0x80 : 0;
+      m_extraPorts[p - 2] = uint8_t(~v);
+    }
+    uint8_t extra3 = 0;
+    extra3 |= sw(m_inputs->start[2]) ? 0x01 : 0;
+    extra3 |= sw(m_inputs->start[3]) ? 0x02 : 0;
+    m_extraPorts[2] = uint8_t(~extra3);
+  }
   if (m_usCoins)
   {
     // the US sets (MAME's ga2u, arabfgtu, spidmanu ports): coins 1 and 2 on
     // EXTRA3 bits 3 and 2; the service port's coin bits are coins 3 and 4
     service12 &= ~0x0C;
+    service12 |= sw(m_inputs->coin[2]) ? 0x08 : 0;
+    service12 |= sw(m_inputs->coin[3]) ? 0x04 : 0;
     uint8_t extra3 = 0;
     extra3 |= sw(m_inputs->coin[0]) ? 0x08 : 0;
     extra3 |= sw(m_inputs->coin[1]) ? 0x04 : 0;
-    m_extraPorts[2] = uint8_t(~extra3);
+    m_extraPorts[2] &= uint8_t(~extra3);
   }
   m_inputPorts[0][0] = uint8_t(~p1);
   m_inputPorts[0][1] = uint8_t(~p2);
@@ -2264,6 +2303,8 @@ Result CSystem32::Init(const Game &game, const ROMSet &rom_set)
   if (m_dbzvrvsProtection)   // the analog board, nothing on the A/D converter (MAME: FF)
     std::fill(std::begin(m_analog), std::end(m_analog), uint8_t(0xFF));
   m_has4Player = m_hasV25 || brival || darkedge || harddunk || m_spidman;
+  for (const char *n : { "ga2", "arabfgt", "spidman" })
+    m_brawlers34 = m_brawlers34 || game.name == n || game.parent == n;
   m_brivalProtection = brival;
   m_darkedgeProtection = darkedge;
   // the trackball board (MAME's sega_system32_track) and SegaSonic's protection

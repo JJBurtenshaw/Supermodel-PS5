@@ -108,22 +108,22 @@ public:
 #endif
 
   // Common controls between all games
-  std::shared_ptr<CSwitchInput> coin[2];
-  std::shared_ptr<CSwitchInput> start[2];
+  std::shared_ptr<CSwitchInput> coin[4];   // players 1-4 (3 and 4: the System 32 brawlers)
+  std::shared_ptr<CSwitchInput> start[4];   // players 1-4 (3 and 4: the System 32 brawlers)
   std::shared_ptr<CSwitchInput> test[2];
   std::shared_ptr<CSwitchInput> service[2];
 
   // Joysticks (players 1 and 2)
-  std::shared_ptr<CSwitchInput> up[2];
-  std::shared_ptr<CSwitchInput> down[2];
-  std::shared_ptr<CSwitchInput> left[2];
-  std::shared_ptr<CSwitchInput> right[2];
+  std::shared_ptr<CSwitchInput> up[4];
+  std::shared_ptr<CSwitchInput> down[4];
+  std::shared_ptr<CSwitchInput> left[4];
+  std::shared_ptr<CSwitchInput> right[4];
 
   // Fighting game controls (players 1 and 2)
-  std::shared_ptr<CSwitchInput> punch[2];
-  std::shared_ptr<CSwitchInput> kick[2];
-  std::shared_ptr<CSwitchInput> guard[2];
-  std::shared_ptr<CSwitchInput> escape[2];
+  std::shared_ptr<CSwitchInput> punch[4];
+  std::shared_ptr<CSwitchInput> kick[4];
+  std::shared_ptr<CSwitchInput> guard[4];
+  std::shared_ptr<CSwitchInput> escape[4];
   
   // Spikeout controls
   std::shared_ptr<CSwitchInput> shift;

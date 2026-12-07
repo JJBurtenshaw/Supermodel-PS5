@@ -105,6 +105,7 @@ extern void PS5Crumb(const char *msg);
 #ifdef SUPERMODEL_PS5_MENU
 #include "OSD/PS5/PS5Menu.h"
 #include "OSD/PS5/PS5IniEdit.h"
+#include "OSD/PS5/GameButtons.h"
 #endif
 #include "DATFile.h"
 #include "SDLInputSystem.h"
@@ -142,7 +143,6 @@ extern void PS5Crumb(const char *msg);
 #include "OSD/PS5/Vulkan/VkModel3.h"
 #include "OSD/PS5/Vulkan/VkPresenter.h"
 #include "OSD/PS5/Station/StationHost.h"
-#include "OSD/PS5/GameButtons.h"
 #include "OSD/PS5/PS5Gyro.h"
 #endif
 #include "Gui.h"
@@ -1069,7 +1069,7 @@ static void ListButtons(ButtonsHost *h)
     if (!std::dynamic_pointer_cast<CSwitchInput>(in))
       continue;
     const std::string id = in->id, label = in->label ? in->label : "";
-    if (label.rfind("P2 ", 0) == 0)
+    if (label.rfind("P2 ", 0) == 0 || label.rfind("P3 ", 0) == 0 || label.rfind("P4 ", 0) == 0)
       continue;
     static const char *const skip[] = { "Start", "Coin", "Service", "Test", "Joy", "Trigger", "Offscreen", "Gun",
                                         "AnalogGun", "AnalogTrigger", "TwinJoy", "MagicalLever", "Fishing",
@@ -1533,6 +1533,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   // initialized again (which keeps its textures).
   bool menuPaused = false;
   unsigned coinFrames = 0;
+  int coinPlayer = 0;   // whose coin: the touchpad's pad (players 2-4 where the cabinet has them)
   unsigned testFrames = 0;
   unsigned screenshotFrames = 0;
 #ifdef SUPERMODEL_PS5_VULKAN
@@ -1752,8 +1753,15 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     // The touchpad inserts a coin. The board's test menu (D-pad down is
     // Service, the next item, and Cross is Test, select) is opened and left
     // from the in-game menu's Test menu
-    if (!PS5Menu::IsOpen() && !paused && PS5Menu::TouchpadGesture() == 1)
-      coinFrames = 8;
+    if (!PS5Menu::IsOpen() && !paused)
+    {
+      const int pad = PS5Menu::TouchpadGesture();   // 1-4, 0: none
+      if (pad)
+      {
+        coinFrames = 8;
+        coinPlayer = pad <= PS5GameButtons::Players(game.name, game.parent) ? pad - 1 : 0;
+      }
+    }
     // The board's Test button: D-pad up held a second (once a hold). It
     // turns on the test menu's controls too, where D-pad down is Service (the
     // next item); they go off after 20 s without D-pad up or down
@@ -1798,8 +1806,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     // "Insert coin": coin 1 held for a few frames of play
     if (coinFrames && !paused)
     {
-      Inputs->coin[0]->value = 1;
-      coinFrames--;
+      Inputs->coin[coinPlayer]->value = 1;
+      if (--coinFrames == 0)
+        coinPlayer = 0;
     }
     // "Test menu": the Test button held for a few frames of play
     if (testFrames && !paused)
@@ -1899,17 +1908,19 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           std::vector<std::pair<std::string, std::string>> saved =
             { { std::string("Input") + h->list[i]->id, std::string("\"") + kPadMappings[choice] + "\"" } };
           printf("[ps5-pad] %s: %s = %s\n", h->game->name.c_str(), h->list[i]->id, kPadMappings[choice]);
-          // player 2's same button, on the second pad
-          const char *p2 = PS5GameButtons::PlayerTwo(h->list[i]->id);
-          std::shared_ptr<CInput> in2 = p2 ? (*h->inputs)[p2] : nullptr;
-          if (in2 && (in2->gameFlags & h->game->inputs))
+          // the other players' same button, on their pads
+          for (int player = 2; player <= 4; player++)
           {
+            const std::string other = PS5GameButtons::OtherPlayer(h->list[i]->id, player);
+            std::shared_ptr<CInput> in2 = other.empty() ? nullptr : (*h->inputs)[other.c_str()];
+            if (!in2 || !(in2->gameFlags & h->game->inputs))
+              continue;
             std::string m = kPadMappings[choice];
             if (m.rfind("JOY1_", 0) == 0)
-              m.replace(3, 1, "2");
+              m[3] = char('0' + player);
             in2->SetMapping(m.c_str());
-            saved.push_back({ std::string("Input") + p2, "\"" + m + "\"" });
-            printf("[ps5-pad] %s: %s = %s\n", h->game->name.c_str(), p2, m.c_str());
+            saved.push_back({ "Input" + other, "\"" + m + "\"" });
+            printf("[ps5-pad] %s: %s = %s\n", h->game->name.c_str(), other.c_str(), m.c_str());
           }
           PS5Ini::SetSection(s_buttonsPath, h->game->name, saved);
         };
