@@ -1209,12 +1209,13 @@ static void PS5VkGameOverlay()
 {
   if (PS5Menu::IsOpen() || !totalXRes || !totalYRes)
     return;
-  // the frame rate and the game's dropped frames (Show frame rate)
+  // the frame rate (Show frame rate). Not the dropped frames: they come as a game starts and loads, not as it plays
+  // (the log still counts them)
   char corner[96] = "";
   if (s_runtime_config["ShowFrameRate"].ValueAs<bool>())
   {
     PS5VkVideo::GameFrames f = PS5VkVideo::TakeGameFrames();
-    snprintf(corner, sizeof(corner), "%.1f fps   %u dropped", f.fps, f.dropped);
+    snprintf(corner, sizeof(corner), "%.1f fps", f.fps);
   }
   // the test menu's buttons, for 5 s after they come on
   static bool testShown = false;

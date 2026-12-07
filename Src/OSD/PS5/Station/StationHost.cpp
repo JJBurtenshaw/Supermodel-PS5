@@ -165,7 +165,7 @@ namespace
     { "Display", nullptr, "CRT colours", "The colours of an arcade monitor of the time.", "CRTcolors", Kind::Choice, CRT, N(CRT), 0 },
     { "Display", "Timing", "Frame rate", "The arcade's own 57.524 Hz, or 60 Hz. Used from the next game start.", "RefreshRate", Kind::FrameRate, FRAME_RATES, 2, 0 },
     { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
-    { "Display", nullptr, "Show frame rate", "The frame rate and dropped frames in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
+    { "Display", nullptr, "Show frame rate", "The frame rate in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Arcade", "Help when a game starts", "The buttons, shown at the bottom left as each game starts: L3 + R3 held for the menu, the touchpad for a coin, Options for Start. How long it stays, or Off.", "GameHelpTime", Kind::HelpTime, HELP_TIMES, N(HELP_TIMES), 0 },
     { "Controls", nullptr, "Region", "The country set in the Model 3 games that keep it in their settings (Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others): written there as each starts. A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
     { "Controls", nullptr, "Apply region to saved games", "Writes the Region above into the saved settings of every game it covers now, not only as each starts.", "", Kind::ApplyRegion, APPLY, 1, 0 },
