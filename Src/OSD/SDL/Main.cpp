@@ -1178,7 +1178,13 @@ static void PS5VkGameOverlay()
     PS5VkVideo::GameFrames f = PS5VkVideo::TakeGameFrames();
     snprintf(corner, sizeof(corner), "%.1f fps   %u dropped", f.fps, f.dropped);
   }
-  if (s_ps5TestControls)   // the test menu's buttons, while they're on
+  // the test menu's buttons, for 5 s after they come on
+  static bool testShown = false;
+  static std::chrono::steady_clock::time_point testSince;
+  if (s_ps5TestControls && !testShown)
+    testSince = std::chrono::steady_clock::now();
+  testShown = s_ps5TestControls;
+  if (s_ps5TestControls && std::chrono::steady_clock::now() - testSince < std::chrono::seconds(5))
     snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, hold D-pad up 1 s to select.");
   unsigned crosshairs = videoInputs ? (s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3) : 0;
   CInputs *in = videoInputs;
