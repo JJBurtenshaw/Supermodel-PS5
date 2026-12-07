@@ -54,12 +54,34 @@ extern "C"
     int rank;
     char board[32];
   } EmbedGame;
+  typedef struct
+  {
+    const char *game_path;
+    const uint8_t *frame;
+    int width, height;
+    bool save_states;
+    bool (*save_state)(const char *path, void *user);
+    bool (*load_state)(const char *path, void *user);
+    void (*reset)(void *user);
+    void *user;
+  } EmbedMenu;
+  enum
+  {
+    EMBED_MENU_RESUME,
+    EMBED_MENU_QUIT,
+    EMBED_MENU_COIN,
+    EMBED_MENU_TEST,
+    EMBED_MENU_LOADED,
+  };
+  int station_embedded_menu(const EmbedMenu *menu);
 }
 
 namespace
 {
   std::string s_romDir;
   std::string s_nfsShare;                         // nfs://server/export/ROM folder, or ""
+  std::string s_shelfPath;   // the path of the game picked last, as the shelf knows it
+  bool s_settingsChanged;    // a host setting was changed (in the in-game menu)
   // a game as the shelf shows it: one game for all its sets (its parent and
   // clones of the same title), its versions offered as it starts
   struct ShelfGame
@@ -338,6 +360,7 @@ extern "C"
       return nullptr;
     const HostSetting &h = SETTINGS[index];
     Util::Config::Node &cfg = *s_config;
+    s_settingsChanged = true;
     switch (h.kind)
     {
     case Kind::Bool:
@@ -445,6 +468,8 @@ namespace PS5Station
            s_nfsShare.c_str(), games.size());
     char path[1024] = {};
     const int picked = station_embedded_run(path, sizeof(path));
+    if (picked)
+      s_shelfPath = path;
     printf("[station] %s%s\n", picked ? "picked " : "left the shelf", picked ? path : "");
     if (!picked)
       return false;
@@ -497,5 +522,32 @@ namespace PS5Station
       printf("[station] %s copied from the share to %s\n", file.c_str(), rom->c_str());
     }
     return true;
+  }
+}
+
+namespace PS5Station
+{
+  MenuResult Menu(const MenuHost &host)
+  {
+    MenuResult out;
+    EmbedMenu m = {};
+    m.game_path = s_shelfPath.c_str();
+    m.frame = host.frame.empty() ? nullptr : host.frame.data();
+    m.width = host.width;
+    m.height = host.height;
+    m.save_states = host.saveStates;
+    m.save_state = host.saveState;
+    m.load_state = host.loadState;
+    m.reset = host.reset;
+    m.user = host.user;
+    s_settingsChanged = false;
+    const int r = station_embedded_menu(&m);
+    out.action = r == EMBED_MENU_QUIT ? MenuAction::Quit
+               : r == EMBED_MENU_COIN ? MenuAction::Coin
+               : r == EMBED_MENU_TEST ? MenuAction::Test
+               : MenuAction::Resume;
+    out.settingsChanged = s_settingsChanged;
+    printf("[station] in-game menu: %d%s\n", r, out.settingsChanged ? ", settings changed" : "");
+    return out;
   }
 }

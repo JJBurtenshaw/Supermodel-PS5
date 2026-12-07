@@ -952,7 +952,7 @@ bool CVulkanContext::BeginFrame()
 	//
 	// The busy check means a rapid burst of requests is throttled instead of queueing up joins: the
 	// capture stays pending and is picked up when the slot next comes round.
-	if (m_screenshotPendingSlot == (int32_t)m_frame && !m_screenshotBusy)
+	if (m_screenshotPendingSlot == (int32_t)m_frame && !m_screenshotBusy && !m_screenshotPath.empty())
 		WriteScreenshot();
 #ifdef SUPERMODEL_PS5
 	CompleteImageDumps();
@@ -988,6 +988,38 @@ bool CVulkanContext::BeginFrame()
 		m_generation = m_generation; // recreated after present
 	return true;
 }
+
+#ifdef SUPERMODEL_PS5
+void CVulkanContext::RequestGrab()
+{
+	if (!m_swapTransferSrc || m_screenshotRequests > 0 || m_screenshotPendingSlot >= 0 || m_screenshotBusy)
+		return;
+	m_screenshotPath.clear();
+	m_screenshotRequests = 1;
+}
+
+bool CVulkanContext::TakeGrab(std::vector<uint8_t>& rgba, int& width, int& height)
+{
+	if (m_screenshotPendingSlot < 0 || !m_screenshotPath.empty() || !m_screenshotBuffer.mapped)
+		return false;
+	vkDeviceWaitIdle(m_device);
+	m_screenshotPendingSlot = -1;
+	width = (int)m_extent.width;
+	height = (int)m_extent.height;
+	const size_t pixels = (size_t)width * height;
+	const uint8_t* src = static_cast<const uint8_t*>(m_screenshotBuffer.mapped);
+	const bool swapRedBlue = (m_swapFormat == VK_FORMAT_B8G8R8A8_UNORM || m_swapFormat == VK_FORMAT_B8G8R8A8_SRGB);
+	rgba.resize(pixels * 4);
+	for (size_t i = 0; i < pixels; ++i)
+	{
+		rgba[i * 4 + 0] = swapRedBlue ? src[i * 4 + 2] : src[i * 4 + 0];
+		rgba[i * 4 + 1] = src[i * 4 + 1];
+		rgba[i * 4 + 2] = swapRedBlue ? src[i * 4 + 0] : src[i * 4 + 2];
+		rgba[i * 4 + 3] = 255;
+	}
+	return true;
+}
+#endif
 
 void CVulkanContext::RequestScreenshot(const std::string& path)
 {

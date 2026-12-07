@@ -452,6 +452,17 @@ bool RequestScreenshot(const std::string &path)
   return true;
 }
 
+void RequestGrab()
+{
+  if (S.open && S.context)
+    S.context->RequestGrab();
+}
+
+bool TakeGrab(std::vector<uint8_t> &rgba, int &width, int &height)
+{
+  return S.open && S.context && S.context->TakeGrab(rgba, width, height);
+}
+
 bool PresentRGBA(const uint32_t *pixels, int width, int height, int pitch, float aspect, bool smooth)
 {
   Picture p;

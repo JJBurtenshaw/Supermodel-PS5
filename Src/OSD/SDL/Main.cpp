@@ -835,14 +835,15 @@ static bool CheckSaveStatesSupported(IEmulator *Emu)
   return false;
 }
 
-static bool SaveState(IEmulator *Emu)
+static bool SaveState(IEmulator *Emu, std::string file_path = std::string())
 {
   if (!CheckSaveStatesSupported(Emu))
     return false;
 
   CBlockFile  SaveState;
 
-  std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::Saves) << Emu->GetGame().name << ".st" << s_saveSlot;
+  if (file_path.empty())
+    file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::Saves) << Emu->GetGame().name << ".st" << s_saveSlot;
   if (Result::OKAY != SaveState.Create(file_path, "Supermodel Save State", "Supermodel Version " + SupermodelVersion()))
   {
     ErrorLog("Unable to save state to '%s'.", file_path.c_str());
@@ -1403,6 +1404,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   unsigned coinFrames = 0;
   unsigned testFrames = 0;
   unsigned screenshotFrames = 0;
+#ifdef SUPERMODEL_PS5_VULKAN
+  int stationMenuWait = 0;   // L3+R3: frames drawn since the picture under the Station's menu was asked for
+#endif
   auto rebuildRenderers = [&]() -> bool
   {
     #ifdef SUPERMODEL_PS5_VULKAN
@@ -1524,6 +1528,26 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     // L3+R3 held: open or close the in-game menu, which pauses the game
     if (PS5Menu::TogglePressed())
     {
+#ifdef SUPERMODEL_PS5_VULKAN
+      // from the shelf: the Station's in-game menu, over the paused game's
+      // picture (kept from the next frame drawn, below)
+      if (s_ps5FromShelf && !PS5Menu::IsOpen())
+      {
+        if (!quit && !stationMenuWait)
+        {
+          if (!paused)
+          {
+            Emu->PauseThreads();
+            SetAudioEnabled(false);
+            paused = true;
+          }
+          menuPaused = true;
+          PS5Vk::RequestGrab();
+          stationMenuWait = 1;
+        }
+      }
+      else
+#endif
       if (PS5Menu::IsOpen())
         PS5Menu::Close();
       else if (!quit)
@@ -1582,7 +1606,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       break;
     }
     // Menu closed: resume once Cross/Circle are up, so the game does not see them
+#ifdef SUPERMODEL_PS5_VULKAN
+    if (menuPaused && !PS5Menu::IsOpen() && !quit && !stationMenuWait && PS5Menu::ButtonsReleased())
+#else
     if (menuPaused && !PS5Menu::IsOpen() && !quit && PS5Menu::ButtonsReleased())
+#endif
     {
       Emu->ResumeThreads();
       SetAudioEnabled(true);
@@ -1639,6 +1667,46 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       Emu->RenderFrame();
     else
       Emu->RunFrame();
+#ifdef SUPERMODEL_PS5_VULKAN
+    // The Station's in-game menu, once the game's picture is kept (or a few
+    // frames on without it): it shows until the player goes back to the game
+    if (stationMenuWait)
+    {
+      PS5Station::MenuHost host;
+      const bool grabbed = PS5Vk::TakeGrab(host.frame, host.width, host.height);
+      if (grabbed || ++stationMenuWait > 10)
+      {
+        stationMenuWait = 0;
+        if (!grabbed)
+          printf("[ps5-menu] the game's picture wasn't kept: the menu shows over black\n");
+        host.saveStates = Emu->SupportsSaveStates();
+        host.user = Emu;
+        host.saveState = [](const char *path, void *user) { return SaveState((IEmulator *)user, path); };
+        host.loadState = [](const char *path, void *user) { return LoadState((IEmulator *)user, path); };
+        host.reset = [](void *user) { ((IEmulator *)user)->Reset(); puts("Emulator reset."); };
+        const PS5Station::MenuResult r = PS5Station::Menu(host);
+        switch (r.action)
+        {
+        case PS5Station::MenuAction::Quit:
+          s_ps5ChangeGame = true;   // back to the shelf
+          quit = true;
+          break;
+        case PS5Station::MenuAction::Coin:
+          coinFrames = 8;
+          break;
+        case PS5Station::MenuAction::Test:
+          testFrames = 8;
+          s_ps5TestControls = true;
+          break;
+        case PS5Station::MenuAction::Resume:
+          break;
+        }
+        if (r.settingsChanged && !quit && !rebuildRenderers())
+          goto QuitError;
+        // resumed below once Cross and Circle are up (menuPaused)
+      }
+    }
+#endif
 #ifdef SUPERMODEL_PS5
     uint64_t ps5RunEnd = SDL_GetPerformanceCounter();
 #endif

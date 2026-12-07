@@ -126,6 +126,15 @@ public:
 	void RecordImageDump(VkCommandBuffer cmd, VkImage image, VkImageLayout layout, uint32_t width, uint32_t height,
 		bool bgra, const std::string& path);
 #endif
+#ifdef SUPERMODEL_PS5
+	/*
+	 * The picture on screen, for a menu drawn over it (the Station's in-game menu): the next frame
+	 * drawn is copied as a screenshot is, and TakeGrab() gives it as R, G, B, A bytes once it is
+	 * drawn (waiting for the GPU then: the game is paused). False until then.
+	 */
+	void RequestGrab();
+	bool TakeGrab(std::vector<uint8_t>& rgba, int& width, int& height);
+#endif
 	bool ScreenshotsAvailable() const { return m_swapTransferSrc; }
 	// Records the copy and the required layout transitions. Leaves the image back in
 	// COLOR_ATTACHMENT_OPTIMAL so the caller's transition to PRESENT_SRC still applies.
@@ -200,7 +209,7 @@ private:
 	bool m_geometryShader = false;   // (PS5) enabled for the Model 1/2 renderer
 	int m_screenshotRequests = 0;
 	int32_t m_screenshotPendingSlot = -1;    // frame slot holding an unread capture, -1 = none
-	std::string m_screenshotPath;
+	std::string m_screenshotPath;   // empty: a grab (RequestGrab), kept in memory
 	AllocatedBuffer m_screenshotBuffer;
 	VkDeviceSize m_screenshotSize = 0;
 	// Compression and file writing run here, off the main loop, so a capture cannot starve the audio.

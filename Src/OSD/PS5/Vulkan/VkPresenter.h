@@ -28,6 +28,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include <cstddef>
 #include <cstdint>
 
@@ -131,6 +132,11 @@ namespace PS5Vk
   // Saves the screen's next drawn frame as a PNG at path (on a worker thread).
   // False when the screen isn't open or its images can't be read back.
   bool RequestScreenshot(const std::string &path);
+
+  // The picture on screen for a menu drawn over it: the next frame drawn is
+  // kept, and TakeGrab gives it (R, G, B, A bytes) once it has been drawn.
+  void RequestGrab();
+  bool TakeGrab(std::vector<uint8_t> &rgba, int &width, int &height);
 
   // A frame the Model 3 renderer drew and presented (its BeginFrame was at
   // startedAt, a Clock() time): counted in TakeStats().

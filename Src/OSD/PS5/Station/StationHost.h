@@ -10,6 +10,8 @@
 
 #include <map>
 #include <string>
+#include <vector>
+#include <cstdint>
 
 #include "Game.h"
 #include "Util/NewConfig.h"
@@ -27,4 +29,26 @@ namespace PS5Station
   // changed in *config and saved to src.iniPath as the main menu does.
   bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
            std::string *rom, std::string *error);
+
+  // The in-game menu (L3+R3 held): the Station's, over the paused game's
+  // picture (frame: R, G, B, A bytes), until the player goes back to the game
+  // or leaves it. Save state, Load state and Reset call the host's functions
+  // while it shows.
+  struct MenuHost
+  {
+    std::vector<uint8_t> frame;
+    int width = 0, height = 0;
+    bool saveStates = false;
+    bool (*saveState)(const char *path, void *user) = nullptr;
+    bool (*loadState)(const char *path, void *user) = nullptr;
+    void (*reset)(void *user) = nullptr;
+    void *user = nullptr;
+  };
+  enum class MenuAction { Resume, Quit, Coin, Test };
+  struct MenuResult
+  {
+    MenuAction action = MenuAction::Resume;
+    bool settingsChanged = false;   // a setting was changed: the renderers are made again
+  };
+  MenuResult Menu(const MenuHost &host);
 }
