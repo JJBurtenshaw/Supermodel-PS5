@@ -52,6 +52,7 @@ extern "C"
     char maker[48];
     int year;
     int rank;
+    char board[32];
   } EmbedGame;
 }
 
@@ -63,7 +64,7 @@ namespace
   // clones of the same title), its versions offered as it starts
   struct ShelfGame
   {
-    std::string title, set, version, maker;
+    std::string title, set, version, maker, board;
     int year = 0, rank = 0;
   };
   std::map<std::string, ShelfGame> s_titles;     // zip name (no .zip) -> its game
@@ -115,8 +116,6 @@ namespace
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
     { "Sound", nullptr, "Music volume", "The music of the games with an MPEG board.", "MusicVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
-    { "System", "Supermodel", "Games from", "Where Supermodel looks for ROM sets: the PS5's ROMs folder, the NFS share, or both. Used the next time the shelf opens.", "ROMSource", Kind::Source, SOURCES, N(SOURCES), 0 },
-    { "System", nullptr, "Start in", "What Supermodel opens on: this shelf, or its game list.", "StartIn", Kind::StartIn, START_IN, N(START_IN), 0 },
   };
 
   // A title without what tells one cabinet or version from another: a
@@ -208,6 +207,11 @@ namespace
       s.set = r;
       s.maker = g.second.manufacturer;
       s.year = (int)g.second.year;
+      s.board = Game::SteppingName(g.second.stepping);
+      if (Game::IsPro1000Stepping(g.second.stepping))
+        s.board = "Real3D " + s.board;
+      else if (s.board == "Unknown")
+        s.board.clear();
       s.rank = g.first == main[r] ? 0 : g.second.parent.empty() ? 1 : 2;
       // the label: what this set's title adds ("Relay", "Plus", "Team Battle"), or its whole title, then the version
       std::string own = g.second.title, extra;
@@ -396,6 +400,7 @@ extern "C"
     snprintf(out->set, sizeof(out->set), "%s", g.set.c_str());
     snprintf(out->version, sizeof(out->version), "%s", g.version.c_str());
     snprintf(out->maker, sizeof(out->maker), "%s", g.maker.c_str());
+    snprintf(out->board, sizeof(out->board), "%s", g.board.c_str());
     out->year = g.year;
     out->rank = g.rank;
     return true;
@@ -427,7 +432,12 @@ namespace PS5Station
     {
       std::lock_guard<std::mutex> lock(s_titlesLock);
       s_romDir = romDir;
-      s_nfsShare = PS5Menu::NfsRomFolderURL(src);
+      // Supermodel.ini's NFS share, the shelf's own NFS shares setting's
+      // first one until it has its own (Settings > System > NFS shares)
+      PS5Menu::Sources nfsSrc = src;
+      if (nfsSrc.source.empty())
+        nfsSrc.source = "both";
+      s_nfsShare = PS5Menu::NfsRomFolderURL(nfsSrc);
       s_titles.clear();
       GroupGames(games);
     }

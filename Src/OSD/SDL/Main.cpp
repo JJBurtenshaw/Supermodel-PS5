@@ -3564,14 +3564,10 @@ int main(int argc, char **argv)
   bool showMainMenu;   // not initialised here: the gotos to Exit cross it
   showMainMenu = !rom_specified;   // at start; "Change game" goes straight to the game list
 #ifdef SUPERMODEL_PS5_VULKAN
-  // Supermodel starts on the shelf, once the games' source is chosen (the
-  // main menu asks at the first start), unless Options says the game list
-  if (!rom_specified && PS5Ini::GetGlobal(s_configFilePath, "StartIn") != "list" &&
-      !PS5Ini::GetGlobal(s_configFilePath, "ROMSource").empty())
-  {
-    s_ps5FromShelf = true;
-    showMainMenu = false;
-  }
+  // The shelf (StubStation's interface) is Supermodel's only menu: its games,
+  // its settings, and leaving it quits
+  s_ps5FromShelf = true;
+  showMainMenu = false;
 #endif
   for (bool firstGame = true; ; firstGame = false)
   {
@@ -3624,17 +3620,13 @@ int main(int argc, char **argv)
 #ifdef SUPERMODEL_PS5_VULKAN
       if (s_ps5FromShelf)
       {
-        // StubStation's shelf: a game picked there, or back to the main menu
+        // StubStation's shelf: a game picked there, or Supermodel quits
         if (!error.empty())
           PS5Menu::Ask("Could not start the game", error, { "Back to the shelf" });
         error.clear();
         GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
         if (!PS5Station::Run(sources(), loader.GetGames(), &s_runtime_config, &rom, &error))
-        {
-          s_ps5FromShelf = false;
-          showMainMenu = true;
-          continue;
-        }
+          goto Exit;   // left the shelf: Supermodel quits
         if (rom.empty())
           continue;   // not copied from the share: the error, then the shelf
       }
