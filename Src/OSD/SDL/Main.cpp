@@ -1132,6 +1132,36 @@ static void ApplyButtons(CInputs *inputs, const Game &game)
       printf("[ps5-pad] %s: %s = %s\n", game.name.c_str(), in->id, kv.second.c_str());
     }
   }
+  // Invert flight stick (the shelf's Settings > Controls): the flight and
+  // aiming games' stick up/down turned over (push forward to climb, pull back
+  // to dive, as a plane's), the pad's axes in their mappings with _INV
+  if (s_runtime_config["InvertStickY"].ValueAsDefault<bool>(false))
+  {
+    for (const char *id : { "AnalogJoyY", "AnalogJoy2Y" })
+    {
+      std::shared_ptr<CInput> in = (*inputs)[id];
+      if (!in || !(in->gameFlags & game.inputs) || !in->GetMapping())
+        continue;
+      std::string mapping = in->GetMapping(), out;
+      size_t from = 0;
+      while (from <= mapping.size())
+      {
+        size_t comma = mapping.find(',', from);
+        if (comma == std::string::npos)
+          comma = mapping.size();
+        std::string part = mapping.substr(from, comma - from);
+        const bool joy = part.rfind("JOY", 0) == 0;
+        if (joy && part.size() > 4 && part.compare(part.size() - 4, 4, "_INV") == 0)
+          part.resize(part.size() - 4);
+        else if (joy && part.size() > 5 && part.compare(part.size() - 5, 5, "YAXIS") == 0)
+          part += "_INV";
+        out += (out.empty() ? "" : ",") + part;
+        from = comma + 1;
+      }
+      in->SetMapping(out.c_str());
+      printf("[ps5-pad] %s: %s = %s (inverted)\n", game.name.c_str(), id, out.c_str());
+    }
+  }
 }
 #endif
 #endif
@@ -2764,6 +2794,7 @@ Util::Config::Node DefaultConfig()
   config.Set("ShowFrameRate", false, "Video");
   config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)
   config.Set("HideNotWorking", true, "Core");
+  config.Set("InvertStickY", false, "Core");   // PS5: the flight games' stick up/down turned over (ApplyButtons)
   config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)
   config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
   #ifdef SUPERMODEL_PS5
