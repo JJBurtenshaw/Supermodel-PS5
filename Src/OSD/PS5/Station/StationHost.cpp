@@ -22,6 +22,9 @@
 #include "OSD/PS5/PS5Gyro.h"
 #include "OSD/PS5/PS5IniEdit.h"
 #include "Util/NewConfig.h"
+#include "OSD/FileSystemPath.h"
+#include "Model3/NvramSettings.h"
+#include <dirent.h>
 
 extern "C"
 {
@@ -121,7 +124,7 @@ namespace
   Util::Config::Node *s_config = nullptr;
   std::string s_iniPath;
 
-  enum class Kind { Bool, Choice, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn };
+  enum class Kind { Bool, Choice, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn, ClearNVRAM, ApplyRegion };
   struct HostSetting
   {
     const char *tab, *group, *name, *help, *key;
@@ -132,6 +135,8 @@ namespace
   };
 
   const char *const OFF_ON[] = { "Off", "On" };
+  const char *const SURE[] = { "Sure" };     // an action done with {Cross} twice
+  const char *const APPLY[] = { "Apply" };   // an action done with {Cross}
   const char *const COUNTRIES[] = { "Each game's own", "USA", "Export", "Japan", "Australia", "Korea" };
   const char *const SUPERSAMPLING[] = { "Off (1080p)", "2x (4K)", "3x", "4x" };
   const char *const UPSCALING[] = { "Sharp pixels", "Biquintic", "Bilinear", "Bicubic" };
@@ -159,6 +164,8 @@ namespace
     { "Display", nullptr, "Show frame rate", "The frame rate and dropped frames in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Arcade", "Free play", "On by default. Start puts a coin in first, in every game: no Insert coin needed. The game's own coin settings stay as they are.", "FreePlay", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", nullptr, "Region", "The country set in the Model 3 games that keep it in their settings (Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others): written there as each starts. A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
+    { "Controls", nullptr, "Apply region to saved games", "Writes the Region above into the saved settings of every game it covers now, not only as each starts.", "", Kind::ApplyRegion, APPLY, 1, 0 },
+    { "Controls", nullptr, "Clear all NVRAM", "Deletes every game's saved settings and high scores (the NVRAM folder): each game starts as new, set up again by its own first start. {Cross}, then {Cross} again to be sure.", "", Kind::ClearNVRAM, SURE, 1, 0 },
     { "Controls", "Light guns", "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
@@ -326,6 +333,100 @@ namespace
     }
   }
 
+  const std::map<std::string, Game> *s_games = nullptr;   // the known games, for the NVRAM tools
+
+  // Clear all NVRAM: every .nv file in the NVRAM folder
+  const char *ClearNVRAM()
+  {
+    static char note[96];
+    const std::string dir = FileSystemPath::GetPath(FileSystemPath::NVRAM);
+    int removed = 0, failed = 0;
+    if (DIR *d = opendir(dir.c_str()))
+    {
+      while (dirent *e = readdir(d))
+      {
+        const std::string name = e->d_name;
+        if (name.size() > 3 && name.compare(name.size() - 3, 3, ".nv") == 0)
+          (remove((dir + name).c_str()) == 0 ? removed : failed)++;
+      }
+      closedir(d);
+    }
+    printf("[station] Clear all NVRAM: %d files removed from %s%s\n", removed, dir.c_str(), failed ? " (some could not be)" : "");
+    snprintf(note, sizeof(note), failed ? "NVRAM cleared: %d files (%d could not be)" : "NVRAM cleared: %d files", removed, failed);
+    return note;
+  }
+
+  // Apply region to saved games: the country written straight into each
+  // covered Model 3 game's NVRAM file (its EEPROM and backup RAM blocks)
+  const char *ApplyRegionToSaved(int pick)
+  {
+    static const char *const keys[] = { nullptr, "usa", "export", "japan", "australia", "korea" };
+    static char note[96];
+    if (pick <= 0 || pick >= int(sizeof(keys) / sizeof(keys[0])))
+      return "Region is set to each game's own: nothing to apply";
+    if (!s_games)
+      return nullptr;
+    const std::string dir = FileSystemPath::GetPath(FileSystemPath::NVRAM);
+    int changed = 0;
+    for (const auto &g : *s_games)
+    {
+      if (g.second.platform != Game::PLATFORM_MODEL3 ||
+          !NvramSettings::IsValueSupported(&g.second, NvramSettings::Setting::Country, keys[pick]) ||
+          NvramSettings::Detail::CountryExcluded(g.second))
+        continue;
+      const std::string path = dir + g.first + ".nv";
+      FILE *f = fopen(path.c_str(), "rb");
+      if (!f)
+        continue;
+      std::vector<uint8_t> file;
+      uint8_t buf[65536];
+      for (size_t n; (n = fread(buf, 1, sizeof(buf), f)) > 0;)
+        file.insert(file.end(), buf, buf + n);
+      fclose(f);
+      // the blocks: length, name and comment lengths, name, comment, data
+      size_t eeprom = 0, backup = 0;
+      for (size_t at = 0; at + 12 <= file.size();)
+      {
+        uint32_t len, nameLen, commentLen;
+        memcpy(&len, &file[at], 4);
+        memcpy(&nameLen, &file[at + 4], 4);
+        memcpy(&commentLen, &file[at + 8], 4);
+        if (len < 12 || at + len > file.size() || 12 + size_t(nameLen) + commentLen > len)
+          break;
+        const std::string name((const char *)&file[at + 12], nameLen ? nameLen - 1 : 0);
+        const size_t data = at + 12 + nameLen + commentLen;
+        if (name == "93C46" && data + 128 <= at + len)
+          eeprom = data;
+        else if (name == "Backup RAM" && data + 0x20000 <= at + len)
+          backup = data;
+        at += len;
+      }
+      if (!eeprom || !backup)
+        continue;
+      uint16_t words[64];
+      memcpy(words, &file[eeprom], sizeof(words));
+      NvramSettings::Selection selection;
+      selection.values[static_cast<unsigned>(NvramSettings::Setting::Country)] = keys[pick];
+      if (NvramSettings::Apply(g.second, words, &file[backup], 0x20000, selection) != NvramSettings::ApplyResult::Changed)
+        continue;
+      memcpy(&file[eeprom], words, sizeof(words));
+      if (FILE *out = fopen(path.c_str(), "wb"))
+      {
+        const bool ok = fwrite(file.data(), 1, file.size(), out) == file.size();
+        fclose(out);
+        if (ok)
+        {
+          changed++;
+          printf("[station] Apply region: %s set to %s\n", g.first.c_str(), keys[pick]);
+        }
+      }
+    }
+    snprintf(note, sizeof(note), changed ? "Region applied to %d saved games" : "The saved games already had that region%s", changed);
+    if (!changed)
+      snprintf(note, sizeof(note), "The saved games already had that region (or none saved yet)");
+    return note;
+  }
+
   void SaveSetting(const char *key, const std::string &value)
   {
     if (!PS5Ini::SetGlobal(s_iniPath, { { key, value } }))
@@ -423,6 +524,8 @@ extern "C"
       return v == "local" ? 1 : v == "nfs" ? 2 : 0;
     }
     case Kind::StartIn: return PS5Ini::GetGlobal(s_iniPath, h.key) == "list" ? 1 : 0;
+    case Kind::ClearNVRAM:
+    case Kind::ApplyRegion: return 0;
     }
     return 0;
   }
@@ -433,6 +536,10 @@ extern "C"
       return nullptr;
     const HostSetting &h = SETTINGS[index];
     Util::Config::Node &cfg = *s_config;
+    if (h.kind == Kind::ClearNVRAM)
+      return ClearNVRAM();
+    if (h.kind == Kind::ApplyRegion)
+      return ApplyRegionToSaved(cfg["NvramCountry"].ValueAs<int>());
     s_settingsChanged = true;
     switch (h.kind)
     {
@@ -470,6 +577,9 @@ extern "C"
       return "Games from: used the next time the shelf opens";
     case Kind::StartIn:
       SaveSetting(h.key, value ? "list" : "shelf");
+      return nullptr;
+    case Kind::ClearNVRAM:
+    case Kind::ApplyRegion:
       return nullptr;
     }
     return nullptr;
@@ -537,6 +647,7 @@ namespace PS5Station
       s_nfsShare = PS5Menu::NfsRomFolderURL(nfsSrc);
       s_titles.clear();
       GroupGames(games);
+      s_games = &games;
     }
     printf("[station] opening the shelf: %s%s%s, %zu known games\n", romDir.c_str(), s_nfsShare.empty() ? "" : " and ",
            s_nfsShare.c_str(), games.size());
