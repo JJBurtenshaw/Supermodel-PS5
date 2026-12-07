@@ -10,7 +10,8 @@
  *  2. Sends stdout/stderr to <root>/Log/console.txt (one file per launch,
  *     previous one kept as console.prev.txt) so console output can be fetched
  *     over FTP.
- *  3. Seeds <root>/Config with the default Games.xml, Music.xml and
+ *  3. Seeds <root>/Config with this version's Games.xml and Music.xml (the old
+ *     ones kept as .bak when they differ) and the
  *     Supermodel.ini shipped in the app (/app0/assets/Config) when they are missing.
  *  4. Reads arguments from <root>/args.txt (one per line or space separated,
  *     '#' starts a comment). Without a ROM there, Supermodel shows its ROM
@@ -24,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -212,6 +214,28 @@ static void CopyIfMissing(const std::string &from, const std::string &to)
   std::ifstream in(from, std::ios::binary);
   std::ofstream out(to, std::ios::binary);
   out << in.rdbuf();
+}
+
+// Games.xml and Music.xml: the shipped copy whenever it differs from the
+// installed one (a new version's game definitions); the old one kept as .bak
+static void CopyIfChanged(const std::string &from, const std::string &to)
+{
+  if (!IsFile(from))
+    return;
+  auto read = [](const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  const std::string shipped = read(from);
+  if (IsFile(to))
+  {
+    if (read(to) == shipped)
+      return;
+    rename(to.c_str(), (to + ".bak").c_str());
+    printf("[ps5] %s updated to this version's (the old one saved as .bak)\n", to.c_str());
+  }
+  std::ofstream out(to, std::ios::binary);
+  out << shipped;
 }
 
 static int IniVersion(const std::string &path)
@@ -459,7 +483,7 @@ int main(int, char **)
   mkdir(configDir.c_str(), 0777);
   mkdir((root + "/ROMs").c_str(), 0777);
   for (const char *name : { "Games.xml", "Music.xml" })
-    CopyIfMissing(std::string("/app0/assets/Config/") + name, configDir + "/" + name);
+    CopyIfChanged(std::string("/app0/assets/Config/") + name, configDir + "/" + name);
   // Supermodel.ini is replaced when the shipped copy has a newer
   // "; ps5-ini-version:" line; the old one is kept as Supermodel.ini.bak.
   {
