@@ -320,22 +320,29 @@ namespace PS5Station
       s_romDir = romDir;
       s_nfsShare = PS5Menu::NfsRomFolderURL(src);
       s_titles.clear();
-      // A game's sets: its parent and the clones with the parent's title
-      // (Scud Race's, not Scud Race Plus's), in Games.xml's order, the parent
-      // first. A clone of another name is a game of its own.
-      std::map<std::string, int> next;   // set -> sets so far
+      // A game's sets: every set with the same title (Games.xml's, without a
+      // version in brackets: Virtual-On Twin's Export, USA and Japan sets),
+      // whatever its parent; the parent sets first. A clone of another name
+      // (Scud Race Plus) is a game of its own.
       for (const auto &g : games)
       {
         ShelfGame s;
         s.title = g.second.title;
+        while (!s.title.empty() && s.title.back() == ' ')
+          s.title.pop_back();
+        if (!s.title.empty() && s.title.back() == ')')
+        {
+          size_t open = s.title.rfind(" (");
+          if (open != std::string::npos && open > 0)
+            s.title.resize(open);
+        }
         s.version = g.second.version;
         s.maker = g.second.manufacturer;
         s.year = (int)g.second.year;
-        const std::string &parent = g.second.parent;
-        auto p = parent.empty() ? games.end() : games.find(parent);
-        const bool sameAsParent = p != games.end() && p->second.title == g.second.title;
-        s.set = (sameAsParent ? parent : g.first) + "|" + g.second.title;
-        s.rank = sameAsParent ? 1 + next[s.set]++ : 0;
+        s.set.clear();
+        for (char c : s.title)
+          s.set += (char)tolower((unsigned char)c);
+        s.rank = g.second.parent.empty() ? 0 : 1;
         s_titles[g.first] = s;
       }
     }
