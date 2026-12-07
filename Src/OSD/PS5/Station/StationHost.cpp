@@ -176,6 +176,18 @@ namespace
       }
     }
     trim();
+    // later editions of a game, under it on the shelf (Spikeout's Final Edition)
+    static const char *const editions[] = { " Final Edition" };
+    for (const char *e : editions)
+    {
+      const size_t n = strlen(e);
+      if (t.size() > n && t.compare(t.size() - n, n, e) == 0)
+      {
+        t.resize(t.size() - n);
+        break;
+      }
+    }
+    trim();
     return t;
   }
 
@@ -228,7 +240,11 @@ namespace
       const std::string r = find(g.first);
       auto m = main.find(r);
       const bool parentless = g.second.parent.empty();
-      if (m == main.end() || (parentless && !games.at(m->second).parent.empty()))
+      // (among parent sets, one titled the group's own title first: Spikeout over its Final Edition)
+      const bool plain = BaseTitle(g.second.title) == g.second.title;
+      if (m == main.end() || (parentless && !games.at(m->second).parent.empty()) ||
+          (parentless && plain && games.at(m->second).parent.empty() &&
+           BaseTitle(games.at(m->second).title) != games.at(m->second).title))
         main[r] = g.first;
     }
     for (const auto &g : games)
