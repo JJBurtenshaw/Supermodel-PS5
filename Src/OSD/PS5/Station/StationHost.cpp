@@ -10,6 +10,9 @@
 #include <functional>
 #include <cstring>
 #include <mutex>
+#include <atomic>
+#include <memory>
+#include <thread>
 #include <cctype>
 #include <vector>
 #include <SDL.h>
@@ -83,6 +86,7 @@ namespace
   std::string s_nfsShare;                         // nfs://server/export/ROM folder, or ""
   std::string s_shelfPath;   // the path of the game picked last, as the shelf knows it
   bool s_settingsChanged;    // a host setting was changed (in the in-game menu)
+  std::atomic<bool> s_copyBusy{ false };   // a copy from the NFS share is still running (given up on, waiting)
   // a game as the shelf shows it: one game for all its sets (its parent and
   // clones of the same title), its versions offered as it starts
   struct ShelfGame
@@ -490,26 +494,76 @@ namespace PS5Station
         files.push_back(it->second.parent + ".zip");
       for (size_t i = 0; i < files.size(); i++)
       {
-        struct Progress
+        // copied on a thread of its own: the screen shows how far it is, and a
+        // share that stops answering can be given up on with Circle
+        struct Copy
         {
-          std::string name;
-          uint32_t last = 0;
-        } progress = { files[i] };
-        char why[512] = {};
-        const std::string to = romDir + "/" + files[i];
-        PS5Menu::ShowProgress("Copying from the NFS share", files[i], -1.0f);
-        bool ok = station_embedded_copy((dir + "/" + files[i]).c_str(), to.c_str(),
-          [](uint64_t done, uint64_t total, void *user) -> bool {
-            Progress *p = (Progress *)user;
-            uint32_t now = SDL_GetTicks();
-            if (now - p->last < 50)
-              return true;
-            p->last = now;
-            char line[256];
-            snprintf(line, sizeof(line), "%s: %.1f of %.1f MB", p->name.c_str(), double(done) / 1048576.0,
+          std::atomic<uint64_t> done{ 0 }, total{ 0 };
+          std::atomic<bool> stop{ false }, finished{ false };
+          bool ok = false;
+          char why[512] = {};
+        };
+        if (s_copyBusy)
+        {
+          *error = "The last copy from the NFS share is still waiting for the server. Try again in a moment.";
+          rom->clear();
+          return true;
+        }
+        auto copy = std::make_shared<Copy>();
+        const std::string from = dir + "/" + files[i], to = romDir + "/" + files[i];
+        printf("[station] copying %s to %s\n", from.c_str(), to.c_str());
+        s_copyBusy = true;
+        std::thread([copy, from, to]() {
+          copy->ok = station_embedded_copy(from.c_str(), to.c_str(),
+            [](uint64_t done, uint64_t total, void *user) -> bool {
+              Copy *c = (Copy *)user;
+              c->done = done;
+              c->total = total;
+              return !c->stop;
+            }, copy.get(), copy->why, sizeof(copy->why));
+          copy->finished = true;
+          s_copyBusy = false;
+        }).detach();
+        uint64_t lastDone = 0;
+        uint32_t lastMove = SDL_GetTicks();
+        bool cancelled = false;
+        while (!copy->finished)
+        {
+          const uint64_t done = copy->done, total = copy->total;
+          const uint32_t now = SDL_GetTicks();
+          if (done != lastDone)
+          {
+            lastDone = done;
+            lastMove = now;
+          }
+          const uint32_t still = (now - lastMove) / 1000;
+          char line[320];
+          if (total)
+            snprintf(line, sizeof(line), "%s: %.1f of %.1f MB", files[i].c_str(), double(done) / 1048576.0,
                      double(total) / 1048576.0);
-            return PS5Menu::ShowProgress("Copying from the NFS share", line, total ? float(double(done) / double(total)) : 0.0f);
-          }, &progress, why, sizeof(why));
+          else
+            snprintf(line, sizeof(line), "%s: starting", files[i].c_str());
+          std::string text = line;
+          if (still >= 5)
+            text += "\nNo data from the share for " + std::to_string(still) + " s. Hold Circle to give up.";
+          if (!PS5Menu::ShowProgress("Copying from the NFS share", text, total ? float(double(done) / double(total)) : -1.0f))
+          {
+            cancelled = true;
+            copy->stop = true;
+            break;
+          }
+          SDL_Delay(30);
+        }
+        if (cancelled)
+        {
+          printf("[station] copying %s given up after %.1f MB\n", files[i].c_str(), double(copy->done) / 1048576.0);
+          *error = "Copying " + files[i] + " from the NFS share was stopped.";
+          rom->clear();
+          return true;
+        }
+        const bool ok = copy->ok;
+        char why[512];
+        snprintf(why, sizeof(why), "%s", copy->why);
         if (!ok && i > 0 && strncmp(why, "not found", 9) == 0)
           continue;   // no parent set on the share: the game may not need it
         if (!ok)
