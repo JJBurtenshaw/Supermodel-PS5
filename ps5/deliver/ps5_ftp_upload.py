@@ -66,10 +66,13 @@ def main():
         with open(full, "rb") as fh:
             ftp.storbinary(f"STOR {rpath}", fh, blocksize=1 << 20)
         got = remote_size(ftp, rpath)
-        status = "ok" if got in (None, size) else f"SIZE MISMATCH (remote {got})"
+        # a signed executable (eboot.bin, .prx): the PS5's FTP server can report its decrypted size, which is larger
+        self_file = rel.lower().endswith((".bin", ".prx", ".sprx", ".self")) and got is not None and got > size
+        status = "ok" if got in (None, size) else "ok (server reports its decrypted size)" if self_file \
+            else f"SIZE MISMATCH (remote {got})"
         done += size
         print(f"  [{done*100//max(total,1):3d}%] {rel} {size} bytes {status}")
-        if got not in (None, size):
+        if got not in (None, size) and not self_file:
             sys.exit("Upload failed: size mismatch. Close the app on the PS5 and retry.")
     ftp.quit()
     print(f"Done. Installed to {target}. Launch it from the PS5 home screen.")
