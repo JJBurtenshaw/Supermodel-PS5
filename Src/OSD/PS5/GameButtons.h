@@ -1,0 +1,138 @@
+#ifndef INCLUDED_PS5_GAMEBUTTONS_H
+#define INCLUDED_PS5_GAMEBUTTONS_H
+
+// Each game's own names for its buttons, for the in-game menu's Buttons
+// screen. Supermodel shares one set of inputs between the games of an input
+// type ("fighting": Punch, Kick, Guard, Escape), but the boards read those
+// bits as each cabinet wired them: Dynamite Cop's third button is Jump, Dead or
+// Alive's are Hold, Punch, Kick, and most games have no fourth. The names come
+// from MAME's input ports (sega/model1.cpp, model2.cpp, segas32.cpp) and from
+// what this port's drivers read (Model1.cpp, Model2.cpp, System32.cpp). Where
+// MAME has no name for a button, it is "Button n".
+//
+// Name(): nullptr to keep the input's own name, "" for an input the game
+// doesn't read (left off the screen), or the cabinet's name.
+
+#include <cstring>
+#include <string>
+
+namespace PS5GameButtons
+{
+  struct Entry
+  {
+    const char *games;    // the sets, separated by spaces (clones listed too)
+    const char *buttons;  // "Id=Name;Id=Name": an empty name, a button the game doesn't read
+  };
+
+  static const Entry kEntries[] =
+  {
+    // ---- Model 1
+    { "vf", "Escape=" },
+    { "wingwar wingwaru wingwarj wingwar360", "AnalogJoyTrigger=Machine Gun;AnalogJoyTrigger2=Missile;AnalogJoyEvent=Smoke;AnalogJoyEvent2=" },
+    { "netmerc", "AnalogJoyTrigger=Trigger;AnalogJoyTrigger2=Thumb Button;AnalogJoyEvent=Headset Switch;AnalogJoyEvent2=" },
+    { "swa swaj", "AnalogJoyTrigger=Button 1;AnalogJoyTrigger2=Button 2;AnalogJoyEvent=Button 3;AnalogJoyEvent2=" },
+
+    // ---- Model 2: MAME's model2crx port set, 4 bits a player (Punch, Kick, Guard, Escape here)
+    { "vf2 vf2b vf2a vf2o fvipers fvipersb fvipersa lastbrnx lastbrnxu lastbrnxj", "Escape=" },
+    { "doa doaa doaab doaae doab", "Punch=Hold;Kick=Punch;Guard=Kick;Escape=" },
+    { "schamp sfight", "Guard=Barrier;Escape=" },
+    { "dynamcop dyndeka2 dynamcopb dyndeka2b dynamcopc", "Guard=Jump;Escape=" },
+    { "zerogun zeroguna zerogunaj zerogunj pltkids pltkidsa", "Punch=Button 1;Kick=Button 2;Guard=;Escape=" },
+    { "dynabb dynabb97", "Punch=Button 1;Kick=Button 2;Guard=Bat Swing;Escape=" },
+    { "hpyagu98 airwlkrs", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=" },
+    { "rascot2", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=Button 4" },
+    { "motoraid motoraiddx", "Guard=;Escape=" },
+    { "powsled powsledr powsledm", "Punch=Entry;Kick=Call;Guard=;Escape=Cancel Error" },
+    { "segawski", "Punch=Pitch Left;Kick=Pitch Right;Guard=Set;Escape=" },
+    { "topskatr topskatru topskatruo topskatrj", "Punch=Jump Front;Kick=Jump Tail;Guard=;Escape=" },
+    { "daytona daytonase daytona93 daytonas daytonat daytonata daytonam daytonagtx",
+      "VR1=View 1 (Red);VR2=View 2 (Blue);VR3=View 3 (Yellow);VR4=View 4 (Green)" },
+    { "srallyc srallycb srallycc srallycdx srallycdxa", "VR1=View Change;VR2=;VR3=;VR4=" },
+    { "indy500 indy500d indy500to stcc stccb stcca stcco sgt24h overrev overrevb overrevba",
+      "VR1=View 1;VR2=View 2;VR3=;VR4=" },
+    { "desert", "VR1=View 1 (Blue);VR2=View 2 (Green);VR3=View 3 (Red);VR4=;GearShiftUp=Shift;GearShiftDown=;"
+                "AnalogJoyTrigger=Machine Gun;AnalogJoyTrigger2=Cannon;AnalogJoyEvent=;AnalogJoyEvent2=" },
+    { "skytargt", "AnalogJoyTrigger=Machine Gun;AnalogJoyTrigger2=Missile;AnalogJoyEvent=;AnalogJoyEvent2=" },
+    { "waverunr", "ViewChange=View;AnalogJoyTrigger=;AnalogJoyTrigger2=;AnalogJoyEvent=;AnalogJoyEvent2=" },
+
+    // ---- Model 3
+    { "fvipers2 fvipers2o", "Escape=" },
+
+    // ---- System 32 and Multi 32: buttons 1-3 a player (Punch, Kick, Guard here)
+    { "ga2 ga2u ga2j", "Punch=Attack;Kick=Jump;Guard=Magic;Escape=" },
+    { "arabfgt arabfgtu arabfgtj spidman spidmanu spidmanj holo", "Punch=Button 1;Kick=Button 2;Guard=;Escape=" },
+    { "svf svfo svs jleague jleagueo dbzvrvs", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=" },
+    { "brival brivalj darkedge darkedgej harddunk harddunkj", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=Button 4" },
+    { "sonic sonicp", "Punch=Button;Kick=;Guard=;Escape=;AnalogJoyTrigger=;AnalogJoyTrigger2=;AnalogJoyEvent=;AnalogJoyEvent2=;"
+                      "AnalogJoy2Trigger=;AnalogJoy2Trigger2=" },
+    { "arescue arescueu arescuej", "AnalogJoyTrigger=Button 1;AnalogJoyTrigger2=Button 2;AnalogJoyEvent=;AnalogJoyEvent2=" },
+    { "radm radmu", "VR1=Light;VR2=Wiper;VR3=;VR4=" },
+    { "scross scrossa scrossu", "VR1=Attack;VR2=Wheelie;VR3=;VR4=" },
+    { "f1lap f1lapt f1lapj", "VR1=Overtake;VR2=;VR3=;VR4=" },
+    { "orunners orunnersu orunnersj", "VR1=Music;VR2=Music <<;VR3=Music >>;VR4=" },
+  };
+
+  inline bool ListHas(const char *list, const std::string &name)
+  {
+    const size_t n = name.size();
+    if (!n)
+      return false;
+    for (const char *p = list; *p; )
+    {
+      while (*p == ' ')
+        p++;
+      const char *end = p;
+      while (*end && *end != ' ')
+        end++;
+      if (size_t(end - p) == n && std::strncmp(p, name.c_str(), n) == 0)
+        return true;
+      p = end;
+    }
+    return false;
+  }
+
+  // The game's (or its parent's) name for the input `id`: nullptr when the
+  // table doesn't name it, "" when the game doesn't read it. `out` holds the name.
+  inline const char *Name(const std::string &game, const std::string &parent, const char *id, std::string &out)
+  {
+    const std::string key = std::string(id) + "=";
+    for (const std::string &name : { game, parent })
+      for (const Entry &e : kEntries)
+      {
+        if (!ListHas(e.games, name))
+          continue;
+        for (const char *p = e.buttons; *p; )
+        {
+          const char *end = std::strchr(p, ';');
+          if (!end)
+            end = p + std::strlen(p);
+          if (size_t(end - p) >= key.size() && std::strncmp(p, key.c_str(), key.size()) == 0)
+          {
+            out.assign(p + key.size(), end);
+            return out.c_str();
+          }
+          p = *end ? end + 1 : end;
+        }
+        return nullptr;   // the game's entry, without this button
+      }
+    return nullptr;
+  }
+
+  // Player 2's input of a player 1 button (the same control on the second
+  // pad), or nullptr
+  inline const char *PlayerTwo(const std::string &id)
+  {
+    static const char *const pairs[][2] =
+    {
+      { "Punch", "Punch2" }, { "Kick", "Kick2" }, { "Guard", "Guard2" }, { "Escape", "Escape2" },
+      { "ShortPass", "ShortPass2" }, { "LongPass", "LongPass2" }, { "Shoot", "Shoot2" },
+      { "AnalogJoyTrigger", "AnalogJoy2Trigger" }, { "AnalogJoyTrigger2", "AnalogJoy2Trigger2" },
+    };
+    for (const auto &p : pairs)
+      if (id == p[0])
+        return p[1];
+    return nullptr;
+  }
+}
+
+#endif

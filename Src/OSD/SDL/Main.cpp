@@ -142,6 +142,7 @@ extern void PS5Crumb(const char *msg);
 #include "OSD/PS5/Vulkan/VkModel3.h"
 #include "OSD/PS5/Vulkan/VkPresenter.h"
 #include "OSD/PS5/Station/StationHost.h"
+#include "OSD/PS5/GameButtons.h"
 #include "OSD/PS5/PS5Gyro.h"
 #endif
 #include "Gui.h"
@@ -1050,6 +1051,7 @@ struct ButtonsHost
   CInputs *inputs = nullptr;
   const Game *game = nullptr;
   std::vector<std::shared_ptr<CInput>> list;   // the game's player 1 buttons
+  std::vector<std::string> names;              // their names on the cabinet (GameButtons.h)
 };
 
 // The buttons of a game the player can change: player 1's switches of the
@@ -1058,6 +1060,7 @@ struct ButtonsHost
 static void ListButtons(ButtonsHost *h)
 {
   h->list.clear();
+  h->names.clear();
   for (unsigned i = 0; i < h->inputs->Count(); i++)
   {
     std::shared_ptr<CInput> in = (*h->inputs)[i];
@@ -1069,7 +1072,8 @@ static void ListButtons(ButtonsHost *h)
     if (label.rfind("P2 ", 0) == 0)
       continue;
     static const char *const skip[] = { "Start", "Coin", "Service", "Test", "Joy", "Trigger", "Offscreen", "Gun",
-                                        "AnalogGun", "AnalogTrigger", "TwinJoy", "MagicalLever", "Fishing" };
+                                        "AnalogGun", "AnalogTrigger", "TwinJoy", "MagicalLever", "Fishing",
+                                        "AnalogJoy2" };   // (player 2's: they follow player 1's)
     bool skipped = false;
     for (const char *p : skip)
       skipped = skipped || id.rfind(p, 0) == 0;
@@ -1085,8 +1089,17 @@ static void ListButtons(ButtonsHost *h)
       if (m.find("POV") != std::string::npos || m.find("XAXIS") != std::string::npos || m.find("YAXIS") != std::string::npos)
         skipped = true;
     }
-    if (!skipped)
-      h->list.push_back(in);
+    if (skipped)
+      continue;
+    // the cabinet's name for it, or none: a button the game doesn't read
+    std::string name;
+    const char *cabinet = PS5GameButtons::Name(h->game->name, h->game->parent, in->id, name);
+    if (cabinet && !*cabinet)
+      continue;
+    if (!cabinet)
+      name = label.rfind("P1 ", 0) == 0 ? label.substr(3) : label;
+    h->list.push_back(in);
+    h->names.push_back(name);
   }
 }
 
@@ -1870,10 +1883,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         host.buttonCount = [](void *user) { return int(((ButtonsHost *)user)->list.size()); };
         host.buttonName = [](int i, void *user) -> const char * {
           ButtonsHost *h = (ButtonsHost *)user;
-          if (i < 0 || i >= int(h->list.size()))
+          if (i < 0 || i >= int(h->names.size()))
             return "";
-          const char *label = h->list[i]->label;
-          return label && strncmp(label, "P1 ", 3) == 0 ? label + 3 : label;
+          return h->names[i].c_str();
         };
         host.buttonGet = [](int i, void *user) {
           ButtonsHost *h = (ButtonsHost *)user;
@@ -1884,9 +1896,22 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           if (i < 0 || i >= int(h->list.size()) || choice < 0 || choice >= int(sizeof(kPadMappings) / sizeof(kPadMappings[0])))
             return;
           h->list[i]->SetMapping(kPadMappings[choice]);
-          PS5Ini::SetSection(s_buttonsPath, h->game->name,
-                             { { std::string("Input") + h->list[i]->id, std::string("\"") + kPadMappings[choice] + "\"" } });
+          std::vector<std::pair<std::string, std::string>> saved =
+            { { std::string("Input") + h->list[i]->id, std::string("\"") + kPadMappings[choice] + "\"" } };
           printf("[ps5-pad] %s: %s = %s\n", h->game->name.c_str(), h->list[i]->id, kPadMappings[choice]);
+          // player 2's same button, on the second pad
+          const char *p2 = PS5GameButtons::PlayerTwo(h->list[i]->id);
+          std::shared_ptr<CInput> in2 = p2 ? (*h->inputs)[p2] : nullptr;
+          if (in2 && (in2->gameFlags & h->game->inputs))
+          {
+            std::string m = kPadMappings[choice];
+            if (m.rfind("JOY1_", 0) == 0)
+              m.replace(3, 1, "2");
+            in2->SetMapping(m.c_str());
+            saved.push_back({ std::string("Input") + p2, "\"" + m + "\"" });
+            printf("[ps5-pad] %s: %s = %s\n", h->game->name.c_str(), p2, m.c_str());
+          }
+          PS5Ini::SetSection(s_buttonsPath, h->game->name, saved);
         };
         host.buttonsReset = [](void *user) {
           ButtonsHost *h = (ButtonsHost *)user;
