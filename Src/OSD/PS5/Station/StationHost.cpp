@@ -309,6 +309,15 @@ namespace
       else
         join(t->second, g.first);
     }
+    // games kept under another of the same series (Rad Rally, the sequel, under Rad Mobile)
+    static const char *const under[][2] = { { "radr", "radm" } };
+    for (const auto &u : under)
+      if (games.count(u[0]) && games.count(u[1]))
+        join(u[1], u[0]);
+    std::set<std::string> series;   // those games' roots: their games in release order, as yearly editions
+    for (const auto &u : under)
+      if (games.count(u[1]))
+        series.insert(find(u[1]));
     // each group's main set: a parent set (no parent of its own), the first by name
     std::map<std::string, std::string> main;   // root -> main set
     for (const auto &g : games)
@@ -324,8 +333,9 @@ namespace
         main[r] = g.first;
     }
     // the set that heads its game whatever the data says: Power Sled's main unit, the only one that plays alone (the
-    // slave waits for it on the network)
-    for (const char *preferred : { "powsledm" })
+    // slave waits for it on the network), and Rad Mobile's USA set over
+    // the rest of its series
+    for (const char *preferred : { "powsledm", "radmu" })
       if (games.count(preferred))
         main[find(preferred)] = preferred;
     for (const auto &g : games)
@@ -347,8 +357,9 @@ namespace
       if (s.about.empty())
         s.about = PS5Station::GameAbout(title);
       s.rank = g.first == main[r] ? 0 : g.second.parent.empty() ? 1 : 2;
-      // a game's yearly editions in release order (Virtua Striker 2, '98, '99, '99.1), each with its USA set first
-      if (HasYearEditions(games, r, find))
+      // a game's yearly editions or sequels in release order (Virtua Striker 2, '98, '99, '99.1; Rad Mobile, Rad
+      // Rally), each with its USA set first
+      if (HasYearEditions(games, r, find) || series.count(r))
         s.rank += 30 * EditionIndex(games, r, find, g.second);
       // the set the shelf starts, of those on hand: a USA one, then an export
       // or world one, then Japan's (and the other markets'); prototypes and
