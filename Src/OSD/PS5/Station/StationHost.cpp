@@ -156,6 +156,7 @@ namespace
     { "Display", "Timing", "Frame rate", "The arcade's own 57.524 Hz, or 60 Hz. Used from the next game start.", "RefreshRate", Kind::FrameRate, FRAME_RATES, 2, 0 },
     { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
     { "Display", nullptr, "Show frame rate", "The frame rate and dropped frames in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", "Arcade", "Free play", "Start puts a coin in first, in every game: no Insert coin needed. The game's own coin settings stay as they are.", "FreePlay", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Light guns", "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
@@ -280,6 +281,31 @@ namespace
       if (s.about.empty())
         s.about = PS5Station::GameAbout(title);
       s.rank = g.first == main[r] ? 0 : g.second.parent.empty() ? 1 : 2;
+      // the set the shelf starts, of those on hand: a USA one, then an export
+      // or world one, then Japan's (and the other markets'); prototypes and
+      // hacks last
+      {
+        const std::string v = Lower(g.second.version + " " + g.second.title);
+        auto has = [&](const char *w) {
+          // a whole word: "us" is not in "bonus"
+          const std::string word(w);
+          for (size_t at = v.find(word); at != std::string::npos; at = v.find(word, at + 1))
+          {
+            const bool startOk = at == 0 || !isalnum((unsigned char)v[at - 1]);
+            const bool endOk = at + word.size() >= v.size() || !isalnum((unsigned char)v[at + word.size()]);
+            if (startOk && endOk)
+              return true;
+          }
+          return false;
+        };
+        int market = 1;
+        if (has("us") || has("usa"))
+          market = 0;
+        else if (has("japan") || has("asia") || has("korea") || has("taiwan") || has("hong kong"))
+          market = 2;
+        const bool odd = has("prototype") || has("hack") || has("location test") || has("bootleg");
+        s.rank += market * 3 + (odd ? 9 : 0);
+      }
       // the label: what this set's title adds ("Relay", "Plus", "Team Battle"), or its whole title, then the version
       std::string own = g.second.title, extra;
       if (own != title)
