@@ -268,7 +268,8 @@ namespace
         main[r] = g.first;
     }
     // the set that heads its game whatever the data says (MAME makes '99.1 the parent of Virtua Striker 2 '99)
-    for (const char *preferred : { "vs299" })
+    // (and Power Sled's main unit, the only one that plays alone: the slave waits for it on the network)
+    for (const char *preferred : { "vs299", "powsledm" })
       if (games.count(preferred))
         main[find(preferred)] = preferred;
     for (const auto &g : games)
@@ -312,7 +313,7 @@ namespace
           market = 0;
         else if (has("japan") || has("asia") || has("korea") || has("taiwan") || has("hong kong"))
           market = 2;
-        const bool odd = has("prototype") || has("hack") || has("location test") || has("bootleg");
+        const bool odd = g.first != main[r] && (has("prototype") || has("hack") || has("location test") || has("bootleg"));
         s.rank += market * 3 + (odd ? 9 : 0);
       }
       // the label: what this set's title adds ("Relay", "Plus", "Team Battle"), or its whole title, then the version
