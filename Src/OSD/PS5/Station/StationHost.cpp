@@ -169,8 +169,25 @@ namespace
     { "Controls", "Light guns", "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
+    { "Library", "Supermodel", "Hide games that don't work", "On by default. Leaves off the shelf the games that don't play in Supermodel yet: Power Sled (it waits for its other cabinets) and NetMerc.", "HideNotWorking", Kind::Bool, OFF_ON, 2, 0 },
     { "Sound", nullptr, "Music volume", "The music of the games with an MPEG board.", "MusicVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
   };
+
+  // The sets that don't play in Supermodel yet, off the shelf while Hide
+  // games that don't work is on: Power Sled (every unit waits on its
+  // network for the other cabinets: "RELAY: NG") and NetMerc
+  const char *const NOT_WORKING[] = { "powsled", "powsledr", "powsledm", "netmerc" };
+  bool s_gamesChanged = false;   // the shelf's games are listed again (embed_games_changed)
+
+  bool HiddenAsNotWorking(const std::string &set)
+  {
+    if (!s_config || !(*s_config)["HideNotWorking"].ValueAs<bool>())
+      return false;
+    for (const char *n : NOT_WORKING)
+      if (!strcasecmp(set.c_str(), n))
+        return true;
+    return false;
+  }
 
   // A title without what tells one cabinet or version from another: a
   // version in brackets, and a cabinet after " - " (Twin, DX, Twin/DX, Relay)
@@ -480,6 +497,13 @@ extern "C"
     return text;
   }
 
+  bool embed_games_changed(void)
+  {
+    const bool changed = s_gamesChanged;
+    s_gamesChanged = false;
+    return changed;
+  }
+
   const char *embed_nfs_share(void)
   {
     return s_nfsShare.c_str();
@@ -547,6 +571,8 @@ extern "C"
     case Kind::Bool:
       cfg.Get(h.key).SetValue(value != 0);
       SaveSetting(h.key, value ? "1" : "0");
+      if (!strcmp(h.key, "HideNotWorking"))
+        s_gamesChanged = true;
       return nullptr;
     case Kind::Choice:
       cfg.Get(h.key).SetValue(value + h.first);
@@ -600,7 +626,7 @@ extern "C"
       key.resize(key.size() - 4);
     std::lock_guard<std::mutex> lock(s_titlesLock);
     auto it = s_titles.find(key);
-    if (it == s_titles.end())
+    if (it == s_titles.end() || HiddenAsNotWorking(key))
       return false;
     const ShelfGame &g = it->second;
     snprintf(out->title, sizeof(out->title), "%s", g.title.c_str());

@@ -2741,8 +2741,9 @@ Util::Config::Node DefaultConfig()
   config.Set("RefreshRate", 60.0f, "Video", 0.0f, 0.0f, { 57.524f, 60.f });
   SetLabels("RefreshRate", { "57.524 Hz (original hardware)", "60 Hz" });
   config.Set("ShowFrameRate", false, "Video");
-  config.Set("FreePlay", true, "Core");
-  config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)   // PS5: Start puts a coin in first (on unless turned off)
+  config.Set("FreePlay", true, "Core");   // PS5: Start puts a coin in first (on unless turned off)
+  config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)
+  config.Set("HideNotWorking", true, "Core");   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
   #ifdef SUPERMODEL_PS5
   config.Set("Crosshairs", int(1), "Video", 0, 0, { 0,1,2,3 });   // no light gun on a PS5: player 1's aim shown
 #else
