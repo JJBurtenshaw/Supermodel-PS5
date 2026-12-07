@@ -820,7 +820,8 @@ void GameLoader::IdentifyGamesInZipArchive(
   }
 }
 
-void GameLoader::ChooseGameInZipArchive(std::string *chosen_game, bool *missing_parent_roms, const ZipArchive &zip, const std::string &zipfilename) const
+void GameLoader::ChooseGameInZipArchive(std::string *chosen_game, bool *missing_parent_roms, const ZipArchive &zip, const std::string &zipfilename,
+                                        const std::string &want, std::vector<std::string> *complete) const
 {
   chosen_game->clear();
   *missing_parent_roms = false;
@@ -835,6 +836,30 @@ void GameLoader::ChooseGameInZipArchive(std::string *chosen_game, bool *missing_
   std::set<std::string> complete_merged_games;
   std::map<std::string, std::set<File::ptr_t>> files_missing_by_merged_game;
   IdentifyGamesInZipArchive(&complete_merged_games, &files_missing_by_merged_game, zip, m_regions_by_merged_game);
+
+  // The games the zip holds whole (a merged set's parent and clones), in the
+  // XML file's order: the one wanted, when it's one of them
+  {
+    std::vector<std::string> whole(complete_merged_games.begin(), complete_merged_games.end());
+    for (auto &name : complete_games)
+    {
+      auto info = m_game_info_by_game.find(name);
+      if (info != m_game_info_by_game.end() && !IsChildSet(info->second) && !complete_merged_games.count(name))
+        whole.push_back(name);
+    }
+    auto order = [this](const std::string &n) {
+      auto it = m_game_order.find(n);
+      return it != m_game_order.end() ? it->second : SIZE_MAX - 1;
+    };
+    std::sort(whole.begin(), whole.end(), [&](const std::string &a, const std::string &b) { return order(a) < order(b); });
+    if (complete)
+      *complete = whole;
+    if (!want.empty() && std::find(whole.begin(), whole.end(), want) != whole.end())
+    {
+      chosen_game->assign(want);
+      return;
+    }
+  }
 
   // A complete game named as the zip file is the one wanted: MAME's merged
   // sets hold a parent and its clones in one zip named after the parent, and
@@ -1177,6 +1202,23 @@ std::string StripFilename(const std::string &filepath)
 
 bool GameLoader::Load(Game *game, ROMSet *rom_set, const std::string &zipfilename) const
 {
+  return Load(game, rom_set, zipfilename, std::string());
+}
+
+std::vector<std::string> GameLoader::CompleteGamesInZip(const std::string &zipfilename) const
+{
+  std::vector<std::string> whole;
+  ZipArchive zip;
+  if (LoadZipArchive(&zip, zipfilename))
+    return whole;
+  std::string chosen;
+  bool missing_parent = false;
+  ChooseGameInZipArchive(&chosen, &missing_parent, zip, zipfilename, std::string(), &whole);
+  return whole;
+}
+
+bool GameLoader::Load(Game *game, ROMSet *rom_set, const std::string &zipfilename, const std::string &want) const
+{
   *game = Game();
 
   // Read the zip contents
@@ -1187,7 +1229,7 @@ bool GameLoader::Load(Game *game, ROMSet *rom_set, const std::string &zipfilenam
   // Pick the game to load (there could be multiple ROM sets in a zip file)
   std::string chosen_game;
   bool missing_parent_roms = false;
-  ChooseGameInZipArchive(&chosen_game, &missing_parent_roms, zip, zipfilename);
+  ChooseGameInZipArchive(&chosen_game, &missing_parent_roms, zip, zipfilename, want);
   if (chosen_game.empty())
     return true;
 

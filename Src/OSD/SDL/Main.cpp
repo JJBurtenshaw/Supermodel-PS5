@@ -3257,7 +3257,8 @@ static ParsedCommandLine ParseCommandLine(int argc, char **argv)
 #ifdef SUPERMODEL_PS5_MENU
 // The run-time configuration for one game, as main() builds it at start:
 // defaults, the .ini's global section, the command line, the game's section.
-static bool PS5ResolveGame(const std::string &rom, const Util::Config::Node &cmdConfig, Util::Config::Node *fileConfig, Game *game, ROMSet *rom_set)
+static bool PS5ResolveGame(const std::string &rom, const Util::Config::Node &cmdConfig, Util::Config::Node *fileConfig, Game *game, ROMSet *rom_set,
+                           const std::string &want = std::string())
 {
   Util::Config::Node fc("Global");
   Util::Config::Node withDefaults("Global");
@@ -3269,7 +3270,7 @@ static bool PS5ResolveGame(const std::string &rom, const Util::Config::Node &cmd
   GameLoader loader(config3["GameXMLFile"].ValueAs<std::string>());
   *game = Game();
   *rom_set = ROMSet();
-  if (loader.Load(game, rom_set, rom))
+  if (loader.Load(game, rom_set, rom, want))
     return false;
   Util::Config::MergeINISections(&config4, config3, fc[game->name]);
   Util::Config::MergeINISections(&s_runtime_config, config4, cmdConfig);
@@ -3656,7 +3657,36 @@ int main(int argc, char **argv)
         fprintf(f, "%s\n", rom.substr(rom.find_last_of('/') + 1).c_str());
         fclose(f);
       }
-      if (PS5ResolveGame(rom, cmd_line.config, &fileConfig, &game, &rom_set))
+      // A merged set (MAME's: a parent and its clones in the parent's zip):
+      // which of its games, when it holds more than one whole
+      std::string want;
+      {
+        GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
+        const std::vector<std::string> whole = loader.CompleteGamesInZip(rom);
+        if (whole.size() > 1)
+        {
+          const auto &known = loader.GetGames();
+          std::vector<std::string> labels;
+          std::string title;
+          for (const auto &name : whole)
+          {
+            auto it = known.find(name);
+            std::string label = it == known.end() ? name : it->second.title;
+            if (it != known.end() && !it->second.version.empty())
+              label += " (" + it->second.version + ")";
+            labels.push_back(label + "  [" + name + "]");
+            if (title.empty() && it != known.end())
+              title = it->second.title;
+          }
+          printf("[ps5] %s holds %zu whole games: asking which\n", rom.c_str(), whole.size());
+          const int pick = PS5Menu::Ask(title.empty() ? "Which version?" : title,
+                                        "This zip is a merged set: it holds these versions. Which one?", labels);
+          if (pick < 0)
+            continue;   // back to the shelf or the game list
+          want = whole[pick];
+        }
+      }
+      if (PS5ResolveGame(rom, cmd_line.config, &fileConfig, &game, &rom_set, want))
         break;
       error = "Could not load " + rom.substr(rom.find_last_of('/') + 1) + ": see Log/Supermodel.log for the missing files.";
     }

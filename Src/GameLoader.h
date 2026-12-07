@@ -120,7 +120,8 @@ private:
     const ZipArchive &zip,
     const std::map<std::string, RegionsByName_t> &regions_by_game) const;
   bool ComputeRegionSize(uint32_t *region_size, const Region::ptr_t &region, const ZipArchive &zip) const;
-  void ChooseGameInZipArchive(std::string *chosen_game, bool *missing_parent_roms, const ZipArchive &zip, const std::string &zipfilename) const;
+  void ChooseGameInZipArchive(std::string *chosen_game, bool *missing_parent_roms, const ZipArchive &zip, const std::string &zipfilename,
+                              const std::string &want = std::string(), std::vector<std::string> *complete = nullptr) const;
   bool LoadRegion(ROM *buffer, const GameLoader::Region::ptr_t &region, const ZipArchive &zip) const;
   bool LoadROMs(ROMSet *rom_set, const std::string &game_name, const ZipArchive &zip) const;
 
@@ -146,6 +147,12 @@ public:
 
   GameLoader(const std::string &xml_file);
   bool Load(Game *game, ROMSet *rom_set, const std::string &zipfilename) const;
+  // The same, loading the game `want` when the zip holds it whole (one of a
+  // merged set's clones), else as Load chooses
+  bool Load(Game *game, ROMSet *rom_set, const std::string &zipfilename, const std::string &want) const;
+  // The games a zip holds whole: a merged set's parent and clones (in the
+  // XML file's order); one for a split set's zip
+  std::vector<std::string> CompleteGamesInZip(const std::string &zipfilename) const;
   const std::map<std::string, Game> &GetGames() const
   {
     return m_game_info_by_game;
