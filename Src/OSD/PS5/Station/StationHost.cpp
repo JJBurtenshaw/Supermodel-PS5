@@ -354,7 +354,10 @@ namespace
     }
   }
 
-  const std::map<std::string, Game> *s_games = nullptr;   // the known games, for the NVRAM tools
+  // the known games, for the NVRAM tools: a copy, as the game loader Run was given is gone once the shelf has
+  // picked (the tools are in the in-game menu's Settings too)
+  std::map<std::string, Game> s_gamesCopy;
+  const std::map<std::string, Game> *s_games = nullptr;
 
   // Clear all NVRAM: every .nv file in the NVRAM folder
   const char *ClearNVRAM()
@@ -689,7 +692,8 @@ namespace PS5Station
       s_nfsShare = PS5Menu::NfsRomFolderURL(nfsSrc);
       s_titles.clear();
       GroupGames(games);
-      s_games = &games;
+      s_gamesCopy = games;
+      s_games = &s_gamesCopy;
     }
     printf("[station] opening the shelf: %s%s%s, %zu known games\n", romDir.c_str(), s_nfsShare.empty() ? "" : " and ",
            s_nfsShare.c_str(), games.size());
