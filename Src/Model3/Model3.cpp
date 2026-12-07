@@ -213,6 +213,7 @@
  */
 
 #include "Model3.h"
+#include "NvramSettings.h"
 
 #include <chrono>
 #include <system_error>
@@ -1904,6 +1905,29 @@ void CModel3::Write64(UINT32 addr, UINT64 data)
 /******************************************************************************
  Emulation and Interface Functions
 ******************************************************************************/
+
+int CModel3::ApplyNvramCountry(const char *country)
+{
+  NvramSettings::Selection selection;
+  selection.values[static_cast<unsigned>(NvramSettings::Setting::Country)] = country;
+  if (!NvramSettings::IsValueSupported(&m_game, NvramSettings::Setting::Country, country) ||
+      NvramSettings::Detail::CountryExcluded(m_game))
+    return 0;
+  uint16_t words[64];
+  EEPROM.GetContents(words, 64);
+  switch (NvramSettings::Apply(m_game, words, backupRAM, 0x20000, selection))
+  {
+  case NvramSettings::ApplyResult::Changed:
+    EEPROM.SetContents(words, 64);
+    return 2;
+  case NvramSettings::ApplyResult::Unchanged:
+    return 1;
+  case NvramSettings::ApplyResult::InvalidLayout:
+    return -1;
+  default:
+    return 0;
+  }
+}
 
 bool CModel3::SupportsSaveStates(void) const
 {

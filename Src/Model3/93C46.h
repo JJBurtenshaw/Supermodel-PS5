@@ -51,6 +51,12 @@ public:
 	 *		words	16-bit register values, register 0 first.
 	 *		count	Number of registers (at most 64).
 	 */
+	void GetContents(UINT16 *words, unsigned count) const
+	{
+		for (unsigned i = 0; i < count && i < 64; i++)
+			words[i] = regs[i];
+	}
+
 	void SetContents(const UINT16 *words, unsigned count)
 	{
 		for (unsigned i = 0; i < count && i < 64; i++)

@@ -132,6 +132,7 @@ namespace
   };
 
   const char *const OFF_ON[] = { "Off", "On" };
+  const char *const COUNTRIES[] = { "Each game's own", "USA", "Export", "Japan", "Australia", "Korea" };
   const char *const SUPERSAMPLING[] = { "Off (1080p)", "2x (4K)", "3x", "4x" };
   const char *const UPSCALING[] = { "Sharp pixels", "Biquintic", "Bilinear", "Bicubic" };
   const char *const CRT[] = { "Off", "ARI/D93 (Japan)", "PVM 20M2U/D93", "BT601 525/D93", "BT601 525/D65 (US)", "BT601 625/D65 (Europe)" };
@@ -157,6 +158,7 @@ namespace
     { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
     { "Display", nullptr, "Show frame rate", "The frame rate and dropped frames in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Arcade", "Free play", "On by default. Start puts a coin in first, in every game: no Insert coin needed. The game's own coin settings stay as they are.", "FreePlay", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", nullptr, "Region", "The country set in the Model 3 games that keep it in their settings (Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others): written there as each starts. A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
     { "Controls", "Light guns", "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },

@@ -1163,6 +1163,28 @@ static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
 }
 #endif
 
+#ifdef SUPERMODEL_PS5
+// The country written to the Model 3 games' NVRAM that keep one there
+// (Model3/NvramSettings.h): the NvramCountry setting's choices, 0 leaves it
+static const char *const s_nvramCountries[] = { nullptr, "usa", "export", "japan", "australia", "korea" };
+
+// 1 done (or nothing to do), 0 not yet (the game hasn't set up its NVRAM),
+// 2 changed now: the game is reset so it starts in that country
+static int PS5ApplyCountry(IEmulator *Emu, bool log)
+{
+  CModel3 *m3 = dynamic_cast<CModel3 *>(Emu);
+  const int pick = s_runtime_config["NvramCountry"].ValueAs<int>();
+  if (!m3 || pick <= 0 || pick >= int(sizeof(s_nvramCountries) / sizeof(s_nvramCountries[0])))
+    return 1;
+  const int r = m3->ApplyNvramCountry(s_nvramCountries[pick]);
+  if (r == 2)
+    printf("[ps5] %s: country set to %s in its NVRAM\n", Emu->GetGame().name.c_str(), s_nvramCountries[pick]);
+  else if (r == 0 && log)
+    printf("[ps5] %s: no %s country in its NVRAM settings (left as it is)\n", Emu->GetGame().name.c_str(), s_nvramCountries[pick]);
+  return r < 0 ? 0 : r == 2 ? 2 : 1;
+}
+#endif
+
 #ifdef SUPERMODEL_PS5_VULKAN
 // Light gun crosshairs, drawn by the menu's ImGui over the frame (the OpenGL
 // build's CCrosshair::Update, without OpenGL). Done before the frame is drawn,
@@ -1426,6 +1448,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 
   // Load NVRAM
   LoadNVRAM(Emu);
+#ifdef SUPERMODEL_PS5
+  // the chosen country, before the game reads its settings; a game with no
+  // NVRAM yet sets it up as it starts, and is set (and reset) once it has
+  int countryWait = PS5ApplyCountry(Emu, true) == 0 ? 3600 : 0;
+#endif
 
   // Set the video mode
   char baseTitleStr[128];
@@ -1770,6 +1797,14 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     {
       Screenshot();
       PS5Menu::SetStatus("Screenshot saved");
+    }
+    if (countryWait && !paused && (--countryWait % 60) == 0)
+    {
+      const int r = PS5ApplyCountry(Emu, false);
+      if (r)
+        countryWait = 0;
+      if (r == 2)
+        Emu->Reset();
     }
     // Free play: Start puts a coin in for that player first (whatever the
     // game's own coin settings), then is pressed for it: every game, with
@@ -2706,7 +2741,8 @@ Util::Config::Node DefaultConfig()
   config.Set("RefreshRate", 60.0f, "Video", 0.0f, 0.0f, { 57.524f, 60.f });
   SetLabels("RefreshRate", { "57.524 Hz (original hardware)", "60 Hz" });
   config.Set("ShowFrameRate", false, "Video");
-  config.Set("FreePlay", true, "Core");   // PS5: Start puts a coin in first (on unless turned off)
+  config.Set("FreePlay", true, "Core");
+  config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)   // PS5: Start puts a coin in first (on unless turned off)
   #ifdef SUPERMODEL_PS5
   config.Set("Crosshairs", int(1), "Video", 0, 0, { 0,1,2,3 });   // no light gun on a PS5: player 1's aim shown
 #else

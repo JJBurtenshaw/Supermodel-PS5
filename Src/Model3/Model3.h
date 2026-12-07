@@ -87,6 +87,10 @@ public:
   bool PauseThreads(void) override;
   bool ResumeThreads(void) override;
   bool SupportsSaveStates(void) const override;
+  // The country kept in the game's NVRAM ("usa", "export", "japan", ...: an
+  // NvramSettings value key): 0 unsupported game or not that country,
+  // 1 already so, 2 changed, -1 NVRAM not set up by the game yet
+  int ApplyNvramCountry(const char *country);
   void SaveState(CBlockFile *SaveState) override;
   void LoadState(CBlockFile *SaveState) override;
   void SaveNVRAM(CBlockFile *NVRAM) override;
@@ -339,4 +343,4 @@ private:
 };
 
 
-#endif  // INCLUDED_MODEL3_H
+#endif  // INCLUDED_MODEL3_H
