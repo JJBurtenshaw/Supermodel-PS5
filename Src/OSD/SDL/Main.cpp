@@ -1406,6 +1406,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     ErrorLog("%s: the Real3D PRO-1000 isn't on the Vulkan build yet; play it with the OpenGL build (Supermodel PS5).", game.title.c_str());
     return 1;
   }
+  // Multi 32: both screens unless the in-game menu's Screens chose the left one
+  PS5VkVideo::SetMulti32LeftOnly(game.stepping == Game::Stepping::SYSTEM32_MULTI &&
+                                 PS5Ini::GetGlobal(s_configFilePath, "Multi32Screens") == "left");
 #endif
   // Initialize and load ROMs
   if (Result::OKAY != Emu->Init(game, *rom_set))
@@ -1786,12 +1789,32 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           printf("[ps5-menu] the game's picture wasn't kept: the menu shows over black\n");
         host.saveStates = Emu->SupportsSaveStates();
         host.inTest = s_ps5TestControls;
-        if (totalXRes && totalYRes)
+        const float pictureAspect = PS5VkVideo::PictureAspect();
+        if (pictureAspect > 0.0f && host.width > 0 && host.height > 0)
+        {
+          // a picture the presenter fits to the screen (the System 32's, the
+          // Multi 32's two screens or its left one): where it put it
+          const float screen = float(host.width) / float(host.height);
+          host.gameW = pictureAspect < screen ? int(host.height * pictureAspect + 0.5f) : host.width;
+          host.gameH = pictureAspect < screen ? host.height : int(host.width / pictureAspect + 0.5f);
+          host.gameX = (host.width - host.gameW) / 2;
+          host.gameY = (host.height - host.gameH) / 2;
+        }
+        else if (totalXRes && totalYRes)
         {
           host.gameX = int(uint64_t(xOffset) * host.width / totalXRes);
           host.gameY = int(uint64_t(yOffset) * host.height / totalYRes);
           host.gameW = int(uint64_t(xRes) * host.width / totalXRes);
           host.gameH = int(uint64_t(yRes) * host.height / totalYRes);
+        }
+        if (game.stepping == Game::Stepping::SYSTEM32_MULTI)
+        {
+          host.screens = PS5VkVideo::Multi32LeftOnly() ? 1 : 2;
+          host.screensSet = [](bool both, void *) {
+            PS5VkVideo::SetMulti32LeftOnly(!both);
+            PS5Ini::SetGlobal(s_configFilePath, { { "Multi32Screens", both ? "both" : "left" } });
+            printf("[ps5] Multi 32: %s\n", both ? "both screens" : "the left screen");
+          };
         }
         ButtonsHost buttons;
         buttons.emu = Emu;

@@ -47,6 +47,12 @@ namespace PS5VkVideo
   void SubmitScene(SceneFn scene, void *user);
   // Forgets the last frame (a new game: nothing shown until it draws one).
   void ClearPicture();
+  // The picture's shape on screen (width / height) as the presenter fits it,
+  // 0 when it fills the screen or there's no picture (a 3D scene)
+  float PictureAspect();
+  // The System Multi 32: its left screen alone (true), or both side by side
+  void SetMulti32LeftOnly(bool leftOnly);
+  bool Multi32LeftOnly();
 
   // Draws over the frame (the menu); called inside the render pass with the
   // VkCommandBuffer.

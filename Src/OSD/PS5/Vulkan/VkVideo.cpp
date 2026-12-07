@@ -223,6 +223,23 @@ void SubmitARGB(const uint32_t *argb, int width, int height, float aspect, bool 
   s_flipY = flipY;
 }
 
+static bool s_multi32Left = false;
+
+void SetMulti32LeftOnly(bool leftOnly)
+{
+  s_multi32Left = leftOnly;
+}
+
+bool Multi32LeftOnly()
+{
+  return s_multi32Left;
+}
+
+float PictureAspect()
+{
+  return !s_picture.empty() && !s_stretch ? s_aspect : 0.0f;
+}
+
 void SubmitScene(SceneFn scene, void *user)
 {
   s_scene = scene;

@@ -54,6 +54,10 @@ namespace PS5Station
     // where the game's picture is in frame (its letterbox around it): the
     // in-game menu's Screenshot keeps only the picture
     int gameX = 0, gameY = 0, gameW = 0, gameH = 0;
+    // a System Multi 32 game's screens: 0 not one, 1 the left one alone, 2
+    // both; screensSet changes it (both true: the two)
+    int screens = 0;
+    void (*screensSet)(bool both, void *user) = nullptr;
   };
   enum class MenuAction { Resume, Quit, Coin, Test };
   struct MenuResult

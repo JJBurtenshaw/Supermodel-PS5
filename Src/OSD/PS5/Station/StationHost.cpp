@@ -76,6 +76,8 @@ extern "C"
     void (*button_set)(int index, int choice, void *user);
     void (*buttons_reset)(void *user);
     int game_x, game_y, game_w, game_h;
+    int screens;
+    void (*screens_set)(bool both, void *user);
   } EmbedMenu;
   enum
   {
@@ -640,6 +642,8 @@ namespace PS5Station
     m.game_y = host.gameY;
     m.game_w = host.gameW;
     m.game_h = host.gameH;
+    m.screens = host.screens;
+    m.screens_set = host.screensSet;
     s_settingsChanged = false;
     const int r = station_embedded_menu(&m);
     out.action = r == EMBED_MENU_QUIT ? MenuAction::Quit

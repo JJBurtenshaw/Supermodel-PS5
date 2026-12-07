@@ -33,6 +33,8 @@
 #include "OSD/Logger.h"
 
 #include <cstdio>
+#include <algorithm>
+#include <vector>
 
 // ------------------------------------------------------------------ GL classes kept as members
 
@@ -83,7 +85,18 @@ void CSystem32Render::DrawFrame(const VideoFrame &frame)
   const unsigned w = frame.softwareWidth, h = frame.softwareHeight;
   if (frame.softwareImage.size() >= size_t(w) * h && w && h)
   {
-    // a 4:3 screen each (the Multi 32's two side by side)
+    // a 4:3 screen each (the Multi 32's two side by side, or its left one
+    // alone when the in-game menu's Screens asks)
+    if (frame.screens == 2 && PS5VkVideo::Multi32LeftOnly())
+    {
+      static std::vector<uint32_t> left;
+      const unsigned lw = w / 2;
+      left.resize(size_t(lw) * h);
+      for (unsigned y = 0; y < h; y++)
+        std::copy_n(&frame.softwareImage[size_t(y) * w], lw, &left[size_t(y) * lw]);
+      PS5VkVideo::SubmitARGB(left.data(), int(lw), int(h), 4.0f / 3.0f, frame.flipY);
+      return;
+    }
     PS5VkVideo::SubmitARGB(frame.softwareImage.data(), int(w), int(h), frame.screens == 2 ? 8.0f / 3.0f : 4.0f / 3.0f, frame.flipY);
     return;
   }
