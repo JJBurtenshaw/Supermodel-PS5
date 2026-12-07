@@ -936,10 +936,19 @@ void GameLoader::ChooseGameInZipArchive(std::string *chosen_game, bool *missing_
   }
 
   // Choose game: complete merged game > incomplete child game > complete
-  // unmerged game; among several, the one listed first in the XML file (a
-  // family's parent, then its clones in their order)
-  auto first = [this](const std::set<std::string> &games) -> std::string
+  // unmerged game; among several, the zip's namesake, else the one listed
+  // first in the XML file (a family's parent, then its clones in their order)
+  // (a zip named after one of them, that one: powsledm.zip holds the same
+  // files as powsledr.zip, the main unit being made from the relay's)
+  std::string stem = zipfilename.substr(zipfilename.find_last_of("/\\") == std::string::npos ? 0 : zipfilename.find_last_of("/\\") + 1);
+  if (stem.size() > 4)
+    stem.resize(stem.size() - 4);
+  for (char &c : stem)
+    c = char(tolower((unsigned char) c));
+  auto first = [this, &stem](const std::set<std::string> &games) -> std::string
   {
+    if (games.count(stem))
+      return stem;
     std::string best;
     size_t bestOrder = SIZE_MAX;
     for (const auto &name : games)

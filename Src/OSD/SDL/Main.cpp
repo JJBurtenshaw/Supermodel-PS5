@@ -3971,7 +3971,16 @@ int main(int argc, char **argv)
       {
         GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
         const std::vector<std::string> whole = loader.CompleteGamesInZip(rom);
-        if (whole.size() > 1)
+        // a zip named after one of its games is that game (powsledm.zip holds
+        // the relay's files too): no question
+        std::string stem = rom.substr(rom.find_last_of('/') + 1);
+        if (stem.size() > 4)
+          stem.resize(stem.size() - 4);
+        for (char &c : stem)
+          c = char(tolower((unsigned char) c));
+        if (whole.size() > 1 && std::find(whole.begin(), whole.end(), stem) != whole.end())
+          want = stem;
+        else if (whole.size() > 1)
         {
           const auto &known = loader.GetGames();
           std::vector<std::string> labels;
