@@ -35,7 +35,7 @@ port, kept for reference.
 
 - As a game starts, its buttons are shown at the bottom left for a few seconds (Settings > Controls >
   Help when a game starts: 3 to 15 seconds, or Off).
-- Touchpad: insert a coin. Options: Start.
+- Touchpad: insert a coin. Options: Start. D-pad up (hold 1 s): the board's Test button (its test menu; D-pad down then moves).
 - L3 + R3 (hold): the game menu (save states, insert coin, buttons, screenshot, settings, quit to shelf).
 - Settings > Controls > Region: the country Model 3 games keep in their NVRAM (USA by default);
   Apply region to saved games writes it into those already saved.

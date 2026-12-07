@@ -2336,7 +2336,9 @@ void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw
   if (help)
   {
     // the buttons' help as the game starts: a panel at the bottom left, fading in and out
-    static const char *const lines[][2] = { { "L3 + R3 (hold)", "Menu" }, { "Touchpad", "Insert coin" }, { "Options", "Start" } };
+    static const char *const lines[][2] = { { "L3 + R3 (hold)", "Menu" }, { "Touchpad", "Insert coin" }, { "Options", "Start" },
+                                                     { "D-pad up (hold)", "Test menu" } };
+    const int N_LINES = int(sizeof(lines) / sizeof(lines[0]));
     const float shown = (now - s_helpStart) / 1000.0f, left = (s_helpUntil - now) / 1000.0f;
     const float a = left < 0.4f ? left / 0.4f : shown < 0.25f ? shown / 0.25f : 1.0f;
     const float size = 26.0f * scale, line = 40.0f * scale, pad = 24.0f * scale;
@@ -2346,10 +2348,10 @@ void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw
       keyW = std::max(keyW, font->CalcTextSizeA(size, FLT_MAX, 0.0f, l[0]).x);
       nameW = std::max(nameW, font->CalcTextSizeA(size, FLT_MAX, 0.0f, l[1]).x);
     }
-    const float gap = 28.0f * scale, w = pad * 2 + keyW + gap + nameW, h = pad * 2 + line * 3 - (line - size);
+    const float gap = 28.0f * scale, w = pad * 2 + keyW + gap + nameW, h = pad * 2 + line * N_LINES - (line - size);
     const float x = 48.0f * scale, y = io.DisplaySize.y - 48.0f * scale - h;
     dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), FromARGB(s_lookPill, a), 18.0f * scale);
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < N_LINES; i++)
     {
       const float ly = y + pad + i * line;
       dl->AddText(font, size, ImVec2(x + pad, ly), FromARGB(s_lookFocus, a), lines[i][0]);
