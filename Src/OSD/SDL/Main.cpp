@@ -1807,31 +1807,6 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       if (r == 2)
         Emu->Reset();
     }
-    // Free play: Start puts a coin in for that player first (whatever the
-    // game's own coin settings), then is pressed for it: every game, with
-    // nothing written to its saved settings
-    if (!paused && !s_ps5TestControls && s_runtime_config["FreePlay"].ValueAs<bool>())
-    {
-      static int s_fpPhase[2] = { 0, 0 };
-      static bool s_fpWasDown[2] = { false, false };
-      for (int p = 0; p < 2; p++)
-      {
-        if (!Inputs->start[p] || !Inputs->coin[p])
-          continue;
-        const bool down = Inputs->start[p]->value != 0;
-        if (down && !s_fpWasDown[p] && !s_fpPhase[p])
-          s_fpPhase[p] = 1;
-        s_fpWasDown[p] = down;
-        if (!s_fpPhase[p])
-          continue;
-        const int f = s_fpPhase[p]++;
-        if (f <= 8)
-          Inputs->coin[p]->value = 1;        // the coin, held for a few frames
-        Inputs->start[p]->value = (f > 30 && f <= 38) ? 1 : 0;   // then Start, once the credit is counted
-        if (f >= 38)
-          s_fpPhase[p] = 0;
-      }
-    }
 #endif
 
 #ifdef SUPERMODEL_PS5_VULKAN
@@ -2742,7 +2717,6 @@ Util::Config::Node DefaultConfig()
   config.Set("RefreshRate", 60.0f, "Video", 0.0f, 0.0f, { 57.524f, 60.f });
   SetLabels("RefreshRate", { "57.524 Hz (original hardware)", "60 Hz" });
   config.Set("ShowFrameRate", false, "Video");
-  config.Set("FreePlay", true, "Core");   // PS5: Start puts a coin in first (on unless turned off)
   config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)
   config.Set("HideNotWorking", true, "Core");
   config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
