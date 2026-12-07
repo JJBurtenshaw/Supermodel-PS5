@@ -469,6 +469,9 @@ static void LogAudioInfo(SDL_AudioSpec *fmt)
 Result OpenAudio(const Util::Config::Node& config)
 {
     s_config = &config;
+    // A new game's sound is on: the last game may have ended paused (quit
+    // from the in-game menu), which left it off
+    enabled = true;
     // Initialize SDL audio sub-system
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
         return ErrorLog("Unable to initialize SDL audio sub-system: %s\n", SDL_GetError());

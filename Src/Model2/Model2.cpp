@@ -3345,6 +3345,12 @@ void CModel2::LoadNVRAM(CBlockFile *NVRAM)
   ReadVector(NVRAM, m_backupRAM);
   m_eeprom.LoadState(NVRAM);
   NVRAM->Read(&m_dpram[0x100], 0x80);
+  // An NVRAM saved without the set's defaults (Hanguk Pro Yagu 98 at Error #1): the defaults instead
+  if (m_backupDefault.size() >= 16 && m_backupRAM.size() >= 16 && memcmp(m_backupRAM.data(), m_backupDefault.data(), 16) != 0)
+  {
+    ApplyNVRAMDefaults();
+    InfoLog("Model 2: the saved NVRAM lacked the set's defaults; using them.");
+  }
 }
 
 void CModel2::ClearNVRAM(void)
@@ -3353,6 +3359,15 @@ void CModel2::ClearNVRAM(void)
   std::fill(m_backupRAM.begin(), m_backupRAM.end(), 0xFF);
   m_eeprom.Clear();
   std::fill(m_dpram.begin() + 0x100, m_dpram.begin() + 0x180, 0xFF);
+  ApplyNVRAMDefaults();
+}
+
+void CModel2::ApplyNVRAMDefaults(void)
+{
+  if (!m_backupDefault.empty())
+    std::copy(m_backupDefault.begin(), m_backupDefault.end(), m_backupRAM.begin());
+  if (!m_eepromDefault.empty())
+    m_eeprom.SetContents(m_eepromDefault.data(), unsigned(m_eepromDefault.size()));
 }
 
 
@@ -3614,6 +3629,20 @@ Result CModel2::Init(const Game &game, const ROMSet &rom_set)
   }
 
   m_eeprom.Init();
+  // Default NVRAM a set may bring (MAME's handmade files for Hanguk Pro Yagu 98)
+  m_backupDefault.clear();
+  m_eepromDefault.clear();
+  {
+    ROM backup = rom_set.get_rom("backup_default");
+    if (backup.size)
+      m_backupDefault.assign(backup.data.get(), backup.data.get() + std::min<size_t>(backup.size, 0x4000));
+    ROM eeprom = rom_set.get_rom("eeprom_default");
+    for (size_t i = 0; i + 1 < eeprom.size && m_eepromDefault.size() < 64; i += 2)
+      m_eepromDefault.push_back(uint16_t(eeprom.data.get()[i] | (eeprom.data.get()[i + 1] << 8)));
+    if (game.name == "hpyagu98" && (m_backupDefault.empty() || m_eepromDefault.empty()))
+      ErrorLog("%s: the zip has no hpyagu98_nvram / hpyagu98_backup (MAME's set has them): the game stops at Error #1 without them.", game.name.c_str());
+  }
+  ApplyNVRAMDefaults();
 
   Model2::CVideo::Memory mem;
   mem.bufferRAM = m_bufferRAM.data();

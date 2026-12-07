@@ -257,6 +257,10 @@ namespace
            BaseTitle(games.at(m->second).title) != games.at(m->second).title))
         main[r] = g.first;
     }
+    // the set that heads its game whatever the data says (MAME makes '99.1 the parent of Virtua Striker 2 '99)
+    for (const char *preferred : { "vs299" })
+      if (games.count(preferred))
+        main[find(preferred)] = preferred;
     for (const auto &g : games)
     {
       const std::string r = find(g.first);

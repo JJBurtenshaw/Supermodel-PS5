@@ -296,6 +296,9 @@ private:
   std::vector<uint8_t>  m_workRAM;        // 0x500000, 1 MB
   std::vector<uint32_t> m_bufferRAM;      // 0x900000, 128 KB: the geometrizer's display list
   std::vector<uint8_t>  m_backupRAM;      // 0x1D00000, 16 KB, battery backed
+  std::vector<uint8_t>  m_backupDefault;  // the backup RAM a set brings (MAME's for hpyagu98: Error #1 without it)
+  std::vector<uint16_t> m_eepromDefault;  // and its EEPROM
+  void ApplyNVRAMDefaults(void);
   std::vector<uint16_t> m_paletteRAM;     // 0x1800000, 0x2000 words
   std::vector<uint16_t> m_colorXlat;      // 0x1810000, 0x6000 words
   std::vector<uint32_t> m_textureRAM[2];  // 0x12000000 and 0x12400000 (2B: 11000000, 11200000), 0x80000 words each

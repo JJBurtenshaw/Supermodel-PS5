@@ -2880,6 +2880,13 @@
         <file offset="0x0000000" name="opr-14742a.45" crc32="0x90C6B117" size="0x20000" />
         <file offset="0x0000002" name="opr-14743a.46" crc32="0xAE7F446B" size="0x20000" />
       </region>
+          <!-- MAME's handmade default NVRAM: without it the game stops at Error #1 -->
+      <region name="eeprom_default" stride="1" chunk_size="1" required="false">
+        <file offset="0" name="hpyagu98_nvram" crc32="0x3634C60F" size="0x80" />
+      </region>
+      <region name="backup_default" stride="1" chunk_size="1" required="false">
+        <file offset="0" name="hpyagu98_backup" crc32="0x979751D5" size="0x4000" />
+      </region>
     </roms>
   </game>
 
