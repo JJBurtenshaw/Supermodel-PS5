@@ -32,13 +32,29 @@ extern "C"
   typedef bool (*EmbedProgressFn)(uint64_t done, uint64_t total, void *user);
   bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn progress, void *user, char *error,
                              size_t size);
+  typedef struct
+  {
+    char title[96];
+    char set[96];
+    char version[96];
+    char maker[48];
+    int year;
+    int rank;
+  } EmbedGame;
 }
 
 namespace
 {
   std::string s_romDir;
   std::string s_nfsShare;                         // nfs://server/export/ROM folder, or ""
-  std::map<std::string, std::string> s_titles;   // zip name (no .zip) -> title
+  // a game as the shelf shows it: one game for all its sets (its parent and
+  // clones of the same title), its versions offered as it starts
+  struct ShelfGame
+  {
+    std::string title, set, version, maker;
+    int year = 0, rank = 0;
+  };
+  std::map<std::string, ShelfGame> s_titles;     // zip name (no .zip) -> its game
   std::mutex s_titlesLock;                        // the shelf scans on a thread of its own
 }
 
@@ -97,7 +113,7 @@ extern "C"
     return s_romDir.c_str();
   }
 
-  bool embed_game_title(const char *path, char *title, size_t size)
+  bool embed_game_info(const char *path, EmbedGame *out)
   {
     const char *name = strrchr(path, '/');
     name = name ? name + 1 : path;
@@ -108,7 +124,13 @@ extern "C"
     auto it = s_titles.find(key);
     if (it == s_titles.end())
       return false;
-    snprintf(title, size, "%s", it->second.c_str());
+    const ShelfGame &g = it->second;
+    snprintf(out->title, sizeof(out->title), "%s", g.title.c_str());
+    snprintf(out->set, sizeof(out->set), "%s", g.set.c_str());
+    snprintf(out->version, sizeof(out->version), "%s", g.version.c_str());
+    snprintf(out->maker, sizeof(out->maker), "%s", g.maker.c_str());
+    out->year = g.year;
+    out->rank = g.rank;
     return true;
   }
 
@@ -137,12 +159,23 @@ namespace PS5Station
       s_romDir = romDir;
       s_nfsShare = PS5Menu::NfsRomFolderURL(src);
       s_titles.clear();
+      // A game's sets: its parent and the clones with the parent's title
+      // (Scud Race's, not Scud Race Plus's), in Games.xml's order, the parent
+      // first. A clone of another name is a game of its own.
+      std::map<std::string, int> next;   // set -> sets so far
       for (const auto &g : games)
       {
-        std::string title = g.second.title;
-        if (!g.second.version.empty())
-          title += " (" + g.second.version + ")";
-        s_titles[g.first] = title;
+        ShelfGame s;
+        s.title = g.second.title;
+        s.version = g.second.version;
+        s.maker = g.second.manufacturer;
+        s.year = (int)g.second.year;
+        const std::string &parent = g.second.parent;
+        auto p = parent.empty() ? games.end() : games.find(parent);
+        const bool sameAsParent = p != games.end() && p->second.title == g.second.title;
+        s.set = (sameAsParent ? parent : g.first) + "|" + g.second.title;
+        s.rank = sameAsParent ? 1 + next[s.set]++ : 0;
+        s_titles[g.first] = s;
       }
     }
     printf("[station] opening the shelf: %s%s%s, %zu known games\n", romDir.c_str(), s_nfsShare.empty() ? "" : " and ",
