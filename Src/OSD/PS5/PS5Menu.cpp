@@ -428,7 +428,7 @@ namespace
       s_action = PS5Menu::Action::InsertCoin;
       PS5Menu::Close();
     }
-    if (Row("Test menu (R3 Test, L3 Service)"))
+    if (Row("Test menu (D-pad down: move, Cross: select)"))
     {
       s_action = PS5Menu::Action::TestButton;
       PS5Menu::Close();
@@ -469,7 +469,7 @@ namespace
 
     Status();
     ImGui::Spacing();
-    ImGui::TextDisabled("Circle or touchpad: resume");
+    ImGui::TextDisabled("Circle or hold L3+R3: resume");
 
     if (BackPressed())
       PS5Menu::Close();
@@ -575,7 +575,7 @@ namespace
 #ifdef SUPERMODEL_PS5_VULKAN
       // live: the motion sensor (R1 centres the aim) or the left stick
       bool motion = PS5Gyro::Motion(ctx.iniPath);
-      if (ValueRow("Aim with", motion ? "Motion (R1: centre)" : "Left stick"))
+      if (ValueRow("Aim with", motion ? "Motion (L3: centre)" : "Left stick"))
       {
         PS5Gyro::SetMotion(!motion);
         Save(ctx, "GunAim", motion ? "stick" : "motion");
@@ -1748,8 +1748,8 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       ImGui::EndChild();
     }
 
-    ImGui::TextDisabled(back ? "Cross: play   Circle: main menu   Touchpad in game: menu"
-                             : "Cross: play   Touchpad in game: menu   Hold Options: quit");
+    ImGui::TextDisabled(back ? "Cross: play   Circle: main menu   Hold L3+R3 in game: menu"
+                             : "Cross: play   Hold L3+R3 in game: menu   Hold Options: quit");
     ImGui::End();
     EndFrame();
     SwapScreen();
@@ -2026,7 +2026,7 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
           result = 1;
       }
       ImGui::Spacing();
-      ImGui::TextDisabled("Cross: select   Touchpad in game: menu");
+      ImGui::TextDisabled("Cross: select   Hold L3+R3 in game: menu");
     }
     else if (page == MPage::Options)
     {
@@ -2135,14 +2135,56 @@ bool PS5Menu::MainMenu(const Sources &src, const std::map<std::string, Game> &ga
 
 bool PS5Menu::TogglePressed()
 {
-  static bool s_wasDown = false;
-  bool down = AnyControllerButton(SDL_CONTROLLER_BUTTON_TOUCHPAD);
+  // L3 and R3 held together for half a second (the Station apps' menu), or F10
+  static Uint32 s_since = 0;
+  static bool s_fired = false, s_keyWas = false;
+  const Uint32 now = SDL_GetTicks();
+  bool pressed = false;
+  if (AnyControllerButton(SDL_CONTROLLER_BUTTON_LEFTSTICK) && AnyControllerButton(SDL_CONTROLLER_BUTTON_RIGHTSTICK))
+  {
+    if (!s_since)
+      s_since = now ? now : 1;
+    if (!s_fired && now - s_since >= 500)
+      pressed = s_fired = true;
+  }
+  else
+  {
+    s_since = 0;
+    s_fired = false;
+  }
   const Uint8 *keys = SDL_GetKeyboardState(nullptr);
-  if (keys && keys[SDL_SCANCODE_F10])
-    down = true;
-  bool pressed = down && !s_wasDown;
-  s_wasDown = down;
+  const bool key = keys && keys[SDL_SCANCODE_F10];
+  pressed |= key && !s_keyWas;
+  s_keyWas = key;
   return pressed;
+}
+
+int PS5Menu::TouchpadGesture()
+{
+  // a press let go within 0.6 s: a tap; held 0.8 s: a hold (once, as it's reached)
+  static Uint32 s_since = 0;
+  static bool s_held = false;
+  const Uint32 now = SDL_GetTicks();
+  if (AnyControllerButton(SDL_CONTROLLER_BUTTON_TOUCHPAD))
+  {
+    if (!s_since)
+      s_since = now ? now : 1;
+    if (!s_held && now - s_since >= 800)
+    {
+      s_held = true;
+      return 2;
+    }
+    return 0;
+  }
+  const bool tap = s_since && !s_held && now - s_since < 600;
+  s_since = 0;
+  s_held = false;
+  return tap ? 1 : 0;
+}
+
+bool PS5Menu::PadButton(SDL_GameControllerButton b)
+{
+  return AnyControllerButton(b);
 }
 
 void PS5Menu::Open()
@@ -2176,7 +2218,8 @@ bool PS5Menu::IsOpen()
 bool PS5Menu::ButtonsReleased()
 {
   if (AnyControllerButton(SDL_CONTROLLER_BUTTON_A) || AnyControllerButton(SDL_CONTROLLER_BUTTON_B) ||
-      AnyControllerButton(SDL_CONTROLLER_BUTTON_TOUCHPAD))
+      AnyControllerButton(SDL_CONTROLLER_BUTTON_TOUCHPAD) || AnyControllerButton(SDL_CONTROLLER_BUTTON_LEFTSTICK) ||
+      AnyControllerButton(SDL_CONTROLLER_BUTTON_RIGHTSTICK))
     return false;
   const Uint8 *keys = SDL_GetKeyboardState(nullptr);
   return !(keys && (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_ESCAPE] || keys[SDL_SCANCODE_F10]));

@@ -40,7 +40,7 @@ namespace
     PadData d;
     uint8_t raw[512];
   };
-  constexpr uint32_t ButtonR1 = 0x0800;
+  constexpr uint32_t ButtonL3 = 0x0002;
 
   struct Aim
   {
@@ -118,7 +118,7 @@ namespace
     const float *q = b.d.quat;
     if (!q[0] && !q[1] && !q[2] && !q[3])
       return false;
-    bool r1 = (b.d.buttons & ButtonR1) != 0;
+    bool r1 = (b.d.buttons & ButtonL3) != 0;   // L3 centres the aim
     if (!a.centred || (r1 && !a.r1))
     {
       memcpy(a.centre, q, sizeof(a.centre));

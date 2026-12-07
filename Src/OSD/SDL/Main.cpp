@@ -1031,6 +1031,7 @@ static CInputs *videoInputs = NULL;
 #ifdef SUPERMODEL_PS5_MENU
 static const Game *s_menuGame = nullptr;   // the running game, for the menu's title
 static bool s_ps5ChangeGame = false;       // Supermodel() returned for "Change game"
+static bool s_ps5TestControls = false;     // in a test menu: D-pad down is Service, Cross is Test
 #ifdef SUPERMODEL_PS5_VULKAN
 static bool s_ps5FromShelf = false;        // games are picked on StubStation's shelf ("Launch SS")
 #endif
@@ -1094,6 +1095,8 @@ static void PS5VkGameOverlay()
     PS5VkVideo::GameFrames f = PS5VkVideo::TakeGameFrames();
     snprintf(corner, sizeof(corner), "%.1f fps   %u dropped", f.fps, f.dropped);
   }
+  if (s_ps5TestControls)   // the test menu's buttons, while they're on
+    snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, Cross selects. Hold the touchpad when done.");
   unsigned crosshairs = videoInputs ? (s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3) : 0;
   CInputs *in = videoInputs;
   PS5Menu::Crosshair c[2];
@@ -1448,6 +1451,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   };
   s_menuGame = &game;
   s_ps5ChangeGame = false;
+  s_ps5TestControls = false;
   PS5Menu::Close();
 #endif
 
@@ -1517,7 +1521,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #endif
 
 #ifdef SUPERMODEL_PS5_MENU
-    // Touchpad: open or close the in-game menu, which pauses the game
+    // L3+R3 held: open or close the in-game menu, which pauses the game
     if (PS5Menu::TogglePressed())
     {
       if (PS5Menu::IsOpen())
@@ -1544,6 +1548,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       break;
     case PS5Menu::Action::TestButton:
       testFrames = 8;
+      s_ps5TestControls = true;
       break;
     case PS5Menu::Action::Screenshot:
       screenshotFrames = 3;   // once the menu is off the picture
@@ -1583,6 +1588,29 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       SetAudioEnabled(true);
       paused = false;
       menuPaused = false;
+    }
+    // The touchpad: a tap inserts a coin; a hold opens the board's test menu,
+    // where D-pad down is Service (the next item) and Cross is Test (select),
+    // until it's held again
+    if (!PS5Menu::IsOpen() && !paused)
+    {
+      const int gesture = PS5Menu::TouchpadGesture();
+      if (gesture == 1)
+        coinFrames = 8;
+      else if (gesture == 2)
+      {
+        s_ps5TestControls = !s_ps5TestControls;
+        if (s_ps5TestControls)
+          testFrames = 8;
+        printf("[ps5-pad] test controls %s\n", s_ps5TestControls ? "on" : "off");
+      }
+    }
+    if (s_ps5TestControls && !paused)
+    {
+      if (PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN))
+        Inputs->service[0]->value = 1;
+      if (PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_A))
+        Inputs->test[0]->value = 1;
     }
     // "Insert coin": coin 1 held for a few frames of play
     if (coinFrames && !paused)
@@ -3600,7 +3628,7 @@ int main(int argc, char **argv)
           PS5Menu::Ask("Could not start the game", error, { "Back to the shelf" });
         error.clear();
         GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
-        if (!PS5Station::Run(sources(), loader.GetGames(), &rom, &error))
+        if (!PS5Station::Run(sources(), loader.GetGames(), &s_runtime_config, &rom, &error))
         {
           s_ps5FromShelf = false;
           showMainMenu = true;

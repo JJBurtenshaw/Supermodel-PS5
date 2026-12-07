@@ -480,7 +480,8 @@ int main(int, char **)
       // (WideScreen and WideBackground are on from version 6 on: an older file's 0 is not kept)
       const bool keepWide = IniVersion(installed + ".bak") >= 6;   // (0.1.23 shipped version 6 with both on)
       for (const char *key : { "WideScreen", "WideBackground", "Stretch", "RefreshRate", "MusicVolume", "SoundVolume",
-                               "Supersampling", "SupersamplingChosen", "UpscaleMode", "CRTcolors", "NFSShare", "NFSROMFolder", "ROMSource" })
+                               "Supersampling", "SupersamplingChosen", "UpscaleMode", "CRTcolors", "NFSShare", "NFSROMFolder", "ROMSource",
+                               "VideoOutRate", "ShowFrameRate", "Crosshairs", "GunAim", "StartIn" })
       {
         if (!keepWide && (!strcmp(key, "WideScreen") || !strcmp(key, "WideBackground")))
           continue;

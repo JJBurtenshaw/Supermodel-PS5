@@ -17,6 +17,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <SDL.h>
 
 #include "Game.h"
 #include "Util/NewConfig.h"
@@ -90,8 +91,14 @@ namespace PS5Menu
     unsigned *saveSlot = nullptr;
   };
 
-  // True once per touchpad press (any controller), or F10 on a keyboard.
+  // True once L3 and R3 have been held together for half a second (any
+  // controller), or once per F10 press on a keyboard.
   bool TogglePressed();
+  // The touchpad: 1 once for a tap (let go within 0.6 s), 2 once when it has
+  // been held 0.8 s, else 0.
+  int TouchpadGesture();
+  // A button held on any controller
+  bool PadButton(SDL_GameControllerButton b);
   void Open();
   void Close();
   bool IsOpen();

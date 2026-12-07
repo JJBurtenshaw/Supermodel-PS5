@@ -12,6 +12,7 @@
 #include <string>
 
 #include "Game.h"
+#include "Util/NewConfig.h"
 #include "OSD/PS5/PS5Menu.h"
 
 namespace PS5Station
@@ -22,5 +23,8 @@ namespace PS5Station
   // False when the player left the shelf (back to the main menu), or with
   // *error when the game couldn't be copied. The screen must be open. The
   // shelf comes back as it was left at the next call.
-  bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, std::string *rom, std::string *error);
+  // Its Settings show Supermodel's own too (but the 3D test and debug rows),
+  // changed in *config and saved to src.iniPath as the main menu does.
+  bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
+           std::string *rom, std::string *error);
 }

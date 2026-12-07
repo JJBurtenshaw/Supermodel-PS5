@@ -14,6 +14,9 @@
 #include <SDL.h>
 
 #include "OSD/PS5/Vulkan/VkPresenter.h"
+#include "OSD/PS5/PS5Gyro.h"
+#include "OSD/PS5/PS5IniEdit.h"
+#include "Util/NewConfig.h"
 
 extern "C"
 {
@@ -32,6 +35,14 @@ extern "C"
   typedef bool (*EmbedProgressFn)(uint64_t done, uint64_t total, void *user);
   bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn progress, void *user, char *error,
                              size_t size);
+  typedef struct
+  {
+    const char *tab;
+    const char *group;
+    const char *name, *help;
+    const char *const *labels;
+    int count;
+  } EmbedSetting;
   typedef struct
   {
     char title[96];
@@ -56,6 +67,62 @@ namespace
   };
   std::map<std::string, ShelfGame> s_titles;     // zip name (no .zip) -> its game
   std::mutex s_titlesLock;                        // the shelf scans on a thread of its own
+
+  // Supermodel's settings in the shelf's Settings: those of its menu's
+  // Settings and Options pages (PS5Menu.cpp's SettingsRows), but its 3D test
+  // and debug rows, saved the same way: Supermodel.ini's [ Global ] and the
+  // running configuration
+  Util::Config::Node *s_config = nullptr;
+  std::string s_iniPath;
+
+  enum class Kind { Bool, Choice, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn };
+  struct HostSetting
+  {
+    const char *tab, *group, *name, *help, *key;
+    Kind kind;
+    const char *const *labels;
+    int count;
+    int first;   // Choice: the value of the first label
+  };
+
+  const char *const OFF_ON[] = { "Off", "On" };
+  const char *const SUPERSAMPLING[] = { "Off (1080p)", "2x (4K)", "3x", "4x" };
+  const char *const UPSCALING[] = { "Sharp pixels", "Biquintic", "Bilinear", "Bicubic" };
+  const char *const CRT[] = { "Off", "ARI/D93 (Japan)", "PVM 20M2U/D93", "BT601 525/D93", "BT601 525/D65 (US)", "BT601 625/D65 (Europe)" };
+  const char *const FRAME_RATES[] = { "57.524 Hz (arcade)", "60 Hz" };
+  const char *const VIDEO_OUTS[] = { "60 Hz", "120 Hz (VRR)" };
+  const char *const CROSSHAIRS[] = { "Off", "Player 1", "Player 2", "Players 1 and 2" };
+  const char *const AIMS[] = { "Motion (L3: centre)", "Left stick" };
+  const char *const SOURCES[] = { "PS5 and NFS share", "PS5 only", "NFS share only" };
+  const char *const SOURCE_KEYS[] = { "both", "local", "nfs" };
+  const char *const START_IN[] = { "Shelf", "Game list" };
+  const char *const VOLUMES[] = { "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%",
+                                  "110%", "120%", "130%", "140%", "150%", "160%", "170%", "180%", "190%", "200%" };
+#define N(a) int(sizeof(a) / sizeof(a[0]))
+
+  const HostSetting SETTINGS[] = {
+    { "Display", "Picture", "Widescreen (3D)", "The 3D scene drawn wider than the arcade's 4:3, to fill a 16:9 screen. Some games show what's off their screen at the sides.", "WideScreen", Kind::Bool, OFF_ON, 2, 0 },
+    { "Display", nullptr, "Wide background (2D)", "The 2D background layers drawn wider too, with Widescreen.", "WideBackground", Kind::Bool, OFF_ON, 2, 0 },
+    { "Display", nullptr, "Stretch to fill screen", "The picture stretched to the whole screen, out of its shape.", "Stretch", Kind::Bool, OFF_ON, 2, 0 },
+    { "Display", "Quality", "Supersampling", "The 3D drawn at a higher resolution and scaled down: smoother edges, at more of the GPU's time.", "Supersampling", Kind::Choice, SUPERSAMPLING, N(SUPERSAMPLING), 1 },
+    { "Display", nullptr, "2D upscaling", "How the 2D layers (backgrounds, text) are scaled up to the screen.", "UpscaleMode", Kind::Choice, UPSCALING, N(UPSCALING), 0 },
+    { "Display", nullptr, "CRT colours", "The colours of an arcade monitor of the time.", "CRTcolors", Kind::Choice, CRT, N(CRT), 0 },
+    { "Display", "Timing", "Frame rate", "The arcade's own 57.524 Hz, or 60 Hz. Used from the next game start.", "RefreshRate", Kind::FrameRate, FRAME_RATES, 2, 0 },
+    { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
+    { "Display", nullptr, "Show frame rate", "The frame rate and dropped frames in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", "Light guns", "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
+    { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
+    { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
+    { "Sound", nullptr, "Music volume", "The music of the games with an MPEG board.", "MusicVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
+    { "System", "Supermodel", "Games from", "Where Supermodel looks for ROM sets: the PS5's ROMs folder, the NFS share, or both. Used the next time the shelf opens.", "ROMSource", Kind::Source, SOURCES, N(SOURCES), 0 },
+    { "System", nullptr, "Start in", "What Supermodel opens on: this shelf, or its game list.", "StartIn", Kind::StartIn, START_IN, N(START_IN), 0 },
+  };
+
+  void SaveSetting(const char *key, const std::string &value)
+  {
+    if (!PS5Ini::SetGlobal(s_iniPath, { { key, value } }))
+      printf("[station] could not save %s to Supermodel.ini\n", key);
+  }
 }
 
 extern "C"
@@ -108,6 +175,97 @@ extern "C"
     return s_nfsShare.c_str();
   }
 
+  int embed_setting_count(void)
+  {
+    return N(SETTINGS);
+  }
+
+  bool embed_setting(int index, EmbedSetting *out)
+  {
+    if (index < 0 || index >= N(SETTINGS))
+      return false;
+    const HostSetting &h = SETTINGS[index];
+    out->tab = h.tab;
+    out->group = h.group;
+    out->name = h.name;
+    out->help = h.help;
+    out->labels = h.labels;
+    out->count = h.count;
+    return true;
+  }
+
+  int embed_setting_get(int index)
+  {
+    if (index < 0 || index >= N(SETTINGS) || !s_config)
+      return 0;
+    const HostSetting &h = SETTINGS[index];
+    Util::Config::Node &cfg = *s_config;
+    switch (h.kind)
+    {
+    case Kind::Bool: return cfg[h.key].ValueAs<bool>() ? 1 : 0;
+    case Kind::Choice: return cfg[h.key].ValueAs<int>() - h.first;
+    case Kind::FrameRate: return cfg[h.key].ValueAs<float>() < 59.0f ? 0 : 1;
+    case Kind::VideoOut: return PS5Ini::GetGlobal(s_iniPath, h.key) == "120" ? 1 : 0;
+    case Kind::Volume: return (cfg[h.key].ValueAs<int>() + 5) / 10;
+    case Kind::Crosshairs: return cfg[h.key].ValueAs<int>() & 3;
+    case Kind::Aim: return PS5Gyro::Motion(s_iniPath) ? 0 : 1;
+    case Kind::Source:
+    {
+      const std::string v = PS5Ini::GetGlobal(s_iniPath, h.key);
+      return v == "local" ? 1 : v == "nfs" ? 2 : 0;
+    }
+    case Kind::StartIn: return PS5Ini::GetGlobal(s_iniPath, h.key) == "list" ? 1 : 0;
+    }
+    return 0;
+  }
+
+  const char *embed_setting_set(int index, int value)
+  {
+    if (index < 0 || index >= N(SETTINGS) || !s_config || value < 0 || value >= SETTINGS[index].count)
+      return nullptr;
+    const HostSetting &h = SETTINGS[index];
+    Util::Config::Node &cfg = *s_config;
+    switch (h.kind)
+    {
+    case Kind::Bool:
+      cfg.Get(h.key).SetValue(value != 0);
+      SaveSetting(h.key, value ? "1" : "0");
+      return nullptr;
+    case Kind::Choice:
+      cfg.Get(h.key).SetValue(value + h.first);
+      SaveSetting(h.key, std::to_string(value + h.first));
+      if (!strcmp(h.key, "Supersampling"))
+        SaveSetting("SupersamplingChosen", "1");   // no longer set from the TV's resolution
+      return nullptr;
+    case Kind::FrameRate:
+      cfg.Get(h.key).SetValue(value ? 60.0f : 57.524f);
+      SaveSetting(h.key, value ? "60" : "57.524");
+      return nullptr;
+    case Kind::VideoOut:
+      SaveSetting(h.key, value ? "120" : "60");
+      return "Video output: used after restarting Supermodel";
+    case Kind::Volume:
+      cfg.Get(h.key).SetValue(value * 10);
+      SaveSetting(h.key, std::to_string(value * 10));
+      return nullptr;
+    case Kind::Crosshairs:
+      cfg.Get(h.key).SetValue(value);
+      SaveSetting(h.key, std::to_string(value));
+      return nullptr;
+    case Kind::Aim:
+      PS5Gyro::SetMotion(value == 0);
+      SaveSetting(h.key, value == 0 ? "motion" : "stick");
+      return nullptr;
+    case Kind::Source:
+      SaveSetting(h.key, SOURCE_KEYS[value]);
+      return "Games from: used the next time the shelf opens";
+    case Kind::StartIn:
+      SaveSetting(h.key, value ? "list" : "shelf");
+      return nullptr;
+    }
+    return nullptr;
+  }
+
   const char *embed_games_dir(void)
   {
     return s_romDir.c_str();
@@ -151,8 +309,11 @@ extern "C"
 
 namespace PS5Station
 {
-  bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, std::string *rom, std::string *error)
+  bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
+           std::string *rom, std::string *error)
   {
+    s_config = config;
+    s_iniPath = src.iniPath;
     const std::string &romDir = src.romDir;
     {
       std::lock_guard<std::mutex> lock(s_titlesLock);
