@@ -1179,7 +1179,7 @@ static void PS5VkGameOverlay()
     snprintf(corner, sizeof(corner), "%.1f fps   %u dropped", f.fps, f.dropped);
   }
   if (s_ps5TestControls)   // the test menu's buttons, while they're on
-    snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, hold D-pad up 2 s to select.");
+    snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, hold D-pad up 1 s to select.");
   unsigned crosshairs = videoInputs ? (s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3) : 0;
   CInputs *in = videoInputs;
   PS5Menu::Crosshair c[2];
@@ -1704,7 +1704,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     // from the in-game menu's Test menu
     if (!PS5Menu::IsOpen() && !paused && PS5Menu::TouchpadGesture() == 1)
       coinFrames = 8;
-    // The board's Test button: D-pad up held two seconds (once a hold). It
+    // The board's Test button: D-pad up held a second (once a hold). It
     // turns on the test menu's controls too, where D-pad down is Service (the
     // next item); they go off after 20 s without D-pad up or down
     if (!paused)
@@ -1718,7 +1718,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       {
         if (!s_upSince)
           s_upSince = now ? now : 1;
-        if (!s_upFired && now - s_upSince >= 2000)
+        if (!s_upFired && now - s_upSince >= 1000)
         {
           s_upFired = true;
           testFrames = 8;
