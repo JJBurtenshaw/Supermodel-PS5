@@ -1,6 +1,6 @@
-# Supermodel PS5: the Vulkan port (work in progress)
+# Supermodel PS5: the Vulkan port
 
-Branch `vulkan`. `main` and the OpenGL builds stay as they are.
+Merged into `main`: this is the PS5 build (see `README-PS5.md`). The OpenGL builds are kept for reference.
 
 Vulkan on the PS5 is RADV, Mihawk-99's port of Mesa's AMD driver, linked into
 the title and presenting through `VK_KHR_display`. The toolchain is a
