@@ -2161,24 +2161,15 @@ bool PS5Menu::TogglePressed()
 
 int PS5Menu::TouchpadGesture()
 {
-  // a press let go within 0.6 s: a tap; held 0.8 s: a hold (once, as it's reached)
-  static Uint32 s_since = 0;
-  static bool s_held = false;
-  const Uint32 now = SDL_GetTicks();
+  // a press, once let go (the test menu is in the in-game menu, not on a hold)
+  static bool s_down = false;
   if (AnyControllerButton(SDL_CONTROLLER_BUTTON_TOUCHPAD))
   {
-    if (!s_since)
-      s_since = now ? now : 1;
-    if (!s_held && now - s_since >= 800)
-    {
-      s_held = true;
-      return 2;
-    }
+    s_down = true;
     return 0;
   }
-  const bool tap = s_since && !s_held && now - s_since < 600;
-  s_since = 0;
-  s_held = false;
+  const bool tap = s_down;
+  s_down = false;
   return tap ? 1 : 0;
 }
 

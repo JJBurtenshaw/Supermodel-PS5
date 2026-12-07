@@ -39,6 +39,7 @@ namespace PS5Station
     std::vector<uint8_t> frame;
     int width = 0, height = 0;
     bool saveStates = false;
+    bool inTest = false;   // in the board's test menu: offered as Leave test menu
     bool (*saveState)(const char *path, void *user) = nullptr;
     bool (*loadState)(const char *path, void *user) = nullptr;
     void (*reset)(void *user) = nullptr;

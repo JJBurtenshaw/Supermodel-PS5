@@ -1097,7 +1097,7 @@ static void PS5VkGameOverlay()
     snprintf(corner, sizeof(corner), "%.1f fps   %u dropped", f.fps, f.dropped);
   }
   if (s_ps5TestControls)   // the test menu's buttons, while they're on
-    snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, Cross selects. Hold the touchpad when done.");
+    snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, Cross selects. To leave, choose Leave test menu in the L3+R3 menu.");
   unsigned crosshairs = videoInputs ? (s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3) : 0;
   CInputs *in = videoInputs;
   PS5Menu::Crosshair c[2];
@@ -1617,22 +1617,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       paused = false;
       menuPaused = false;
     }
-    // The touchpad: a tap inserts a coin; a hold opens the board's test menu,
-    // where D-pad down is Service (the next item) and Cross is Test (select),
-    // until it's held again
-    if (!PS5Menu::IsOpen() && !paused)
-    {
-      const int gesture = PS5Menu::TouchpadGesture();
-      if (gesture == 1)
-        coinFrames = 8;
-      else if (gesture == 2)
-      {
-        s_ps5TestControls = !s_ps5TestControls;
-        if (s_ps5TestControls)
-          testFrames = 8;
-        printf("[ps5-pad] test controls %s\n", s_ps5TestControls ? "on" : "off");
-      }
-    }
+    // The touchpad inserts a coin. The board's test menu (D-pad down is
+    // Service, the next item, and Cross is Test, select) is opened and left
+    // from the in-game menu's Test menu
+    if (!PS5Menu::IsOpen() && !paused && PS5Menu::TouchpadGesture() == 1)
+      coinFrames = 8;
     if (s_ps5TestControls && !paused)
     {
       if (PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN))
@@ -1680,6 +1669,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         if (!grabbed)
           printf("[ps5-menu] the game's picture wasn't kept: the menu shows over black\n");
         host.saveStates = Emu->SupportsSaveStates();
+        host.inTest = s_ps5TestControls;
         host.user = Emu;
         host.saveState = [](const char *path, void *user) { return SaveState((IEmulator *)user, path); };
         host.loadState = [](const char *path, void *user) { return LoadState((IEmulator *)user, path); };
@@ -1695,8 +1685,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           coinFrames = 8;
           break;
         case PS5Station::MenuAction::Test:
-          testFrames = 8;
-          s_ps5TestControls = true;
+          // in the board's test menu, or out of it again
+          s_ps5TestControls = !s_ps5TestControls;
+          if (s_ps5TestControls)
+            testFrames = 8;
+          printf("[ps5-pad] test controls %s\n", s_ps5TestControls ? "on" : "off");
           break;
         case PS5Station::MenuAction::Resume:
           break;

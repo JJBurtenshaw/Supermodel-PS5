@@ -64,6 +64,7 @@ extern "C"
     bool (*load_state)(const char *path, void *user);
     void (*reset)(void *user);
     void *user;
+    bool in_test;
   } EmbedMenu;
   enum
   {
@@ -540,6 +541,7 @@ namespace PS5Station
     m.load_state = host.loadState;
     m.reset = host.reset;
     m.user = host.user;
+    m.in_test = host.inTest;
     s_settingsChanged = false;
     const int r = station_embedded_menu(&m);
     out.action = r == EMBED_MENU_QUIT ? MenuAction::Quit
