@@ -179,8 +179,8 @@ namespace
 
   // The sets that don't play in Supermodel yet, off the shelf while Hide
   // games that don't work is on: Power Sled (every unit waits on its
-  // network for the other cabinets: "RELAY: NG") and NetMerc
-  const char *const NOT_WORKING[] = { "powsled", "powsledr", "powsledm", "netmerc" };
+  // network for the other cabinets: "RELAY: NG"), NetMerc, and Wing War's R360 set (the motion cabinet's)
+  const char *const NOT_WORKING[] = { "powsled", "powsledr", "powsledm", "netmerc", "wingwar360" };
   bool s_gamesChanged = false;   // the shelf's games are listed again (embed_games_changed)
 
   bool HiddenAsNotWorking(const std::string &set)
