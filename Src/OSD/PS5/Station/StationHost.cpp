@@ -197,7 +197,7 @@ namespace
     }
     trim();
     // later editions of a game, under it on the shelf (Spikeout's Final Edition)
-    static const char *const editions[] = { " Final Edition" };
+    static const char *const editions[] = { " Final Edition", " '98" };   // (Virtua Striker 2 '98 under Virtua Striker 2)
     for (const char *e : editions)
     {
       const size_t n = strlen(e);
