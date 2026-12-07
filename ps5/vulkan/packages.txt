@@ -1,4 +1,4 @@
 # The emulator (ps5/vulkan/build-vk.sh, TARGET emulator): title ID, param.json attribute3, name.
 # StubStation's VRR package (0x80040); the bring-up test (packages-bringup.txt) compares it
 # with the OpenGL build's flags.
-PPSA99033 524352 Supermodel VK
+PPSA99033 524352 Supermodel

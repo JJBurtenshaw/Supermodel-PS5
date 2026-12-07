@@ -141,7 +141,7 @@ namespace
   const char *const APPLY[] = { "Apply" };   // an action done with {Cross}
   const char *const HELP_TIMES[] = { "Off", "3 seconds", "5 seconds", "10 seconds", "15 seconds" };
   const int HELP_SECONDS[] = { 0, 3, 5, 10, 15 };
-  const char *const COUNTRIES[] = { "Each game's own", "USA", "Export", "Japan", "Australia", "Korea" };
+  const char *const COUNTRIES[] = { "Each game's own", "USA", "Export (world)", "Japan", "Australia", "Korea" };
   const char *const SUPERSAMPLING[] = { "Off (1080p)", "2x (4K)", "3x", "4x" };
   const char *const UPSCALING[] = { "Sharp pixels", "Biquintic", "Bilinear", "Bicubic" };
   const char *const CRT[] = { "Off", "ARI/D93 (Japan)", "PVM 20M2U/D93", "BT601 525/D93", "BT601 525/D65 (US)", "BT601 625/D65 (Europe)" };
@@ -173,7 +173,7 @@ namespace
     { "Controls", "Light guns", "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
-    { "Library", "Supermodel", "Hide games that don't work", "On by default. Leaves off the shelf the games that don't play in Supermodel yet: Power Sled (it waits for its other cabinets) and NetMerc.", "HideNotWorking", Kind::Bool, OFF_ON, 2, 0 },
+    { "Library", "Supermodel", "Hide games that don't work", "On by default. Leaves off the shelf the games that don't play in Supermodel yet: Power Sled (it waits for its other cabinets), NetMerc and Wing War's R360 set.", "HideNotWorking", Kind::Bool, OFF_ON, 2, 0 },
     { "Sound", nullptr, "Music volume", "The music of the games with an MPEG board.", "MusicVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
   };
 
@@ -527,9 +527,9 @@ namespace
         }
       }
     }
-    snprintf(note, sizeof(note), changed ? "Region applied to %d saved games" : "The saved games already had that region%s", changed);
     if (!changed)
-      snprintf(note, sizeof(note), "The saved games already had that region (or none saved yet)");
+      return "The saved games already had that region (or none saved yet)";
+    snprintf(note, sizeof(note), "Region applied to %d saved games", changed);
     return note;
   }
 

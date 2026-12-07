@@ -10,9 +10,9 @@ screens, or the left one alone). No ROMs, NVRAM or game pictures are included: u
 ## Building
 
 On Ubuntu 24.04 / WSL, with a [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5)
-checkout on its `supermodel-embed` branch and its `make deps` run:
+checkout (its `main` branch) and its `make deps` run:
 
-    bash ps5/vulkan/build-vk.sh ~/StubStation-PS5 0.3.0
+    bash ps5/vulkan/build-vk.sh ~/StubStation-PS5 1.0.0
 
 It builds the shelf (`tools/build-embedded.sh` there), cross-compiles Supermodel, links it with
 RADV and signs it. The zip is `build-vk/emulator/delivery/supermodel-ps5-vk-<version>.zip`.
@@ -28,10 +28,21 @@ port, kept for reference.
   - `Config/Supermodel.ini`, `Config/Games.xml`
   - `NVRAM/`, `Saves/`, `Screenshots/`, `Log/`
   - the shelf's own: `SupermodelShelf.ini`, `covers/`, `themes/`, `cache/`
-- Games on an NFS share are listed beside the console's (shelf Settings > System > NFS shares).
+- Games on an NFS share are listed beside the console's (shelf Settings > System > NFS shares). A game
+  started from the share is copied to `cache/nfs-games/` for its play, and removed when the shelf opens again.
 
 ## Playing
 
-- L3 + R3: the game menu (save states, insert coin, buttons, screenshot, settings, quit to shelf).
-- Settings > Controls > Region: the country Model 3 games keep in their NVRAM (USA by default).
-- Settings > Library > Hide games that don't work: on by default (Power Sled, NetMerc).
+- As a game starts, its buttons are shown at the bottom left for a few seconds (Settings > Controls >
+  Help when a game starts: 3 to 15 seconds, or Off).
+- Touchpad: insert a coin. Options: Start.
+- L3 + R3 (hold): the game menu (save states, insert coin, buttons, screenshot, settings, quit to shelf).
+- Settings > Controls > Region: the country Model 3 games keep in their NVRAM (USA by default);
+  Apply region to saved games writes it into those already saved.
+- Settings > Library > Hide games that don't work: on by default (Power Sled, NetMerc, Wing War R360).
+
+## Reporting a problem
+
+`/data/supermodel/Log/` holds `Supermodel.log` and `SupermodelShelf.log`, and the console's output
+of the last two runs (`console.txt`, `console.prev.txt`). For timings every 2 seconds and each button
+press in the console, set `PerfLog = 1` in `Config/Supermodel.ini`.

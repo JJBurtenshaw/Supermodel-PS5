@@ -202,7 +202,8 @@ int getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host,
  * to VkVideo's log thread instead; other streams are untouched.
  */
 #include <stdbool.h>
-extern bool PS5VkQueueText(const char *text) __attribute__((weak));   /* VkVideo.cpp; absent in the bring-up test */
+extern bool PS5VkQueueText(const char *text) __attribute__((weak));
+extern bool g_ps5PerfLog __attribute__((weak));   /* Main.cpp; absent in the bring-up test */
 
 
 int __wrap_fprintf(FILE *stream, const char *format, ...)
@@ -215,6 +216,8 @@ int __wrap_fprintf(FILE *stream, const char *format, ...)
     va_start(ap, format);
     n = vsnprintf(text, sizeof(text), format, ap);
     va_end(ap);
+    if (n >= 0 && !(&g_ps5PerfLog && g_ps5PerfLog) && !strncmp(text, "radv/ps5 submissions", 20))
+      return n;   /* RADV's timing line every 10 s: only with PerfLog */
     if (n >= 0 && PS5VkQueueText && PS5VkQueueText(text))
       return n;
   }

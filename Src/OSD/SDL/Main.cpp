@@ -138,6 +138,9 @@ extern void PS5Crumb(const char *msg);
 
 #include "Crosshair.h"
 #include "OSD/ConfigFile.h"
+// PS5: the timing, present and button lines in the console, for testing (Supermodel.ini PerfLog; off for release)
+extern "C" { bool g_ps5PerfLog = false; }
+
 #ifdef SUPERMODEL_PS5_VULKAN
 #include "OSD/PS5/Vulkan/VkVideo.h"
 #include "OSD/PS5/Vulkan/VkModel3.h"
@@ -1155,7 +1158,7 @@ static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
   case SDL_CONTROLLERBUTTONUP:
     if (e->cbutton.button == SDL_CONTROLLER_BUTTON_START)
       s_ps5OptionsDownAt = e->type == SDL_CONTROLLERBUTTONDOWN ? (SDL_GetTicks() | 1) : 0;
-    if (logged < 300 && e->type == SDL_CONTROLLERBUTTONDOWN)
+    if (g_ps5PerfLog && logged < 300 && e->type == SDL_CONTROLLERBUTTONDOWN)
     {
       logged++;
       printf("[ps5-pad] controller button %d (%s) down\n", e->cbutton.button,
@@ -1163,7 +1166,7 @@ static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
     }
     break;
   case SDL_JOYBUTTONDOWN:
-    if (logged < 300)
+    if (g_ps5PerfLog && logged < 300)
     {
       logged++;
       printf("[ps5-pad] raw joystick button %d down\n", e->jbutton.button);
@@ -1619,6 +1622,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #ifdef SUPERMODEL_PS5_VULKAN
   PS5VkVideo::BeginGameFrames(game.name.c_str(), double(s_runtime_config["RefreshRate"].ValueAs<float>()));
   PS5Menu::ShowGameHelp(float(s_runtime_config["GameHelpTime"].ValueAs<int>()));   // 0: off
+  g_ps5PerfLog = s_runtime_config["PerfLog"].ValueAs<bool>();
 #endif
   fpsFramesElapsed = 0;
   prevFPSTicks = SDL_GetPerformanceCounter();
@@ -2429,6 +2433,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       {
         double ms = 1000.0 / double(s_perfCounterFrequency);
         double n = double(s_frames);
+        if (g_ps5PerfLog)
         printf("[ps5-perf] fps=%.1f frame=%.1fms (run %.1f incl. swap %.1f, throttle/other %.1f) worst=%.1fms"
                " | m3 ppc=%.1f render=%.1f snd=%.1f frame=%.1f ms | vsync=%d throttle=%d mt=%d gpumt=%d\n",
                n / (double(now - s_start) * ms / 1000.0), double(now - s_start) * ms / n,
@@ -2436,6 +2441,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
                s_ppc / n, s_render / n, s_snd / n, s_m3frame / n,
                int(s_runtime_config["VSync"].ValueAs<bool>()), int(s_runtime_config["Throttle"].ValueAs<bool>()),
                int(s_runtime_config["MultiThreaded"].ValueAs<bool>()), int(s_runtime_config["GPUMultiThreaded"].ValueAs<bool>()));
+        if (g_ps5PerfLog)
         printf("[ps5-render] ms/frame: 2d-begin=%.1f 3d-begin=%.1f 2d-pre=%.1f 2d-bottom=%.1f 3d-render=%.1f"
                " 2d-top=%.1f 3d-end=%.1f 2d-end=%.1f aa=%.1f swap=%.1f\n",
                g_ps5RenderSectionUs[0] / n / 1000.0, g_ps5RenderSectionUs[1] / n / 1000.0,
@@ -2443,14 +2449,15 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
                g_ps5RenderSectionUs[4] / n / 1000.0, g_ps5RenderSectionUs[5] / n / 1000.0,
                g_ps5RenderSectionUs[6] / n / 1000.0, g_ps5RenderSectionUs[7] / n / 1000.0,
                g_ps5RenderSectionUs[8] / n / 1000.0, g_ps5RenderSectionUs[9] / n / 1000.0);
+        if (g_ps5PerfLog)
         printf("[ps5-worst] frame=%.1f run=%.1f | m3 ppc=%.1f render=%.1f snd=%.1f | 2d-pre=%.1f 2d-bottom=%.1f 3d-render=%.1f 2d-top=%.1f aa=%.1f ms\n",
                double(s_worst) * ms, double(s_worstRun) * ms, double(s_worstTimings.ppcTicks), double(s_worstTimings.renderTicks), double(s_worstTimings.sndTicks),
                s_worstSections[2] / 1000.0, s_worstSections[3] / 1000.0, s_worstSections[4] / 1000.0, s_worstSections[5] / 1000.0, s_worstSections[8] / 1000.0);
-        if (dynamic_cast<CModel2 *>(Emu))
+        if (g_ps5PerfLog && dynamic_cast<CModel2 *>(Emu))
           printf("[ps5-m2] ms/frame: i960=%.2f copro=%.2f tiles=%.2f geo=%.2f build=%.2f sound=%.2f render=%.2f frame=%.2f | runs/frame i960=%.0f copro=%.0f\n",
                  s_m2[0] / n / 1000.0, s_m2[1] / n / 1000.0, s_m2[2] / n / 1000.0, s_m2[3] / n / 1000.0, s_m2[4] / n / 1000.0,
                  s_m2[5] / n / 1000.0, s_m2[6] / n / 1000.0, s_m2[7] / n / 1000.0, s_m2[8] / n, s_m2[9] / n);
-        if (dynamic_cast<CSystem32 *>(Emu))
+        if (g_ps5PerfLog && dynamic_cast<CSystem32 *>(Emu))
           printf("[ps5-s32] ms/frame: v60=%.2f sound=%.2f sprites=%.2f video=%.2f audio=%.2f render=%.2f frame=%.2f\n",
                  s_s32[0] / n / 1000.0, s_s32[1] / n / 1000.0, s_s32[2] / n / 1000.0, s_s32[3] / n / 1000.0,
                  s_s32[4] / n / 1000.0, s_s32[5] / n / 1000.0, s_s32[6] / n / 1000.0);
@@ -2463,6 +2470,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           static unsigned long long s_prevNs[4], s_prevN[4];
           unsigned long long ns[4], cnt[4];
           ps5_driver_wait_sites(ns, cnt);
+          if (g_ps5PerfLog)
           printf("[ps5-wait] ms/frame: retire=%.2f (%llu) frame=%.2f (%llu) flip=%.2f (%llu) collect=%.2f (%llu)\n",
                  (ns[0] - s_prevNs[0]) / 1e6 / n, cnt[0] - s_prevN[0], (ns[1] - s_prevNs[1]) / 1e6 / n, cnt[1] - s_prevN[1],
                  (ns[2] - s_prevNs[2]) / 1e6 / n, cnt[2] - s_prevN[2], (ns[3] - s_prevNs[3]) / 1e6 / n, cnt[3] - s_prevN[3]);
@@ -2755,6 +2763,7 @@ Util::Config::Node DefaultConfig()
   config.Set("ShowFrameRate", false, "Video");
   config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)
   config.Set("HideNotWorking", true, "Core");
+  config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)
   config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
   #ifdef SUPERMODEL_PS5
   config.Set("Crosshairs", int(1), "Video", 0, 0, { 0,1,2,3 });   // no light gun on a PS5: player 1's aim shown

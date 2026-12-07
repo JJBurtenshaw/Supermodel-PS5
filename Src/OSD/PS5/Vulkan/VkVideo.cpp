@@ -26,6 +26,8 @@
 #include <string>
 #include <mutex>
 #include <thread>
+
+extern "C" bool g_ps5PerfLog;   // Main.cpp: the presents line every 10 s only with PerfLog
 #include <condition_variable>
 #include <chrono>
 #include <algorithm>
@@ -382,6 +384,7 @@ void FrameShown()
   if (++s_frames % 600 == 0)
   {
     PS5Vk::Stats s = PS5Vk::TakeStats();
+    if (g_ps5PerfLog)
     Log("%.2f presents/s, longest gap %.2f ms (before present %u of %u), longest present %.2f ms, waits: image %.2f ms/frame, GPU %.2f ms/frame",
         s.frames / s.seconds, s.worstGapMs, s.worstGapFrame, s.frames, s.worstPresentMs,
         s.frames ? s.acquireMs / s.frames : 0.0, s.frames ? s.fenceMs / s.frames : 0.0);
