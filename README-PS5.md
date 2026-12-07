@@ -31,6 +31,20 @@ port, kept for reference.
 - Games on an NFS share are listed beside the console's (shelf Settings > System > NFS shares). A game
   started from the share is copied to `cache/nfs-games/` for its play, and removed when the shelf opens again.
 
+## Pictures on the shelf
+
+Each game shows its title screen. The shelf looks for it beside the ROMs (on the console or on the
+NFS share), in a `media/` folder in the ROMs folder or the one above it:
+
+- `media/screenshottitle/` (Skraper's title screens), then `media/titlescreens/`, `media/titles/`,
+  `media/screenshot/`, `media/screenshots/`, `media/snap/`, `media/snaps/`
+- named after the ROM set (`doa.png`, `doa.jpg`), or after the game's title with each character
+  that isn't a letter or digit as `_` (`Dead_or_Alive.png`, `Spider_Man__The_Videogame.png`)
+
+A picture you take in a game (game menu > Screenshot > Use on the shelf) is kept on the console as
+`/data/supermodel/covers/custom/<Title_Name>.png`. Copy those files to `media/screenshottitle/` on
+the share as they are, and every console using the share shows them.
+
 ## Playing
 
 - As a game starts, its buttons are shown at the bottom left for a few seconds (Settings > Controls >
