@@ -1604,6 +1604,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   // Emulate!
 #ifdef SUPERMODEL_PS5_VULKAN
   PS5VkVideo::BeginGameFrames(game.name.c_str(), double(s_runtime_config["RefreshRate"].ValueAs<float>()));
+  PS5Menu::ShowGameHelp(float(s_runtime_config["GameHelpTime"].ValueAs<int>()));   // 0: off
 #endif
   fpsFramesElapsed = 0;
   prevFPSTicks = SDL_GetPerformanceCounter();
@@ -2743,7 +2744,8 @@ Util::Config::Node DefaultConfig()
   config.Set("ShowFrameRate", false, "Video");
   config.Set("FreePlay", true, "Core");   // PS5: Start puts a coin in first (on unless turned off)
   config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)
-  config.Set("HideNotWorking", true, "Core");   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
+  config.Set("HideNotWorking", true, "Core");
+  config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
   #ifdef SUPERMODEL_PS5
   config.Set("Crosshairs", int(1), "Video", 0, 0, { 0,1,2,3 });   // no light gun on a PS5: player 1's aim shown
 #else

@@ -73,6 +73,7 @@ namespace
   uint32_t s_lookPill = 0xf0202430, s_lookText = 0xffffffff, s_lookFocus = 0xff4da3ff;
   std::string s_toast;
   uint32_t s_toastStart = 0, s_toastUntil = 0;
+  uint32_t s_helpStart = 0, s_helpUntil = 0;   // ShowGameHelp
 
   ImU32 FromARGB(uint32_t c, float alpha = 1.0f)
   {
@@ -2295,11 +2296,18 @@ void PS5Menu::Notify(const std::string &text)
   s_toastUntil = s_toastStart + 3000;
 }
 
+void PS5Menu::ShowGameHelp(float seconds)
+{
+  s_helpStart = SDL_GetTicks();
+  s_helpUntil = seconds > 0 ? s_helpStart + (uint32_t)(seconds * 1000.0f) : 0;
+}
+
 void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw, float vh, const char *corner)
 {
   const uint32_t now = SDL_GetTicks();
   const bool toast = !s_toast.empty() && now < s_toastUntil;
-  if (!s_ready || s_open || !(c[0].show || c[1].show || (corner && *corner) || toast))
+  const bool help = s_helpUntil && now < s_helpUntil;
+  if (!s_ready || s_open || !(c[0].show || c[1].show || (corner && *corner) || toast || help))
     return;
 
   BeginFrame();
@@ -2317,6 +2325,29 @@ void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw
     dl->AddRectFilled(ImVec2(at.x - 18 * scale, at.y - 10 * scale), ImVec2(at.x + ts.x + 18 * scale, at.y - 10 * scale + h),
                       FromARGB(s_lookPill), h * 0.5f);
     dl->AddText(font, size, at, FromARGB(s_lookText), corner);
+  }
+  if (help)
+  {
+    // the buttons' help as the game starts: a panel at the bottom left, fading in and out
+    static const char *const lines[][2] = { { "L3 + R3 (hold)", "Menu" }, { "Touchpad", "Insert coin" }, { "Options", "Start" } };
+    const float shown = (now - s_helpStart) / 1000.0f, left = (s_helpUntil - now) / 1000.0f;
+    const float a = left < 0.4f ? left / 0.4f : shown < 0.25f ? shown / 0.25f : 1.0f;
+    const float size = 26.0f * scale, line = 40.0f * scale, pad = 24.0f * scale;
+    float keyW = 0, nameW = 0;
+    for (auto &l : lines)
+    {
+      keyW = std::max(keyW, font->CalcTextSizeA(size, FLT_MAX, 0.0f, l[0]).x);
+      nameW = std::max(nameW, font->CalcTextSizeA(size, FLT_MAX, 0.0f, l[1]).x);
+    }
+    const float gap = 28.0f * scale, w = pad * 2 + keyW + gap + nameW, h = pad * 2 + line * 3 - (line - size);
+    const float x = 48.0f * scale, y = io.DisplaySize.y - 48.0f * scale - h;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), FromARGB(s_lookPill, a), 18.0f * scale);
+    for (int i = 0; i < 3; i++)
+    {
+      const float ly = y + pad + i * line;
+      dl->AddText(font, size, ImVec2(x + pad, ly), FromARGB(s_lookFocus, a), lines[i][0]);
+      dl->AddText(font, size, ImVec2(x + pad + keyW + gap, ly), FromARGB(s_lookText, a), lines[i][1]);
+    }
   }
   if (toast)
   {

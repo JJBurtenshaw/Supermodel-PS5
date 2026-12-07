@@ -124,6 +124,9 @@ namespace PS5Menu
   // (a pill at the bottom), in the look SetLook gives: the shelf theme's
   // font (a .ttf path) and its colours (0xAARRGGBB)
   void Notify(const std::string &text);
+  // The buttons' help as a game starts (Settings > Controls > Help when a game starts): its lines in a panel at the
+  // bottom left for `seconds`, fading out; 0 shows none
+  void ShowGameHelp(float seconds);
   void SetLook(const std::string &font, uint32_t pill, uint32_t text, uint32_t focus);
 }
 

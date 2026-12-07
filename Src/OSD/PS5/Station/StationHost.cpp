@@ -124,7 +124,7 @@ namespace
   Util::Config::Node *s_config = nullptr;
   std::string s_iniPath;
 
-  enum class Kind { Bool, Choice, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn, ClearNVRAM, ApplyRegion };
+  enum class Kind { Bool, Choice, HelpTime, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn, ClearNVRAM, ApplyRegion };
   struct HostSetting
   {
     const char *tab, *group, *name, *help, *key;
@@ -137,6 +137,8 @@ namespace
   const char *const OFF_ON[] = { "Off", "On" };
   const char *const SURE[] = { "Sure" };     // an action done with {Cross} twice
   const char *const APPLY[] = { "Apply" };   // an action done with {Cross}
+  const char *const HELP_TIMES[] = { "Off", "3 seconds", "5 seconds", "10 seconds", "15 seconds" };
+  const int HELP_SECONDS[] = { 0, 3, 5, 10, 15 };
   const char *const COUNTRIES[] = { "Each game's own", "USA", "Export", "Japan", "Australia", "Korea" };
   const char *const SUPERSAMPLING[] = { "Off (1080p)", "2x (4K)", "3x", "4x" };
   const char *const UPSCALING[] = { "Sharp pixels", "Biquintic", "Bilinear", "Bicubic" };
@@ -163,6 +165,7 @@ namespace
     { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
     { "Display", nullptr, "Show frame rate", "The frame rate and dropped frames in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Arcade", "Free play", "On by default. Start puts a coin in first, in every game: no Insert coin needed. The game's own coin settings stay as they are.", "FreePlay", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", nullptr, "Help when a game starts", "The buttons, shown at the bottom left as each game starts: L3 + R3 held for the menu, the touchpad for a coin, Options for Start. How long it stays, or Off.", "GameHelpTime", Kind::HelpTime, HELP_TIMES, N(HELP_TIMES), 0 },
     { "Controls", nullptr, "Region", "The country set in the Model 3 games that keep it in their settings (Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others): written there as each starts. A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
     { "Controls", nullptr, "Apply region to saved games", "Writes the Region above into the saved settings of every game it covers now, not only as each starts.", "", Kind::ApplyRegion, APPLY, 1, 0 },
     { "Controls", nullptr, "Clear all NVRAM", "Deletes every game's saved settings and high scores (the NVRAM folder): each game starts as new, set up again by its own first start. {Cross}, then {Cross} again to be sure.", "", Kind::ClearNVRAM, SURE, 1, 0 },
@@ -538,6 +541,14 @@ extern "C"
     {
     case Kind::Bool: return cfg[h.key].ValueAs<bool>() ? 1 : 0;
     case Kind::Choice: return cfg[h.key].ValueAs<int>() - h.first;
+    case Kind::HelpTime:
+    {
+      const int s = cfg[h.key].ValueAs<int>();
+      for (int i = 0; i < N(HELP_SECONDS); i++)
+        if (HELP_SECONDS[i] == s)
+          return i;
+      return 2;
+    }
     case Kind::FrameRate: return cfg[h.key].ValueAs<float>() < 59.0f ? 0 : 1;
     case Kind::VideoOut: return PS5Ini::GetGlobal(s_iniPath, h.key) == "120" ? 1 : 0;
     case Kind::Volume: return (cfg[h.key].ValueAs<int>() + 5) / 10;
@@ -579,6 +590,10 @@ extern "C"
       SaveSetting(h.key, std::to_string(value + h.first));
       if (!strcmp(h.key, "Supersampling"))
         SaveSetting("SupersamplingChosen", "1");   // no longer set from the TV's resolution
+      return nullptr;
+    case Kind::HelpTime:
+      cfg.Get(h.key).SetValue(HELP_SECONDS[value]);
+      SaveSetting(h.key, std::to_string(HELP_SECONDS[value]));
       return nullptr;
     case Kind::FrameRate:
       cfg.Get(h.key).SetValue(value ? 60.0f : 57.524f);
