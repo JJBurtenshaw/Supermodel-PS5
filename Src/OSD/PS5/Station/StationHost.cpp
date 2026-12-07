@@ -7,6 +7,7 @@
 #include "StationHost.h"
 
 #include <cstdio>
+#include <functional>
 #include <cstring>
 #include <mutex>
 #include <cctype>
@@ -117,6 +118,114 @@ namespace
     { "System", "Supermodel", "Games from", "Where Supermodel looks for ROM sets: the PS5's ROMs folder, the NFS share, or both. Used the next time the shelf opens.", "ROMSource", Kind::Source, SOURCES, N(SOURCES), 0 },
     { "System", nullptr, "Start in", "What Supermodel opens on: this shelf, or its game list.", "StartIn", Kind::StartIn, START_IN, N(START_IN), 0 },
   };
+
+  // A title without what tells one cabinet or version from another: a
+  // version in brackets, and a cabinet after " - " (Twin, DX, Twin/DX, Relay)
+  std::string BaseTitle(std::string t)
+  {
+    auto trim = [&]() { while (!t.empty() && t.back() == ' ') t.pop_back(); };
+    trim();
+    if (!t.empty() && t.back() == ')')
+    {
+      size_t open = t.rfind(" (");
+      if (open != std::string::npos && open > 0)
+        t.resize(open);
+    }
+    trim();
+    static const char *const cabinets[] = { "Twin/DX", "DX/Twin", "Twin", "DX", "Deluxe", "Relay" };
+    for (const char *c : cabinets)
+    {
+      const std::string tail = std::string(" - ") + c;
+      if (t.size() > tail.size() && t.compare(t.size() - tail.size(), tail.size(), tail) == 0)
+      {
+        t.resize(t.size() - tail.size());
+        break;
+      }
+    }
+    trim();
+    return t;
+  }
+
+  std::string Lower(const std::string &s)
+  {
+    std::string out;
+    for (char c : s)
+      out += (char)tolower((unsigned char)c);
+    return out;
+  }
+
+  // One game on the shelf for each of the arcade's games: a parent set and
+  // its clones (Virtua Racing's Virtua Formula, Daytona USA's Special
+  // Edition, Scud Race's Plus, Virtua Fighter 3's Team Battle, Get Bass
+  // under Sega Bass Fishing), and sets of the same title (Star Wars Arcade's
+  // US and Japan sets, Virtual-On's Twin and Relay cabinets). Named after the
+  // main set's title without its cabinet; each set's label says what tells it
+  // apart: its own title's difference, then its version.
+  void GroupGames(const std::map<std::string, Game> &games)
+  {
+    std::map<std::string, std::string> up;   // union-find over set names
+    std::function<std::string(const std::string &)> find = [&](const std::string &n) -> std::string {
+      auto it = up.find(n);
+      if (it == up.end() || it->second == n)
+        return n;
+      return it->second = find(it->second);
+    };
+    auto join = [&](const std::string &a, const std::string &b) {
+      std::string ra = find(a), rb = find(b);
+      if (ra != rb)
+        up[rb] = ra;
+    };
+    std::map<std::string, std::string> byTitle;   // base title -> a set of it
+    for (const auto &g : games)
+    {
+      up.emplace(g.first, g.first);
+      if (!g.second.parent.empty() && games.count(g.second.parent))
+        join(g.second.parent, g.first);
+      const std::string key = Lower(BaseTitle(g.second.title));
+      auto t = byTitle.find(key);
+      if (t == byTitle.end())
+        byTitle[key] = g.first;
+      else
+        join(t->second, g.first);
+    }
+    // each group's main set: a parent set (no parent of its own), the first by name
+    std::map<std::string, std::string> main;   // root -> main set
+    for (const auto &g : games)
+    {
+      const std::string r = find(g.first);
+      auto m = main.find(r);
+      const bool parentless = g.second.parent.empty();
+      if (m == main.end() || (parentless && !games.at(m->second).parent.empty()))
+        main[r] = g.first;
+    }
+    for (const auto &g : games)
+    {
+      const std::string r = find(g.first);
+      const Game &head = games.at(main[r]);
+      const std::string title = BaseTitle(head.title);
+      ShelfGame s;
+      s.title = title;
+      s.set = r;
+      s.maker = g.second.manufacturer;
+      s.year = (int)g.second.year;
+      s.rank = g.first == main[r] ? 0 : g.second.parent.empty() ? 1 : 2;
+      // the label: what this set's title adds ("Relay", "Plus", "Team Battle"), or its whole title, then the version
+      std::string own = g.second.title, extra;
+      if (own != title)
+      {
+        extra = own;
+        if (own.compare(0, title.size(), title) == 0)
+        {
+          extra = own.substr(title.size());
+          while (!extra.empty() && (extra[0] == ' ' || extra[0] == '-' || extra[0] == ':'))
+            extra.erase(0, 1);
+        }
+      }
+      s.version = extra.empty() ? g.second.version
+                  : g.second.version.empty() ? extra : extra + ", " + g.second.version;
+      s_titles[g.first] = s;
+    }
+  }
 
   void SaveSetting(const char *key, const std::string &value)
   {
@@ -320,31 +429,7 @@ namespace PS5Station
       s_romDir = romDir;
       s_nfsShare = PS5Menu::NfsRomFolderURL(src);
       s_titles.clear();
-      // A game's sets: every set with the same title (Games.xml's, without a
-      // version in brackets: Virtual-On Twin's Export, USA and Japan sets),
-      // whatever its parent; the parent sets first. A clone of another name
-      // (Scud Race Plus) is a game of its own.
-      for (const auto &g : games)
-      {
-        ShelfGame s;
-        s.title = g.second.title;
-        while (!s.title.empty() && s.title.back() == ' ')
-          s.title.pop_back();
-        if (!s.title.empty() && s.title.back() == ')')
-        {
-          size_t open = s.title.rfind(" (");
-          if (open != std::string::npos && open > 0)
-            s.title.resize(open);
-        }
-        s.version = g.second.version;
-        s.maker = g.second.manufacturer;
-        s.year = (int)g.second.year;
-        s.set.clear();
-        for (char c : s.title)
-          s.set += (char)tolower((unsigned char)c);
-        s.rank = g.second.parent.empty() ? 0 : 1;
-        s_titles[g.first] = s;
-      }
+      GroupGames(games);
     }
     printf("[station] opening the shelf: %s%s%s, %zu known games\n", romDir.c_str(), s_nfsShare.empty() ? "" : " and ",
            s_nfsShare.c_str(), games.size());
