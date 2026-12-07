@@ -104,6 +104,113 @@ namespace
   }
 }
 
+namespace
+{
+  // [first, last) of a named section's body; found false when it isn't there
+  void SectionRange(const std::vector<std::string> &lines, const std::string &name, size_t *first, size_t *last,
+                    bool *found)
+  {
+    *found = false;
+    *first = *last = lines.size();
+    for (size_t i = 0; i < lines.size(); i++)
+      if (SectionName(lines[i]) == Lower(name))
+      {
+        *found = true;
+        *first = i + 1;
+        *last = lines.size();
+        for (size_t j = i + 1; j < lines.size(); j++)
+          if (IsSection(lines[j]))
+          {
+            *last = j;
+            break;
+          }
+        return;
+      }
+  }
+
+  bool WriteLines(const std::string &path, const std::vector<std::string> &lines)
+  {
+    const std::string tmp = path + ".tmp";
+    {
+      std::ofstream out(tmp, std::ios::trunc);
+      if (!out)
+        return false;
+      for (auto &l : lines)
+        out << l << '\n';
+      out.flush();
+      if (!out)
+        return false;
+    }
+    return std::rename(tmp.c_str(), path.c_str()) == 0;
+  }
+}
+
+bool PS5Ini::SetSection(const std::string &path, const std::string &section,
+                        const std::vector<std::pair<std::string, std::string>> &values)
+{
+  std::vector<std::string> lines = ReadLines(path);
+  for (auto &kv : values)
+  {
+    size_t first, last;
+    bool found;
+    SectionRange(lines, section, &first, &last, &found);
+    if (!found)
+    {
+      if (!lines.empty() && !Trim(lines.back()).empty())
+        lines.push_back("");
+      lines.push_back("[ " + section + " ]");
+      first = last = lines.size();
+    }
+    const std::string newLine = kv.first + " = " + kv.second;
+    bool replaced = false;
+    for (size_t i = first; i < last && !replaced; i++)
+      if (KeyOf(lines[i]) == Lower(kv.first))
+      {
+        lines[i] = newLine;
+        replaced = true;
+      }
+    if (replaced)
+      continue;
+    size_t at = last;
+    while (at > first && Trim(lines[at - 1]).empty())
+      at--;
+    lines.insert(lines.begin() + at, newLine);
+  }
+  return WriteLines(path, lines);
+}
+
+std::vector<std::pair<std::string, std::string>> PS5Ini::GetSection(const std::string &path, const std::string &section)
+{
+  std::vector<std::pair<std::string, std::string>> out;
+  std::vector<std::string> lines = ReadLines(path);
+  size_t first, last;
+  bool found;
+  SectionRange(lines, section, &first, &last, &found);
+  for (size_t i = first; found && i < last; i++)
+  {
+    if (KeyOf(lines[i]).empty())
+      continue;
+    const size_t eq = lines[i].find('=');
+    std::string v = Trim(lines[i].substr(eq + 1));
+    if (v.size() >= 2 && v.front() == '"' && v.back() == '"')
+      v = v.substr(1, v.size() - 2);
+    out.push_back({ Trim(lines[i].substr(0, eq)), v });
+  }
+  return out;
+}
+
+bool PS5Ini::RemoveSection(const std::string &path, const std::string &section)
+{
+  std::vector<std::string> lines = ReadLines(path);
+  size_t first, last;
+  bool found;
+  SectionRange(lines, section, &first, &last, &found);
+  if (!found)
+    return true;
+  lines.erase(lines.begin() + (first - 1), lines.begin() + last);
+  return WriteLines(path, lines);
+}
+
 bool PS5Ini::SetGlobal(const std::string &path, const std::vector<std::pair<std::string, std::string>> &values)
 {
   std::vector<std::string> lines = ReadLines(path);

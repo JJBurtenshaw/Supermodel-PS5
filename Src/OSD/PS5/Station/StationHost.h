@@ -43,6 +43,13 @@ namespace PS5Station
     bool (*saveState)(const char *path, void *user) = nullptr;
     bool (*loadState)(const char *path, void *user) = nullptr;
     void (*reset)(void *user) = nullptr;
+    // the game's buttons (Buttons): each one's name, and which of the pad's
+    // (Cross, Circle, Square, Triangle, L1, R1, L2, R2, None; -1 another)
+    int (*buttonCount)(void *user) = nullptr;
+    const char *(*buttonName)(int index, void *user) = nullptr;
+    int (*buttonGet)(int index, void *user) = nullptr;
+    void (*buttonSet)(int index, int choice, void *user) = nullptr;
+    void (*buttonsReset)(void *user) = nullptr;
     void *user = nullptr;
   };
   enum class MenuAction { Resume, Quit, Coin, Test };

@@ -21,6 +21,15 @@ namespace PS5Ini
   // The value of a key in the [ Global ] section (quotes removed), or "" when
   // it is not there.
   std::string GetGlobal(const std::string &path, const std::string &key);
+
+  // The same for any other section ("[ scud ]"), made at the end of the file
+  // when it is missing; the file is made when it is missing too.
+  bool SetSection(const std::string &path, const std::string &section,
+                  const std::vector<std::pair<std::string, std::string>> &values);
+  // Every "Key = value" of a section (quotes removed), in order.
+  std::vector<std::pair<std::string, std::string>> GetSection(const std::string &path, const std::string &section);
+  // Takes a section and its lines out of the file.
+  bool RemoveSection(const std::string &path, const std::string &section);
 }
 
 #endif

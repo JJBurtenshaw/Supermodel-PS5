@@ -68,6 +68,11 @@ extern "C"
     void (*reset)(void *user);
     void *user;
     bool in_test;
+    int (*button_count)(void *user);
+    const char *(*button_name)(int index, void *user);
+    int (*button_get)(int index, void *user);
+    void (*button_set)(int index, int choice, void *user);
+    void (*buttons_reset)(void *user);
   } EmbedMenu;
   enum
   {
@@ -596,6 +601,11 @@ namespace PS5Station
     m.reset = host.reset;
     m.user = host.user;
     m.in_test = host.inTest;
+    m.button_count = host.buttonCount;
+    m.button_name = host.buttonName;
+    m.button_get = host.buttonGet;
+    m.button_set = host.buttonSet;
+    m.buttons_reset = host.buttonsReset;
     s_settingsChanged = false;
     const int r = station_embedded_menu(&m);
     out.action = r == EMBED_MENU_QUIT ? MenuAction::Quit

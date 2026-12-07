@@ -1035,6 +1035,79 @@ static bool s_ps5ChangeGame = false;       // Supermodel() returned for "Change 
 static bool s_ps5TestControls = false;     // in a test menu: D-pad down is Service (D-pad up held is Test)
 #ifdef SUPERMODEL_PS5_VULKAN
 static bool s_ps5FromShelf = false;        // games are picked on StubStation's shelf ("Launch SS")
+
+// Each game's buttons as the player changed them in the in-game menu
+// (Buttons): Config/Buttons.ini, a section a game, "Input<id> = mapping"
+static const std::string s_buttonsPath = Util::Format() << FileSystemPath::GetPath(FileSystemPath::Config) << "Buttons.ini";
+// What a button can be: the station's labels in the same order (Cross, Circle,
+// Square, Triangle, L1, R1, L2, R2, None)
+static const char *const kPadMappings[] = { "JOY1_BUTTON1", "JOY1_BUTTON2", "JOY1_BUTTON3", "JOY1_BUTTON4", "JOY1_BUTTON5",
+                                            "JOY1_BUTTON6", "JOY1_ZAXIS_POS", "JOY1_RZAXIS_POS", "NONE" };
+
+struct ButtonsHost
+{
+  IEmulator *emu = nullptr;
+  CInputs *inputs = nullptr;
+  const Game *game = nullptr;
+  std::vector<std::shared_ptr<CInput>> list;   // the game's player 1 buttons
+};
+
+// The buttons of a game the player can change: player 1's switches of the
+// game's controls, but the start, coin, service and test buttons, the
+// joystick's directions and the guns' (which keep their triggers)
+static void ListButtons(ButtonsHost *h)
+{
+  h->list.clear();
+  for (unsigned i = 0; i < h->inputs->Count(); i++)
+  {
+    std::shared_ptr<CInput> in = (*h->inputs)[i];
+    if (!in || in->IsUIInput() || !in->IsConfigurable() || !(in->gameFlags & h->game->inputs))
+      continue;
+    if (!std::dynamic_pointer_cast<CSwitchInput>(in))
+      continue;
+    const std::string id = in->id, label = in->label ? in->label : "";
+    if (label.rfind("P2 ", 0) == 0)
+      continue;
+    static const char *const skip[] = { "Start", "Coin", "Service", "Test", "Joy", "Trigger", "Offscreen", "Gun",
+                                        "AnalogGun", "AnalogTrigger", "TwinJoy", "MagicalLever", "Fishing" };
+    bool skipped = false;
+    for (const char *p : skip)
+      skipped = skipped || id.rfind(p, 0) == 0;
+    // the fishing games' Cast and Select are buttons; their rod, stick and reel aren't
+    if (id == "FishingCast" || id == "FishingSelect")
+      skipped = false;
+    if (!skipped)
+      h->list.push_back(in);
+  }
+}
+
+static int ButtonChoice(const std::shared_ptr<CInput> &in)
+{
+  std::string m = in->GetMapping() ? in->GetMapping() : "";
+  const size_t comma = m.find(',');
+  if (comma != std::string::npos)
+    m.resize(comma);
+  for (int c = 0; c < int(sizeof(kPadMappings) / sizeof(kPadMappings[0])); c++)
+    if (m == kPadMappings[c])
+      return c;
+  return -1;
+}
+
+// the player's changes of this game's buttons, over the defaults
+static void ApplyButtons(CInputs *inputs, const Game &game)
+{
+  for (auto &kv : PS5Ini::GetSection(s_buttonsPath, game.name))
+  {
+    if (kv.first.rfind("Input", 0) != 0)
+      continue;
+    std::shared_ptr<CInput> in = (*inputs)[kv.first.substr(5).c_str()];
+    if (in)
+    {
+      in->SetMapping(kv.second.c_str());
+      printf("[ps5-pad] %s: %s = %s\n", game.name.c_str(), in->id, kv.second.c_str());
+    }
+  }
+}
 #endif
 #endif
 static uint32_t currentInputs = 0;
@@ -1704,10 +1777,42 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           printf("[ps5-menu] the game's picture wasn't kept: the menu shows over black\n");
         host.saveStates = Emu->SupportsSaveStates();
         host.inTest = s_ps5TestControls;
-        host.user = Emu;
-        host.saveState = [](const char *path, void *user) { return SaveState((IEmulator *)user, path); };
-        host.loadState = [](const char *path, void *user) { return LoadState((IEmulator *)user, path); };
-        host.reset = [](void *user) { ((IEmulator *)user)->Reset(); puts("Emulator reset."); };
+        ButtonsHost buttons;
+        buttons.emu = Emu;
+        buttons.inputs = Inputs;
+        buttons.game = &game;
+        ListButtons(&buttons);
+        host.user = &buttons;
+        host.saveState = [](const char *path, void *user) { return SaveState(((ButtonsHost *)user)->emu, path); };
+        host.loadState = [](const char *path, void *user) { return LoadState(((ButtonsHost *)user)->emu, path); };
+        host.reset = [](void *user) { ((ButtonsHost *)user)->emu->Reset(); puts("Emulator reset."); };
+        host.buttonCount = [](void *user) { return int(((ButtonsHost *)user)->list.size()); };
+        host.buttonName = [](int i, void *user) -> const char * {
+          ButtonsHost *h = (ButtonsHost *)user;
+          if (i < 0 || i >= int(h->list.size()))
+            return "";
+          const char *label = h->list[i]->label;
+          return label && strncmp(label, "P1 ", 3) == 0 ? label + 3 : label;
+        };
+        host.buttonGet = [](int i, void *user) {
+          ButtonsHost *h = (ButtonsHost *)user;
+          return i < 0 || i >= int(h->list.size()) ? -1 : ButtonChoice(h->list[i]);
+        };
+        host.buttonSet = [](int i, int choice, void *user) {
+          ButtonsHost *h = (ButtonsHost *)user;
+          if (i < 0 || i >= int(h->list.size()) || choice < 0 || choice >= int(sizeof(kPadMappings) / sizeof(kPadMappings[0])))
+            return;
+          h->list[i]->SetMapping(kPadMappings[choice]);
+          PS5Ini::SetSection(s_buttonsPath, h->game->name,
+                             { { std::string("Input") + h->list[i]->id, std::string("\"") + kPadMappings[choice] + "\"" } });
+          printf("[ps5-pad] %s: %s = %s\n", h->game->name.c_str(), h->list[i]->id, kPadMappings[choice]);
+        };
+        host.buttonsReset = [](void *user) {
+          ButtonsHost *h = (ButtonsHost *)user;
+          PS5Ini::RemoveSection(s_buttonsPath, h->game->name);
+          h->inputs->LoadFromConfig(s_runtime_config);
+          printf("[ps5-pad] %s: buttons back to the defaults\n", h->game->name.c_str());
+        };
         const PS5Station::MenuResult r = PS5Station::Menu(host);
         switch (r.action)
         {
@@ -3799,6 +3904,9 @@ int main(int argc, char **argv)
   aaValue = s_runtime_config["Supersampling"].ValueAs<int>();
   CRTcolors = (CRTcolor)s_runtime_config["CRTcolors"].ValueAs<int>();
   ConfigureInputs(Inputs, &fileConfig, &s_runtime_config, game, false);
+#ifdef SUPERMODEL_PS5_VULKAN
+  ApplyButtons(Inputs, game);
+#endif
 #endif
 
   // Network server: for the net board, and for the programs that connect to
