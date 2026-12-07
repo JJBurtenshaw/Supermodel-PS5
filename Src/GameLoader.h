@@ -153,6 +153,8 @@ public:
   // The games a zip holds whole: a merged set's parent and clones (in the
   // XML file's order); one for a split set's zip
   std::vector<std::string> CompleteGamesInZip(const std::string &zipfilename) const;
+  // The last zip that held no whole game: the files its nearest game lacks ("swa: 315-5711.bin, ..."), "" otherwise
+  static std::string LastMissing();
   const std::map<std::string, Game> &GetGames() const
   {
     return m_game_info_by_game;

@@ -3982,7 +3982,12 @@ int main(int argc, char **argv)
       }
       if (PS5ResolveGame(rom, cmd_line.config, &fileConfig, &game, &rom_set, want))
         break;
-      error = "Could not load " + rom.substr(rom.find_last_of('/') + 1) + ": see Log/Supermodel.log for the missing files.";
+      {
+        const std::string zip = rom.substr(rom.find_last_of('/') + 1), missing = GameLoader::LastMissing();
+        error = missing.empty() ? "Could not load " + zip + ": see Log/Supermodel.log for the missing files."
+                                : zip + " lacks files Supermodel needs (" + missing + "). A ROM set from an older MAME "
+                                  "can lack them: a current MAME set has them.";
+      }
     }
   }
   // A joystick game (Star Wars Trilogy) without its drive board ROM waits

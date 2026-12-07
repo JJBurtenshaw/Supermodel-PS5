@@ -30,6 +30,13 @@
 #include <cstring>
 #include <iostream>
 
+static std::string s_lastMissing;   // GameLoader::LastMissing
+
+std::string GameLoader::LastMissing()
+{
+  return s_lastMissing;
+}
+
 bool GameLoader::LoadZipArchive(ZipArchive *zip, const std::string &zipfilename) const
 {
   unzFile zf = unzOpen(zipfilename.c_str());
@@ -924,6 +931,21 @@ void GameLoader::ChooseGameInZipArchive(std::string *chosen_game, bool *missing_
   // ROMs (Model 1 and Model 2 both have the geometrizer table ROMs), so a
   // complete set of one game is a partial match for others
   bool found = !complete_merged_games.empty() || !incomplete_child_games.empty() || !complete_games.empty();
+  s_lastMissing.clear();
+  if (!found && !files_missing_by_game.empty())
+  {
+    // for the message: the zip's namesake's missing files, else those of the game that lacks the fewest
+    std::string stem = zipfilename.substr(zipfilename.find_last_of("/\\") + 1);
+    stem = stem.substr(0, stem.find_last_of('.'));
+    auto best = files_missing_by_game.find(stem);
+    if (best == files_missing_by_game.end())
+      for (auto it = files_missing_by_game.begin(); it != files_missing_by_game.end(); ++it)
+        if (best == files_missing_by_game.end() || it->second.size() < best->second.size())
+          best = it;
+    s_lastMissing = best->first + ":";
+    for (auto &file: best->second)
+      s_lastMissing += (s_lastMissing.back() == ':' ? " " : ", ") + file->filename;
+  }
   for (auto &v: files_missing_by_game)
   {
     if (found)
