@@ -1257,17 +1257,6 @@ static void ApplyButtons(CInputs *inputs, const Game &game)
       printf("[ps5-pad] %s: %s = %s\n", game.name.c_str(), in->id, kv.second.c_str());
     }
   }
-  // Desert Tank with Aim with set to the left stick: the left stick aims
-  // the gun up and down, the right stick drives ([ desert ] in Supermodel.ini
-  // has the motion sensor's: the left stick drives)
-  if (game.name == "desert" && !PS5Gyro::Motion(s_configFilePath))
-  {
-    for (const auto &m : { std::pair<const char *, const char *>{ "Steering", "JOY1_RXAXIS" }, { "Accelerator", "JOY1_RYAXIS_NEG" },
-                           { "AnalogJoyY", "JOY1_YAXIS" } })
-      if (std::shared_ptr<CInput> in = (*inputs)[m.first])
-        in->SetMapping(m.second);
-    printf("[ps5-pad] desert: aim on the left stick, driving on the right\n");
-  }
   // Invert left/right and up/down (the in-game menu's Buttons, kept for the
   // game in Buttons.ini as InvertX and InvertY): the pad's stick axes in the
   // game's mappings turned over with _INV
@@ -1840,7 +1829,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       quit = true;
 #ifdef SUPERMODEL_PS5_VULKAN
     // the light guns: aimed with the DualSense's motion sensor (PS5Gyro.h)
-    PS5Gyro::Apply(Inputs, game.inputs, s_configFilePath, game.name == "desert");
+    PS5Gyro::Apply(Inputs, game.inputs, s_configFilePath);   // (Desert Tank: the sticks, as mapped)
     // force feedback to the pads (stopped while paused or in the menu)
     PS5Gyro::FlushRumble(paused || PS5Menu::IsOpen());
 #endif
@@ -2142,7 +2131,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           ButtonsHost *h = (ButtonsHost *)user;
           PS5Ini::RemoveSection(s_buttonsPath, h->game->name);
           h->inputs->LoadFromConfig(s_runtime_config);
-          ApplyButtons(h->inputs, *h->game);   // (Desert Tank's sticks, a preset inversion)
+          ApplyButtons(h->inputs, *h->game);   // (a preset inversion)
           printf("[ps5-pad] %s: buttons back to the defaults\n", h->game->name.c_str());
         };
         const PS5Station::MenuResult r = PS5Station::Menu(host);
