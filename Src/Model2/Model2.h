@@ -299,6 +299,7 @@ private:
   std::vector<uint8_t>  m_backupDefault;  // the backup RAM a set brings (MAME's for hpyagu98: Error #1 without it)
   std::vector<uint16_t> m_eepromDefault;  // and its EEPROM
   void ApplyNVRAMDefaults(void);
+  bool FillGunCalibration(void);
   std::vector<uint16_t> m_paletteRAM;     // 0x1800000, 0x2000 words
   std::vector<uint16_t> m_colorXlat;      // 0x1810000, 0x6000 words
   std::vector<uint32_t> m_textureRAM[2];  // 0x12000000 and 0x12400000 (2B: 11000000, 11200000), 0x80000 words each
@@ -428,6 +429,7 @@ private:
   uint8_t DriveBoardRead();
   void DriveBoardWrite(uint8_t cmd);
   uint8_t   m_gearSel = 0;                      // last gear selected (MAME's daytona_gearbox_r)
+  unsigned  m_gunCalFrames = 0;                 // Behind Enemy Lines: frames, for its gun calibration check
   int       m_ioBoardBootFrames = 0;            // original: frames until the I/O board reports ready
   static constexpr int IO_BOARD_BOOT_FRAMES = 30;
 

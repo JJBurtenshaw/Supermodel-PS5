@@ -2781,6 +2781,14 @@ void CModel2::BuildVideoFrame(bool tilemapsDrawn)
 
 void CModel2::RunFrame(void)
 {
+  // Behind Enemy Lines with no gun calibration (a new NVRAM): one filled in
+  // as soon as the game has written its settings, and the game started again
+  // so it reads it (FillGunCalibration)
+  if (m_game.name == "bel" && ++m_gunCalFrames % 60 == 0 && FillGunCalibration())
+  {
+    InfoLog("Behind Enemy Lines: no gun calibration in its EEPROM; the guns' stops put there, and the game reset.");
+    Reset();
+  }
   m_timings = Timings();
   const uint64_t frameStart = NowUs();
   const uint64_t frameStartUs = ClockUs();
@@ -3354,12 +3362,65 @@ void CModel2::LoadNVRAM(CBlockFile *NVRAM)
   ReadVector(NVRAM, m_backupRAM);
   m_eeprom.LoadState(NVRAM);
   NVRAM->Read(&m_dpram[0x100], 0x80);
+  if (m_game.name == "bel" && FillGunCalibration())
+    InfoLog("Behind Enemy Lines: no gun calibration in its EEPROM; the guns' stops put there.");
   // An NVRAM saved without the set's defaults (Hanguk Pro Yagu 98 at Error #1): the defaults instead
   if (m_backupDefault.size() >= 16 && m_backupRAM.size() >= 16 && memcmp(m_backupRAM.data(), m_backupDefault.data(), 16) != 0)
   {
     ApplyNVRAMDefaults();
     InfoLog("Model 2: the saved NVRAM lacked the set's defaults; using them.");
   }
+}
+
+// Behind Enemy Lines keeps its gun calibration (the test menu's Gun
+// Calibration) in EEPROM, in both copies of its settings record of 64 bytes:
+// bytes 0-1 the sum of the 16-bit words of bytes 4-63 plus 0D, 4-7 "LMC!",
+// 23-30 the minimum X of players 1 and 2, the minimum Y, the X span and the
+// Y span (FF: none), byte 38 1 once calibrated. It reads it as it boots; with
+// none, the crosshair stays in the lower left. A record without one gets the
+// stops of the A/D channels (UpdateInputs); true if one was filled in.
+bool CModel2::FillGunCalibration(void)
+{
+  static const uint8_t cal[8] = { 0x69, 0x00, 0x11, 0x11, 0x96, 0x96, 0x9D, 0x9D };
+  uint16_t words[64];
+  m_eeprom.GetContents(words, 64);
+  uint8_t bytes[128];
+  for (int i = 0; i < 64; i++)
+  {
+    bytes[i * 2] = uint8_t(words[i]);
+    bytes[i * 2 + 1] = uint8_t(words[i] >> 8);
+  }
+  auto sum = [](const uint8_t *r) -> uint16_t
+  {
+    uint32_t s = 0x0D;
+    for (int i = 4; i < 64; i += 2)
+      s += r[i] | (r[i + 1] << 8);
+    return uint16_t(s);
+  };
+  bool filled = false;
+  for (int at = 0; at < 128; at += 64)
+  {
+    uint8_t *r = &bytes[at];
+    if (memcmp(r + 4, "LMC!", 4) != 0 || sum(r) != (r[0] | (r[1] << 8)))
+      continue;
+    bool none = true;
+    for (int i = 0; i < 8; i++)
+      none = none && r[23 + i] == 0xFF;
+    if (!none)
+      continue;
+    memcpy(r + 23, cal, sizeof(cal));
+    r[38] = 1;
+    const uint16_t s = sum(r);
+    r[0] = uint8_t(s);
+    r[1] = uint8_t(s >> 8);
+    filled = true;
+  }
+  if (!filled)
+    return false;
+  for (int i = 0; i < 64; i++)
+    words[i] = uint16_t(bytes[i * 2] | (bytes[i * 2 + 1] << 8));
+  m_eeprom.SetContents(words, 64);
+  return true;
 }
 
 void CModel2::ClearNVRAM(void)

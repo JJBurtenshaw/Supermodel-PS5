@@ -2073,6 +2073,21 @@ static UINT32 GetTicks(void)
 void CModel3::RunFrame(void)
 {
   UINT32 start = GetTicks();
+  // L.A. Machineguns maps its guns with the range AIM SET records in the
+  // operator menu (kept in EEPROM, copied to RAM at 1234 at boot: per player
+  // Y max, Y min, X max, X min). Without one (a new NVRAM: all 0) every aim
+  // lands in the centre, so a player whose range is empty gets the gun's
+  // whole travel once the boot tests are over (after headsplosion's
+  // la-machinegun-supermodel-pcvr, which writes the same place).
+  if (m_game.name == "lamachin" && timings.frameId >= 1650)
+  {
+    for (UINT32 cal = 0x1234; cal <= 0x1238; cal += 4)
+      if (Read8(cal) <= Read8(cal + 1) || Read8(cal + 2) <= Read8(cal + 3))
+      {
+        Write8(cal + 0, 0xFF); Write8(cal + 1, 0x00);
+        Write8(cal + 2, 0xFF); Write8(cal + 3, 0x00);
+      }
+  }
 
   // See if currently running multi-threaded
   if (m_multiThreaded)
