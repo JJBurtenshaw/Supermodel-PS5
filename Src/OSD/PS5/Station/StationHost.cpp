@@ -86,6 +86,7 @@ extern "C"
     int game_x, game_y, game_w, game_h;
     int screens;
     void (*screens_set)(bool both, void *user);
+    int (*button_choices)(int index, void *user);
   } EmbedMenu;
   enum
   {
@@ -178,7 +179,7 @@ namespace
     { "Controls", nullptr, "Nude", "Virtua Fighter 3's NUDE set to OK (NG outside Japan). Off: each game keeps its own.", "NvramNude", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", nullptr, "Apply to all games NVRAM now", "Writes the Region and the settings above into every game's NVRAM there is now. They are also written as each game starts, so a game without NVRAM yet gets them on its first load. The game's other settings and high scores are kept.", "", Kind::ApplyNvram, APPLY, 1, 0 },
     { "Controls", nullptr, "Clear all NVRAM", "Deletes every game's saved settings and high scores (the NVRAM folder): each game starts as new, set up again by its own first start. {Cross}, then {Cross} again to be sure.", "", Kind::ClearNVRAM, SURE, 1, 0 },
-    { "Controls", "Flight sticks", "Invert stick up and down", "The stick's up and down turned over in the flight and aiming games (Star Wars Arcade, Wing War, Sky Target, Air Rescue, Star Wars Trilogy, NetMerc, Wave Runner). Used from the next game start.", "InvertStickY", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", "Flight sticks", "Invert stick up and down", "The stick's up and down turned over in the flight and aiming games (Star Wars Arcade, Wing War, Sky Target, Air Rescue, Star Wars Trilogy, NetMerc, Wave Runner). Used from the next game start. A game's own Invert up/down in the in-game menu's Buttons comes first.", "InvertStickY", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Force feedback", "Vibration", "The controller's motors driven by the force feedback of the games with a drive board: the wheel's pull in the racers (Daytona USA, Sega Rally, Indy 500, Touring Car, Over Rev, Super GT 24h, Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Dirt Devils, Emergency Call Ambulance, when the zip has the drive board ROM), Star Wars Trilogy's stick and the ski games. Used from the next game start.", "ForceFeedback", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Light guns", "Show gun calibration tips again", "The note on how to set up the guns in the test menu, shown the first time Behind Enemy Lines, L.A. Machineguns or The Lost World starts. {Cross} to show it again at the next start of each.", "", Kind::GunTips, APPLY, 1, 0 },
     { "Controls", nullptr, "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
@@ -1051,6 +1052,7 @@ namespace PS5Station
     m.game_h = host.gameH;
     m.screens = host.screens;
     m.screens_set = host.screensSet;
+    m.button_choices = host.buttonChoices;
     s_settingsChanged = false;
     const int r = station_embedded_menu(&m);
     out.action = r == EMBED_MENU_QUIT ? MenuAction::Quit

@@ -50,6 +50,9 @@ namespace PS5Station
     int (*buttonGet)(int index, void *user) = nullptr;
     void (*buttonSet)(int index, int choice, void *user) = nullptr;
     void (*buttonsReset)(void *user) = nullptr;
+    // a row's choices: 0 the pad's buttons as above, 2 Off and On (Invert
+    // left/right, Invert up/down)
+    int (*buttonChoices)(int index, void *user) = nullptr;
     void *user = nullptr;
     // where the game's picture is in frame (its letterbox around it): the
     // in-game menu's Screenshot keeps only the picture

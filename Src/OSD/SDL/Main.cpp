@@ -1066,6 +1066,8 @@ static const std::string s_buttonsPath = Util::Format() << FileSystemPath::GetPa
 static const char *const kPadMappings[] = { "JOY1_BUTTON1", "JOY1_BUTTON2", "JOY1_BUTTON3", "JOY1_BUTTON4", "JOY1_BUTTON5",
                                             "JOY1_BUTTON6", "JOY1_ZAXIS_POS", "JOY1_RZAXIS_POS", "NONE" };
 
+static std::vector<std::shared_ptr<CInput>> InvertibleInputs(CInputs *inputs, const Game &game, int axis);
+
 struct ButtonsHost
 {
   IEmulator *emu = nullptr;
@@ -1073,6 +1075,7 @@ struct ButtonsHost
   const Game *game = nullptr;
   std::vector<std::shared_ptr<CInput>> list;   // the game's player 1 buttons
   std::vector<std::string> names;              // their names on the cabinet (GameButtons.h)
+  std::vector<int> invert;                     // then Invert left/right (0) and up/down (1), Off or On
 };
 
 // The buttons of a game the player can change: player 1's switches of the
@@ -1122,6 +1125,11 @@ static void ListButtons(ButtonsHost *h)
     h->list.push_back(in);
     h->names.push_back(name);
   }
+  // the stick's directions turned over, for a game with a stick axis
+  h->invert.clear();
+  for (int axis = 0; axis < 2; axis++)
+    if (!InvertibleInputs(h->inputs, *h->game, axis).empty())
+      h->invert.push_back(axis);
 }
 
 static int ButtonChoice(const std::shared_ptr<CInput> &in)
@@ -1137,6 +1145,105 @@ static int ButtonChoice(const std::shared_ptr<CInput> &in)
 }
 
 // the player's changes of this game's buttons, over the defaults
+// The games whose stick is the other way round on a pad (left/right, up/down)
+static bool InvertPreset(const Game &game, int axis)
+{
+  static const char *const invertX[] = { "segawski" };   // Sega Water Ski's slide
+  if (axis == 0)
+    for (const char *g : invertX)
+      if (game.name == g || game.parent == g)
+        return true;
+  return false;
+}
+
+// A pad's whole stick axis in a mapping (JOY1_XAXIS, JOY2_RYAXIS, ..._INV),
+// left/right (axis 0) or up/down (1)
+static bool StickAxisPart(const std::string &part, int axis)
+{
+  if (part.rfind("JOY", 0) != 0)
+    return false;
+  std::string p = part;
+  if (p.size() > 4 && p.compare(p.size() - 4, 4, "_INV") == 0)
+    p.resize(p.size() - 4);
+  const char *end = axis == 0 ? "XAXIS" : "YAXIS";
+  return p.size() > 5 && p.compare(p.size() - 5, 5, end) == 0;
+}
+
+static std::string InvertedMapping(const char *mapping, int axis)
+{
+  std::string m = mapping ? mapping : "", out;
+  size_t from = 0;
+  while (from <= m.size())
+  {
+    size_t comma = m.find(',', from);
+    if (comma == std::string::npos)
+      comma = m.size();
+    std::string part = m.substr(from, comma - from);
+    if (StickAxisPart(part, axis))
+    {
+      if (part.compare(part.size() - 4, 4, "_INV") == 0)
+        part.resize(part.size() - 4);
+      else
+        part += "_INV";
+    }
+    out += (out.empty() ? "" : ",") + part;
+    from = comma + 1;
+  }
+  return out;
+}
+
+// The game's inputs on a stick axis (the guns' aim left out)
+static std::vector<std::shared_ptr<CInput>> InvertibleInputs(CInputs *inputs, const Game &game, int axis)
+{
+  std::vector<std::shared_ptr<CInput>> list;
+  for (unsigned i = 0; i < inputs->Count(); i++)
+  {
+    std::shared_ptr<CInput> in = (*inputs)[i];
+    if (!in || in->IsUIInput() || !(in->gameFlags & game.inputs) || !in->GetMapping())
+      continue;
+    const std::string id = in->id;
+    if (id.rfind("AnalogGun", 0) == 0 || id.rfind("Gun", 0) == 0)
+      continue;
+    const std::string m = in->GetMapping();
+    size_t from = 0;
+    bool has = false;
+    while (from <= m.size() && !has)
+    {
+      size_t comma = m.find(',', from);
+      if (comma == std::string::npos)
+        comma = m.size();
+      has = StickAxisPart(m.substr(from, comma - from), axis);
+      from = comma + 1;
+    }
+    if (has)
+      list.push_back(in);
+  }
+  return list;
+}
+
+// Whether a game's stick is inverted unless the player chose: its preset, or
+// for up/down the shelf's "Invert stick up and down" in the games with an
+// analog stick (the flight games)
+static bool InvertDefault(const Game &game, int axis, CInputs *inputs)
+{
+  if (InvertPreset(game, axis))
+    return true;
+  if (axis == 1 && s_runtime_config["InvertStickY"].ValueAsDefault<bool>(false))
+    for (const char *id : { "AnalogJoyY", "AnalogJoy2Y" })
+      if (std::shared_ptr<CInput> in = (*inputs)[id])
+        if (in->gameFlags & game.inputs)
+          return true;
+  return false;
+}
+
+static bool InvertOn(const Game &game, int axis, CInputs *inputs)
+{
+  for (auto &kv : PS5Ini::GetSection(s_buttonsPath, game.name))
+    if (kv.first == (axis == 0 ? "InvertX" : "InvertY"))
+      return kv.second.find('1') != std::string::npos;
+  return InvertDefault(game, axis, inputs);
+}
+
 static void ApplyButtons(CInputs *inputs, const Game &game)
 {
   for (auto &kv : PS5Ini::GetSection(s_buttonsPath, game.name))
@@ -1161,34 +1268,18 @@ static void ApplyButtons(CInputs *inputs, const Game &game)
         in->SetMapping(m.second);
     printf("[ps5-pad] desert: aim on the left stick, driving on the right\n");
   }
-  // Invert flight stick (the shelf's Settings > Controls): the flight and
-  // aiming games' stick up/down turned over (push forward to climb, pull back
-  // to dive, as a plane's), the pad's axes in their mappings with _INV
-  if (s_runtime_config["InvertStickY"].ValueAsDefault<bool>(false))
+  // Invert left/right and up/down (the in-game menu's Buttons, kept for the
+  // game in Buttons.ini as InvertX and InvertY): the pad's stick axes in the
+  // game's mappings turned over with _INV
+  for (int axis = 0; axis < 2; axis++)
   {
-    for (const char *id : { "AnalogJoyY", "AnalogJoy2Y" })
+    if (!InvertOn(game, axis, inputs))
+      continue;
+    for (const std::shared_ptr<CInput> &in : InvertibleInputs(inputs, game, axis))
     {
-      std::shared_ptr<CInput> in = (*inputs)[id];
-      if (!in || !(in->gameFlags & game.inputs) || !in->GetMapping())
-        continue;
-      std::string mapping = in->GetMapping(), out;
-      size_t from = 0;
-      while (from <= mapping.size())
-      {
-        size_t comma = mapping.find(',', from);
-        if (comma == std::string::npos)
-          comma = mapping.size();
-        std::string part = mapping.substr(from, comma - from);
-        const bool joy = part.rfind("JOY", 0) == 0;
-        if (joy && part.size() > 4 && part.compare(part.size() - 4, 4, "_INV") == 0)
-          part.resize(part.size() - 4);
-        else if (joy && part.size() > 5 && part.compare(part.size() - 5, 5, "YAXIS") == 0)
-          part += "_INV";
-        out += (out.empty() ? "" : ",") + part;
-        from = comma + 1;
-      }
+      std::string out = InvertedMapping(in->GetMapping(), axis);
       in->SetMapping(out.c_str());
-      printf("[ps5-pad] %s: %s = %s (inverted)\n", game.name.c_str(), id, out.c_str());
+      printf("[ps5-pad] %s: %s = %s (inverted)\n", game.name.c_str(), in->id, out.c_str());
     }
   }
 }
@@ -1995,19 +2086,36 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         host.saveState = [](const char *path, void *user) { return SaveState(((ButtonsHost *)user)->emu, path); };
         host.loadState = [](const char *path, void *user) { return LoadState(((ButtonsHost *)user)->emu, path); };
         host.reset = [](void *user) { ((ButtonsHost *)user)->emu->Reset(); puts("Emulator reset."); };
-        host.buttonCount = [](void *user) { return int(((ButtonsHost *)user)->list.size()); };
+        host.buttonCount = [](void *user) { return int(((ButtonsHost *)user)->list.size() + ((ButtonsHost *)user)->invert.size()); };
+        host.buttonChoices = [](int i, void *user) {
+          ButtonsHost *h = (ButtonsHost *)user;
+          return i >= int(h->list.size()) && i < int(h->list.size() + h->invert.size()) ? 2 : 0;
+        };
         host.buttonName = [](int i, void *user) -> const char * {
           ButtonsHost *h = (ButtonsHost *)user;
+          if (i >= int(h->names.size()) && i < int(h->names.size() + h->invert.size()))
+            return h->invert[i - h->names.size()] == 0 ? "Invert left/right" : "Invert up/down";
           if (i < 0 || i >= int(h->names.size()))
             return "";
           return h->names[i].c_str();
         };
         host.buttonGet = [](int i, void *user) {
           ButtonsHost *h = (ButtonsHost *)user;
+          if (i >= int(h->list.size()) && i < int(h->list.size() + h->invert.size()))
+            return InvertOn(*h->game, h->invert[i - h->list.size()], h->inputs) ? 1 : 0;
           return i < 0 || i >= int(h->list.size()) ? -1 : ButtonChoice(h->list[i]);
         };
         host.buttonSet = [](int i, int choice, void *user) {
           ButtonsHost *h = (ButtonsHost *)user;
+          if (i >= int(h->list.size()) && i < int(h->list.size() + h->invert.size()))
+          {
+            // kept for the game, then its mappings made again with it
+            const int axis = h->invert[i - h->list.size()];
+            PS5Ini::SetSection(s_buttonsPath, h->game->name, { { axis == 0 ? "InvertX" : "InvertY", choice ? "1" : "0" } });
+            h->inputs->LoadFromConfig(s_runtime_config);
+            ApplyButtons(h->inputs, *h->game);
+            return;
+          }
           if (i < 0 || i >= int(h->list.size()) || choice < 0 || choice >= int(sizeof(kPadMappings) / sizeof(kPadMappings[0])))
             return;
           h->list[i]->SetMapping(kPadMappings[choice]);
@@ -2034,6 +2142,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           ButtonsHost *h = (ButtonsHost *)user;
           PS5Ini::RemoveSection(s_buttonsPath, h->game->name);
           h->inputs->LoadFromConfig(s_runtime_config);
+          ApplyButtons(h->inputs, *h->game);   // (Desert Tank's sticks, a preset inversion)
           printf("[ps5-pad] %s: buttons back to the defaults\n", h->game->name.c_str());
         };
         const PS5Station::MenuResult r = PS5Station::Menu(host);
