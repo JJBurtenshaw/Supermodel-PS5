@@ -173,7 +173,7 @@ namespace
     { "Display", nullptr, "Show frame rate", "The frame rate in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Arcade", "Help when a game starts", "The buttons, shown at the bottom left as each game starts: L3 + R3 held for the menu, the touchpad for a coin, Options for Start, D-pad up held for the test menu. How long it stays, or Off.", "GameHelpTime", Kind::HelpTime, HELP_TIMES, N(HELP_TIMES), 0 },
     { "Controls", nullptr, "Region", "The country set in the Model 3 games that keep it in their settings (Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others): written there as each starts. A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
-    { "Controls", nullptr, "Apply region to saved games", "Writes the Region above into the saved settings of every game it covers now, not only as each starts.", "", Kind::ApplyRegion, APPLY, 1, 0 },
+    { "Controls", nullptr, "Apply region to all games NVRAM", "Writes the Region above into the NVRAM of every game that has one now. A game without NVRAM yet gets it the first time it starts.", "", Kind::ApplyRegion, APPLY, 1, 0 },
     { "Controls", nullptr, "Clear all NVRAM", "Deletes every game's saved settings and high scores (the NVRAM folder): each game starts as new, set up again by its own first start. {Cross}, then {Cross} again to be sure.", "", Kind::ClearNVRAM, SURE, 1, 0 },
     { "Controls", "Flight sticks", "Invert stick up and down", "The stick's up and down turned over in the flight and aiming games (Star Wars Arcade, Wing War, Sky Target, Air Rescue, Star Wars Trilogy, NetMerc, Wave Runner). Used from the next game start.", "InvertStickY", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Force feedback", "Vibration", "The controller's motors driven by the force feedback of the games with a drive board: the wheel's pull in the racers (Daytona USA, Sega Rally, Indy 500, Touring Car, Over Rev, Super GT 24h, Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Dirt Devils, Emergency Call Ambulance, when the zip has the drive board ROM), Star Wars Trilogy's stick and the ski games. Used from the next game start.", "ForceFeedback", Kind::Bool, OFF_ON, 2, 0 },
@@ -535,17 +535,17 @@ namespace
     return note;
   }
 
-  // Apply region to saved games: the country written straight into each
+  // Apply region to all games NVRAM: the country written straight into each
   // covered Model 3 game's NVRAM file (its EEPROM and backup RAM blocks)
   const char *ApplyRegionToSaved(int pick)
   {
     static const char *const keys[] = { nullptr, "usa", "export", "japan", "australia", "korea" };
     // whole sentences, one per country, for the shelf's translations
-    static const char *const done[] = { nullptr, "Region set to USA for all saved games",
-                                        "Region set to Export (world) for all saved games",
-                                        "Region set to Japan for all saved games",
-                                        "Region set to Australia for all saved games",
-                                        "Region set to Korea for all saved games" };
+    static const char *const done[] = { nullptr, "Region set to USA in every game's NVRAM",
+                                        "Region set to Export (world) in every game's NVRAM",
+                                        "Region set to Japan in every game's NVRAM",
+                                        "Region set to Australia in every game's NVRAM",
+                                        "Region set to Korea in every game's NVRAM" };
     if (pick <= 0 || pick >= int(sizeof(keys) / sizeof(keys[0])))
       return "Region is set to each game's own: nothing to apply";
     if (!s_games)
@@ -621,9 +621,9 @@ namespace
     }
     printf("[station] Apply region %s: %d saved games, %d changed, %d not\n", keys[pick], saved, changed, failed);
     if (!saved)
-      return "No saved games yet: each game gets the region as it starts";
+      return "No game has NVRAM yet: each game gets the region as it starts";
     if (failed)
-      return "Some saved games could not be set to that region (the log names them)";
+      return "Some games' NVRAM could not be set to that region (the log names them)";
     return done[pick];
   }
 

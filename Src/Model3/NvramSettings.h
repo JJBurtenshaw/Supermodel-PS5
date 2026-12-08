@@ -829,6 +829,18 @@ inline ApplyResult Apply(const Game &game, uint16_t *words,
     return ApplyResult::InvalidLayout;
   if (a3Layout && (words[4] & 0xff00) != 0xa300)
     return ApplyResult::InvalidLayout;
+  if (backupLayout)
+  {
+    // These games keep their settings in backup RAM, which is all zero until
+    // the game first sets it up. A value written before then would be lost
+    // when the game fills in its defaults, so wait for the game's own data.
+    const size_t start = family == Family::VirtuaFighter3 ? 122880 : 0;
+    bool blank = true;
+    for (size_t i = start; i < start + 0x400 && blank; i++)
+      blank = backupRam[i] == 0;
+    if (blank)
+      return ApplyResult::InvalidLayout;
+  }
 
   bool changed = false;
   auto replaceMasked = [&changed](uint16_t &word, uint16_t mask,
