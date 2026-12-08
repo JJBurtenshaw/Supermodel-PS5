@@ -212,7 +212,7 @@ while read -r title attribute3 name; do
   app=$dist/$title
   mkdir -p "$app/sce_sys" "$app/sce_module"
   "$tool" self --sign --in "$out/eboot.elf" --out "$app/eboot.bin" --magic 0x1D3D154F
-  python3 -I - "$repo/ps5/vulkan/param.json" "$app/sce_sys/param.json" "$title" "$attribute3" "$name $version" <<'PY'
+  python3 -I - "$repo/ps5/vulkan/param.json" "$app/sce_sys/param.json" "$title" "$attribute3" "$name" <<'PY'
 import json, sys
 src, dst, title, attribute3, name = sys.argv[1:6]
 p = json.load(open(src))
