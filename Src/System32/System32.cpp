@@ -1332,8 +1332,10 @@ void CSystem32::UpdateInputs()
         m_analog[p * 2 + 0] = uint8_t(m_inputs->analogGunX[p]->value);
       if (m_inputs->analogGunY[p])
         m_analog[p * 2 + 1] = uint8_t(m_inputs->analogGunY[p]->value);
-      if (m_alien3)
-        m_analog[p * 2 + 1] = std::max<uint8_t>(m_analog[p * 2 + 1], 0x01);
+      // Alien3: its Y counts down the screen (MAME's AD_STICK_Y, 01 at the
+      // top), Supermodel's gun Y up it (255 at the top): turned over
+      if (m_alien3 && m_inputs->analogGunY[p])
+        m_analog[p * 2 + 1] = std::max<uint8_t>(uint8_t(0xFF - m_inputs->analogGunY[p]->value), 0x01);
     }
     if (m_alien3)
     {
