@@ -21,5 +21,7 @@ namespace PS5Gyro
   // After the inputs are polled: points player 1's gun (and player 2's, with
   // a second controller) where each controller points, for the gun inputs
   // in gameInputs (Game::INPUT_GUN1 and the like). L3 centres the aim.
-  void Apply(CInputs *inputs, uint32_t gameInputs, const std::string &iniPath);
+  // turret: Desert Tank, whose gun's height (the analog joystick's Y) follows
+  // where player 1's controller points up and down.
+  void Apply(CInputs *inputs, uint32_t gameInputs, const std::string &iniPath, bool turret = false);
 }

@@ -45,7 +45,11 @@ namespace
   struct Aim
   {
     int handle = -1;
-    bool tried = false, motionSet = false, centred = false, r1 = false;
+    bool motionSet = false, centred = false, r1 = false;
+    uint32_t triedAt = 0;   // the last time a handle was looked for (SDL ticks)
+    float last[4] = {};     // the last reading, and since when it hasn't changed
+    uint32_t sameSince = 0;
+    bool staleLogged = false;
     float centre[4] = {};
     float x = 0, y = 0;
   };
@@ -81,9 +85,13 @@ namespace
   int Handle(int player)
   {
     Aim &a = s_aim[player];
-    if (a.handle < 0 && !a.tried)
+    // looked for again every 2 s while there is none: a pad that isn't
+    // signed in yet, or the system not ready when the first game starts
+    const uint32_t now = SDL_GetTicks();
+    if (a.handle < 0 && (!a.triedAt || now - a.triedAt >= 2000))
     {
-      a.tried = true;
+      const bool first = !a.triedAt;
+      a.triedAt = now ? now : 1;
       int ids[4] = { -1, -1, -1, -1 }, users[4], n = 0;
       if (sceUserServiceGetLoginUserIdList(ids) == 0)
         for (int id : ids)
@@ -92,8 +100,11 @@ namespace
       if (player < n)
       {
         a.handle = scePadGetHandle(users[player], 0, 0);
-        printf("[ps5-gyro] player %d: pad handle %d\n", player + 1, a.handle);
+        if (a.handle >= 0 || first)
+          printf("[ps5-gyro] player %d: pad handle %d (user %d of %d)\n", player + 1, a.handle, player + 1, n);
       }
+      else if (first)
+        printf("[ps5-gyro] player %d: no signed-in user for it (%d signed in)\n", player + 1, n);
     }
     return a.handle;
   }
@@ -113,9 +124,34 @@ namespace
     }
     PadBuffer b;
     memset(&b, 0, sizeof(b));
-    if (scePadReadState(h, &b) != 0)
+    const int err = scePadReadState(h, &b);
+    if (err != 0)
+    {
+      if (!a.staleLogged)
+        printf("[ps5-gyro] player %d: reading the pad failed (0x%08x)\n", player + 1, (unsigned)err);
+      a.staleLogged = true;
+      a.handle = -1;   // looked for again
+      a.motionSet = false;
       return false;
+    }
     const float *q = b.d.quat;
+    // a sensor whose reading stays the same 2 s (turned off by someone else,
+    // or never on): turned on again, once a second
+    const uint32_t now = SDL_GetTicks();
+    if (memcmp(q, a.last, sizeof(a.last)) != 0)
+    {
+      memcpy(a.last, q, sizeof(a.last));
+      a.sameSince = now;
+      a.staleLogged = false;
+    }
+    else if (now - a.sameSince >= 2000)
+    {
+      if (!a.staleLogged)
+        printf("[ps5-gyro] player %d: the motion sensor's reading isn't changing: turned on again\n", player + 1);
+      a.staleLogged = true;
+      scePadSetMotionSensorState(h, true);
+      a.sameSince = now - 1000;
+    }
     if (!q[0] && !q[1] && !q[2] && !q[3])
       return false;
     bool r1 = (b.d.buttons & ButtonL3) != 0;   // L3 centres the aim
@@ -158,10 +194,10 @@ void PS5Gyro::SetMotion(bool on)
     a.centred = false;
 }
 
-void PS5Gyro::Apply(CInputs *inputs, uint32_t gameInputs, const std::string &iniPath)
+void PS5Gyro::Apply(CInputs *inputs, uint32_t gameInputs, const std::string &iniPath, bool turret)
 {
   const uint32_t guns = Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2;
-  if (!inputs || !(gameInputs & guns) || !Motion(iniPath))
+  if (!inputs || !((gameInputs & guns) || turret) || !Motion(iniPath))
     return;
   uint64_t now = SDL_GetPerformanceCounter();
   float dt = s_last ? float(double(now - s_last) / double(SDL_GetPerformanceFrequency())) : 0.0f;
@@ -171,6 +207,15 @@ void PS5Gyro::Apply(CInputs *inputs, uint32_t gameInputs, const std::string &ini
     for (Aim &a : s_aim)
       a.centred = false;
     dt = 0.0f;
+  }
+  // Desert Tank: the gun's height (the yoke pushed and pulled, the analog
+  // joystick's Y: 0 raises it) from where player 1's controller points
+  if (turret && inputs->analogJoyY)
+  {
+    float x, y;
+    if (Read(0, dt, &x, &y))
+      inputs->analogJoyY->value = (UINT16)lroundf(127.5f + Clamp1(y) * 127.5f);
+    return;
   }
   for (int i = 0; i < 2; i++)
   {

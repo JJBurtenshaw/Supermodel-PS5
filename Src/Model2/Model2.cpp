@@ -2027,12 +2027,16 @@ void CModel2::UpdateInputs(void)
 
   case Layout::Desert:
   {
-    // Desert Tank (I/O board): steering, accelerator, brake on channels 0-2;
-    // VR 1-3 in IN0 bits 5-7; shift (toggle) IN1 bit 0, machine gun bit 4,
-    // cannon bit 5
+    // Desert Tank (MAME's desert ports, the Model 1 I/O board): the yoke's
+    // turn on channel 0, the pedal on 1, and the yoke pushed and pulled (the
+    // turret's height, MAME's "BRAKE", an AD_STICK_Y) on 2: the analog
+    // joystick's Y (the motion sensor's on the PS5). VR 1-3 in IN0 bits 5-7;
+    // the shift lever IN1 bit 0 (a toggle, on Shift Up), machine gun bit 4,
+    // cannon bit 5. (Tried with the game: the lever doesn't drive it
+    // backward; the yoke's push and pull aim, up raising the gun)
     m_analog[0] = steer;
     m_analog[1] = accel;
-    m_analog[2] = brake;
+    m_analog[2] = axis(m_inputs->analogJoyY);
     in0 |= sw(m_inputs->vr[0]) ? 0x20 : 0;
     in0 |= sw(m_inputs->vr[1]) ? 0x40 : 0;
     in0 |= sw(m_inputs->vr[2]) ? 0x80 : 0;

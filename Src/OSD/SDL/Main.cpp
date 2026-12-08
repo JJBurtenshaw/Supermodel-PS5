@@ -1132,6 +1132,17 @@ static void ApplyButtons(CInputs *inputs, const Game &game)
       printf("[ps5-pad] %s: %s = %s\n", game.name.c_str(), in->id, kv.second.c_str());
     }
   }
+  // Desert Tank with Aim with set to the left stick: the left stick aims
+  // the gun up and down, the right stick drives ([ desert ] in Supermodel.ini
+  // has the motion sensor's: the left stick drives)
+  if (game.name == "desert" && !PS5Gyro::Motion(s_configFilePath))
+  {
+    for (const auto &m : { std::pair<const char *, const char *>{ "Steering", "JOY1_RXAXIS" }, { "Accelerator", "JOY1_RYAXIS_NEG" },
+                           { "AnalogJoyY", "JOY1_YAXIS" } })
+      if (std::shared_ptr<CInput> in = (*inputs)[m.first])
+        in->SetMapping(m.second);
+    printf("[ps5-pad] desert: aim on the left stick, driving on the right\n");
+  }
   // Invert flight stick (the shelf's Settings > Controls): the flight and
   // aiming games' stick up/down turned over (push forward to climb, pull back
   // to dive, as a plane's), the pad's axes in their mappings with _INV
@@ -1689,7 +1700,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       quit = true;
 #ifdef SUPERMODEL_PS5_VULKAN
     // the light guns: aimed with the DualSense's motion sensor (PS5Gyro.h)
-    PS5Gyro::Apply(Inputs, game.inputs, s_configFilePath);
+    PS5Gyro::Apply(Inputs, game.inputs, s_configFilePath, game.name == "desert");
 #endif
 
 #ifdef SUPERMODEL_PS5_MENU
