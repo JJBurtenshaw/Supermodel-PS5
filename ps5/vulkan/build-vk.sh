@@ -225,6 +225,10 @@ json.dump(p, open(dst, "w"), indent=2)
 open(dst, "a").write("\n")
 PY
   cp "$repo/ps5/sce_sys/icon0.png" "$app/sce_sys/icon0.png"
+  # the home screen's background (pic0) and the launch screen (pic1): 3840x2160 BC7 DDS
+  for pic in pic0.dds pic1.dds; do
+    [[ -f $repo/ps5/sce_sys/$pic ]] && cp "$repo/ps5/sce_sys/$pic" "$app/sce_sys/$pic"
+  done
   cp "$station/runtime/libc.prx" "$app/sce_module/libc.prx"
   # Every import's GOT slot, for the title to report those the console leaves
   # empty. The first line places a marker variable, from which the title finds
@@ -246,6 +250,7 @@ PY
     cp -r "$station/build/embedded/assets" "$app/assets/station"
     # the wide Supermodel logo (Jonathan's), for the shelf's opening splash
     cp "$repo/ps5/sce_sys/logo.png" "$app/assets/station/logo.png"
+    cp "$repo/ps5/sce_sys/splash_bg.jpg" "$app/assets/station/splash_bg.jpg"
     cp "$station/LICENSE" "$app/licenses/LICENSE-StubStation.txt"
     cp "$station/systems/stub/THIRD-PARTY.txt" "$app/licenses/THIRD-PARTY-StubStation.txt"
     echo "$version (Vulkan)" > "$app/assets/ps5-version.txt"
