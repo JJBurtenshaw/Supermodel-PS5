@@ -1,7 +1,7 @@
 @echo off
 rem Supermodel PS5: copy the ROM sets Supermodel knows (Config/Games.xml) from
 rem this MAME ROMs folder into a "supermodel" subfolder, ready to upload to
-rem /data/supermodel/ROMs. Run it from inside your MAME ROMs folder (or pass
+rem /data/supermodel/roms. Run it from inside your MAME ROMs folder (or pass
 rem that folder as the first argument). Clones need their parent's zip too,
 rem and parents are in the list, so both are copied when you have them.
 rem Your own ROMs only: nothing is downloaded.
@@ -50,6 +50,6 @@ for %%G in (%GAMES%) do (
 echo.
 echo Copied !FOUND! ROM sets to "%DST%".
 echo Not in this folder: !MISSING! (listed in "%DST%\missing.txt").
-echo Upload the zips in "%DST%" to /data/supermodel/ROMs on the PS5.
+echo Upload the zips in "%DST%" to /data/supermodel/roms on the PS5.
 echo.
 pause

@@ -2,9 +2,10 @@
  * Supermodel PS5 port: file system layout.
  *
  * Everything lives under /data/supermodel (override with SUPERMODEL_ROOT):
- *   Config/ Supermodel.ini, Games.xml, Music.xml
- *   ROMs/   your own ROM sets (e.g. scud.zip)
- *   NVRAM/ Saves/ Screenshots/ Log/ Assets/ Analysis/
+ *   config/ Supermodel.ini, Games.xml, Music.xml
+ *   roms/   your own ROM sets (e.g. scud.zip)
+ *   nvram/ saves/ screenshots/ log/ assets/ analysis/
+ * (all lowercase: PS5Main.cpp moves an older build's Config, ROMs... there)
  */
 #include "FileSystemPath.h"
 #include <cstdlib>
@@ -38,14 +39,14 @@ namespace FileSystemPath
         const char *name = "";
         switch (pathType)
         {
-        case Analysis:    name = "Analysis"; break;
-        case Config:      name = "Config"; break;
-        case Log:         name = "Log"; break;
-        case NVRAM:       name = "NVRAM"; break;
-        case Saves:       name = "Saves"; break;
-        case Screenshots: name = "Screenshots"; break;
-        case ROMs:        name = "ROMs"; break;
-        case Assets:      name = "Assets"; break;
+        case Analysis:    name = "analysis"; break;
+        case Config:      name = "config"; break;
+        case Log:         name = "log"; break;
+        case NVRAM:       name = "nvram"; break;
+        case Saves:       name = "saves"; break;
+        case Screenshots: name = "screenshots"; break;
+        case ROMs:        name = "roms"; break;
+        case Assets:      name = "assets"; break;
         }
         std::string root = Root();
         MakeDir(root);

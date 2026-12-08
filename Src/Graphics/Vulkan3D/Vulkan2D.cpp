@@ -894,7 +894,7 @@ void CVulkan2D::EndFrame(void)
 		{
 			if (m_uploaded[i])
 				m_context.RecordImageDump(cmd, m_layers[i].image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 496, 384, false,
-					Util::Format() << "/data/supermodel/Screenshots/diag-" << diagTag << (i ? "-top.png" : "-bottom.png"));
+					Util::Format() << "/data/supermodel/screenshots/diag-" << diagTag << (i ? "-top.png" : "-bottom.png"));
 		}
 	}
 #endif
@@ -932,7 +932,7 @@ void CVulkan2D::EndFrame(void)
 		m_context.RecordImageDump(cmd, m_context.SwapImage(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			m_context.Extent().width, m_context.Extent().height,
 			swapFormat == VK_FORMAT_B8G8R8A8_UNORM || swapFormat == VK_FORMAT_B8G8R8A8_SRGB,
-			Util::Format() << "/data/supermodel/Screenshots/diag-" << diagTag << "-frame.png");
+			Util::Format() << "/data/supermodel/screenshots/diag-" << diagTag << "-frame.png");
 	}
 #endif
 

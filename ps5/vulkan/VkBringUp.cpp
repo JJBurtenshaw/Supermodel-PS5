@@ -19,7 +19,7 @@
  * the Model 2 and System 32 renderers will hand over their frames (CPU pixels,
  * Model 3's 496x384, through Src/OSD/PS5/Vulkan/VkPresenter).
  *
- * The log is /data/supermodel/Log/vulkan-bringup.txt.
+ * The log is /data/supermodel/log/vulkan-bringup.txt.
  *
  * DualSense:
  *   Cross    the pattern's clock: 57.52 Hz (Model 3 and Model 2), 60 Hz
@@ -50,7 +50,7 @@ extern "C" int sceKernelUsleep(unsigned int microseconds);
 
 
 static const char *kRoot = "/data/supermodel";
-static const char *kLog = "/data/supermodel/Log/vulkan-bringup.txt";
+static const char *kLog = "/data/supermodel/log/vulkan-bringup.txt";
 
 static double s_start;
 
@@ -236,7 +236,7 @@ int main(int argc, char **argv)
   (void)argv;
   s_start = Now();
   mkdir(kRoot, 0777);
-  mkdir("/data/supermodel/Log", 0777);
+  mkdir("/data/supermodel/log", 0777);
   mkdir("/data/supermodel/cache", 0777);
   if (freopen(kLog, "w", stderr))
   {

@@ -24,9 +24,9 @@ port, kept for reference.
 
 - App: `/data/homebrew/PPSA99033`
 - Data: `/data/supermodel/`
-  - `ROMs/`: your ROM sets (`ps5/copy-supermodel-roms.bat` picks Supermodel's out of a MAME folder)
-  - `Config/Supermodel.ini`, `Config/Games.xml`
-  - `NVRAM/`, `Saves/`, `Screenshots/`, `Log/`
+  - `roms/`: your ROM sets (`ps5/copy-supermodel-roms.bat` picks Supermodel's out of a MAME folder)
+  - `config/Supermodel.ini`, `config/Games.xml`
+  - `nvram/`, `saves/`, `screenshots/`, `log/` (all lowercase: an older build's `Config`, `ROMs`... are moved there as it starts)
   - the shelf's own: `SupermodelShelf.ini`, `covers/`, `themes/`, `cache/`
 - Games on an NFS share are listed beside the console's (shelf Settings > System > NFS shares). A game
   started from the share is copied to `cache/nfs-games/` for its play, and removed when the shelf opens again.
@@ -47,7 +47,7 @@ The gameplay picture in Details is looked for the same way in `media/screenshot/
 
 Pictures taken in a game (game menu > Screenshot) are kept on the console under those names: Use on
 the shelf in `/data/supermodel/covers/custom/<Title_Name>.png`, Use in Details in
-`/data/supermodel/art/snaps/<set>.png`, Just save it in `/data/supermodel/Screenshots/`. Copy them to
+`/data/supermodel/art/snaps/<set>.png`, Just save it in `/data/supermodel/screenshots/`. Copy them to
 the share's `media/screenshottitle/` and `media/screenshot/` as they are, and every console using the
 share shows them. (Supermodel's own screenshot key writes `Screenshot_<date>.bmp`, which names no
 game: those can't be matched.)
@@ -64,6 +64,6 @@ game: those can't be matched.)
 
 ## Reporting a problem
 
-`/data/supermodel/Log/` holds `Supermodel.log` and `SupermodelShelf.log`, and the console's output
+`/data/supermodel/log/` holds `Supermodel.log` and `SupermodelShelf.log`, and the console's output
 of the last two runs (`console.txt`, `console.prev.txt`). For timings every 2 seconds and each button
-press in the console, set `PerfLog = 1` in `Config/Supermodel.ini`.
+press in the console, set `PerfLog = 1` in `config/Supermodel.ini`.

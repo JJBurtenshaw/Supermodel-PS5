@@ -7,15 +7,15 @@
  *
  *  1. Picks the data root: /data/supermodel if writable, else
  *     /download0/supermodel. Exports it as SUPERMODEL_ROOT.
- *  2. Sends stdout/stderr to <root>/Log/console.txt (one file per launch,
+ *  2. Sends stdout/stderr to <root>/log/console.txt (one file per launch,
  *     previous one kept as console.prev.txt) so console output can be fetched
  *     over FTP.
- *  3. Seeds <root>/Config with this version's Games.xml and Music.xml (the old
+ *  3. Seeds <root>/config with this version's Games.xml and Music.xml (the old
  *     ones kept as .bak when they differ) and the
  *     Supermodel.ini shipped in the app (/app0/assets/Config) when they are missing.
  *  4. Reads arguments from <root>/args.txt (one per line or space separated,
  *     '#' starts a comment). Without a ROM there, Supermodel shows its ROM
- *     picker (Src/OSD/PS5/PS5Menu.cpp) for the zips in <root>/ROMs.
+ *     picker (Src/OSD/PS5/PS5Menu.cpp) for the zips in <root>/roms.
  *  5. Exits through sceSystemServiceLoadExec("exit"), which the native
  *     runtime needs instead of a plain return.
  */
@@ -32,6 +32,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <dirent.h>
 #ifndef SUPERMODEL_PS5_VULKAN
 #include <EGL/egl.h>
 #endif
@@ -193,6 +194,92 @@ static bool IsFile(const std::string &path)
 {
   struct stat st;
   return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
+
+// Every folder under the data root is lowercase (config, roms, nvram,
+// saves, screenshots, log, cache...). An older build's Config, ROMs, NVRAM,
+// Saves, Screenshots, Log, Assets, Analysis and Cache are moved to their
+// lowercase names, or merged into them where both are there: anything already
+// in the lowercase folder stays, and its older copy is left where it was (the
+// old logs and caches: removed).
+static void MoveMerge(const std::string &from, const std::string &to, std::vector<std::string> &kept, bool disposable)
+{
+  struct stat st;
+  if (stat(to.c_str(), &st) != 0)
+  {
+    if (rename(from.c_str(), to.c_str()) != 0)
+      kept.push_back(from + " (could not be moved: errno " + std::to_string(errno) + ")");
+    return;
+  }
+  struct stat fst;
+  if (!S_ISDIR(st.st_mode) || stat(from.c_str(), &fst) != 0 || !S_ISDIR(fst.st_mode))
+  {
+    if (disposable && !S_ISDIR(fst.st_mode) && remove(from.c_str()) == 0)
+      return;
+    kept.push_back(from + " (" + to + " is there already)");
+    return;
+  }
+  if (DIR *d = opendir(from.c_str()))
+  {
+    while (struct dirent *e = readdir(d))
+    {
+      if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+        continue;
+      MoveMerge(from + "/" + e->d_name, to + "/" + e->d_name, kept, disposable);
+    }
+    closedir(d);
+  }
+  rmdir(from.c_str());   // (only once all of it has moved)
+}
+
+static std::vector<std::string> LowercaseFolders(const std::string &root)
+{
+  std::vector<std::string> notes;
+  static const char *const old[] = { "Config", "ROMs", "NVRAM", "Saves", "Screenshots", "Log", "Assets", "Analysis", "Cache" };
+  for (const char *name : old)
+  {
+    std::string lower(name);
+    for (char &c : lower)
+      c = (char)tolower((unsigned char)c);
+    const std::string from = root + "/" + name, to = root + "/" + lower;
+    struct stat st;
+    if (stat(from.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+      continue;
+    std::vector<std::string> kept;
+    MoveMerge(from, to, kept, !strcmp(name, "Log") || !strcmp(name, "Cache"));
+    notes.push_back(std::string(name) + "/ moved to " + lower + "/" + (kept.empty() ? "" : ", but for:"));
+    for (const std::string &k : kept)
+      notes.push_back("  kept " + k);
+  }
+  // Supermodel.ini's own paths into them
+  const std::string ini = root + "/config/Supermodel.ini";
+  std::ifstream in(ini, std::ios::binary);
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  in.close();
+  bool changed = false;
+  for (const char *name : old)
+  {
+    std::string lower(name);
+    for (char &c : lower)
+      c = (char)tolower((unsigned char)c);
+    const std::string a = root + "/" + name, b = root + "/" + lower;
+    for (size_t at = text.find(a); at != std::string::npos; at = text.find(a, at + b.size()))
+    {
+      const size_t end = at + a.size();
+      if (end < text.size() && text[end] != '/' && text[end] != '"' && text[end] != '\r' && text[end] != '\n' &&
+          text[end] != ' ' && text[end] != ';')
+        continue;
+      text.replace(at, a.size(), b);
+      changed = true;
+    }
+  }
+  if (changed)
+  {
+    std::ofstream out(ini, std::ios::binary | std::ios::trunc);
+    out << text;
+    notes.push_back("Supermodel.ini's paths changed to the lowercase folders");
+  }
+  return notes;
 }
 
 static bool Writable(const std::string &dir)
@@ -402,8 +489,9 @@ int main(int, char **)
   }
   setenv("SUPERMODEL_ROOT", root.c_str(), 1);
   setenv("HOME", root.c_str(), 1);
+  const std::vector<std::string> folderNotes = LowercaseFolders(root);
 
-  const std::string logDir = root + "/Log";
+  const std::string logDir = root + "/log";
   mkdir(logDir.c_str(), 0777);
   const std::string logFile = logDir + "/console.txt";
   rename(logFile.c_str(), (logDir + "/console.prev.txt").c_str());
@@ -425,6 +513,8 @@ int main(int, char **)
     printf("[ps5] Supermodel PS5 build %s\n", build.c_str());
   }
   printf("[ps5] Supermodel starting, data root %s\n", root.c_str());
+  for (const std::string &n : folderNotes)
+    printf("[ps5] folders: %s\n", n.c_str());
   PS5Crumb("console log opened");
 #ifdef SUPERMODEL_PS5_VULKAN
   InstallCrashReport();
@@ -454,16 +544,16 @@ int main(int, char **)
   // The async driver build (ps5/patches/ps5-opengl-async.patch) queues
   // multi-draws without waiting (PS5_ASYNC_MULTIDRAW) and keeps compiled
   // shaders in a cache; the stock driver ignores all three. A variable that is
-  // already set is left alone, and <root>/Config/driver-env.txt may hold more
+  // already set is left alone, and <root>/config/driver-env.txt may hold more
   // NAME=VALUE lines (one per line) for experiments.
   {
-    const std::string cacheDir = root + "/Cache";
+    const std::string cacheDir = root + "/cache";
     mkdir(cacheDir.c_str(), 0777);
     mkdir((cacheDir + "/shaders").c_str(), 0777);
     setenv("PS5_SHADER_CACHE_DIR", (cacheDir + "/shaders").c_str(), 0);
     setenv("PS5_ASYNC_MULTIDRAW", "1", 0);
     setenv("PS5_VSYNC_STRICT", "1", 0);
-    std::ifstream env(root + "/Config/driver-env.txt");
+    std::ifstream env(root + "/config/driver-env.txt");
     std::string line;
     while (std::getline(env, line))
     {
@@ -479,9 +569,9 @@ int main(int, char **)
 
   // chdir() is refused (EPERM) for native titles; every path used is absolute.
 
-  const std::string configDir = root + "/Config";
+  const std::string configDir = root + "/config";
   mkdir(configDir.c_str(), 0777);
-  mkdir((root + "/ROMs").c_str(), 0777);
+  mkdir((root + "/roms").c_str(), 0777);
   for (const char *name : { "Games.xml", "Music.xml" })
     CopyIfChanged(std::string("/app0/assets/Config/") + name, configDir + "/" + name);
   // Supermodel.ini is replaced when the shipped copy has a newer
@@ -540,7 +630,7 @@ int main(int, char **)
       RequestOutputRate(60);
 #endif
   }
-  const std::string assetsDir = root + "/Assets";
+  const std::string assetsDir = root + "/assets";
   mkdir(assetsDir.c_str(), 0777);
   for (const char *name : { "p1crosshair.bmp", "p2crosshair.bmp" })
     CopyIfMissing(std::string("/app0/assets/Assets/") + name, assetsDir + "/" + name);
@@ -556,8 +646,8 @@ int main(int, char **)
   for (size_t i = 1; i < args.size(); i++)
   {
     const std::string &a = args[i];
-    if (!a.empty() && a[0] != '-' && a[0] != '/' && IsFile(root + "/ROMs/" + a))
-      args[i] = root + "/ROMs/" + a;
+    if (!a.empty() && a[0] != '-' && a[0] != '/' && IsFile(root + "/roms/" + a))
+      args[i] = root + "/roms/" + a;
   }
   // Always full screen on the TV.
   // The driver's SDL video backend accepts exactly one 1920x1080 window, so the

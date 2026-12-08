@@ -1176,7 +1176,7 @@ void CVulkan3D::EndFrame(void)
 			msaa ? "resolved" : "single-sampled");
 		if (layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
 			m_context.RecordImageDump(m_context.Cmd(), scene.image, layout, scene.width, scene.height, false,
-				Util::Format() << "/data/supermodel/Screenshots/diag-" << tag << "-3d.png");
+				Util::Format() << "/data/supermodel/screenshots/diag-" << tag << "-3d.png");
 	}
 #endif
 }
