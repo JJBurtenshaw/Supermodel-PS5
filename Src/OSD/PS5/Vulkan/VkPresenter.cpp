@@ -86,6 +86,8 @@ static struct State
   double slowAt[8] = {};
   unsigned slowCount = 0;
   double openedAt = 0;
+  // where the CPU picture was drawn in the frame kept by the last grab (w 0: none, or a scene)
+  int grabX = 0, grabY = 0, grabW = 0, grabH = 0;
 } S;
 
 static LogFn s_log = nullptr;
@@ -454,6 +456,7 @@ bool RequestScreenshot(const std::string &path)
 
 void RequestGrab()
 {
+  S.grabW = S.grabH = 0;   // (set again by the frame kept, when Present draws it)
   if (S.open && S.context)
     S.context->RequestGrab();
 }
@@ -461,6 +464,17 @@ void RequestGrab()
 bool TakeGrab(std::vector<uint8_t> &rgba, int &width, int &height)
 {
   return S.open && S.context && S.context->TakeGrab(rgba, width, height);
+}
+
+bool GrabPictureRect(int &x, int &y, int &w, int &h)
+{
+  if (S.grabW <= 0 || S.grabH <= 0)
+    return false;
+  x = S.grabX;
+  y = S.grabY;
+  w = S.grabW;
+  h = S.grabH;
+  return true;
 }
 
 bool PresentRGBA(const uint32_t *pixels, int width, int height, int pitch, float aspect, bool smooth)
@@ -560,6 +574,7 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
   VkRect2D scissor = { { 0, 0 }, extent };
   vkCmdSetViewport(cb, 0, 1, &viewport);
   vkCmdSetScissor(cb, 0, 1, &scissor);
+  int drawnX = 0, drawnY = 0, drawnW = 0, drawnH = 0;   // where the picture goes (none: 0)
   if (pixels)
   {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, S.pipeline);
@@ -575,6 +590,10 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
       else
         sy = screen / picture.aspect;
     }
+    drawnW = int(sx * extent.width + 0.5f);
+    drawnH = int(sy * extent.height + 0.5f);
+    drawnX = (int(extent.width) - drawnW) / 2;
+    drawnY = (int(extent.height) - drawnH) / 2;
     float v0 = picture.flipY ? 1.0f : 0.0f, v1 = picture.flipY ? 0.0f : 1.0f;
     float push[8] = { -sx, -sy, sx, sy, 0.0f, v0, 1.0f, v1 };
     vkCmdPushConstants(cb, S.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), push);
@@ -589,7 +608,16 @@ bool Present(const Picture &picture, OverlayFn overlay, void *user)
   if (overlay)
     overlay((void *)cb, user);
   Vulkan3D::CmdEndRendering(cb);
+  const bool grabHeld = ctx.GrabHeld();
   ctx.RecordScreenshotCopy(cb);   // when one was asked for; leaves the image as a colour attachment
+  if (!grabHeld && ctx.GrabHeld())
+  {
+    // this frame is the one kept: where its picture is, for the screenshots taken from it
+    S.grabX = drawnX;
+    S.grabY = drawnY;
+    S.grabW = drawnW;
+    S.grabH = drawnH;
+  }
   Vulkan3D::CmdTransition(cb, swapImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                           VK_IMAGE_ASPECT_COLOR_BIT);
   ctx.MarkSwapchainReady();

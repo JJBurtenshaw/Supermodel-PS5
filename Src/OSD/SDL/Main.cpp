@@ -1889,7 +1889,12 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         host.saveStates = Emu->SupportsSaveStates();
         host.inTest = s_ps5TestControls;
         const float pictureAspect = PS5VkVideo::PictureAspect();
-        if (pictureAspect > 0.0f && host.width > 0 && host.height > 0)
+        if (grabbed && PS5Vk::GrabPictureRect(host.gameX, host.gameY, host.gameW, host.gameH))
+        {
+          // where the kept frame's own picture was drawn: all of it, whatever
+          // shape (the Multi 32's two screens) and however it was fitted
+        }
+        else if (pictureAspect > 0.0f && host.width > 0 && host.height > 0)
         {
           // a picture the presenter fits to the screen (the System 32's, the
           // Multi 32's two screens or its left one): where it put it

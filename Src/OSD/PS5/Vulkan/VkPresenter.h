@@ -137,6 +137,9 @@ namespace PS5Vk
   // kept, and TakeGrab gives it (R, G, B, A bytes) once it has been drawn.
   void RequestGrab();
   bool TakeGrab(std::vector<uint8_t> &rgba, int &width, int &height);
+  // Where the CPU picture (the System 32's, the Model 1 and 2 software
+  // renderers') was drawn in that kept frame, in its pixels; false for a scene.
+  bool GrabPictureRect(int &x, int &y, int &w, int &h);
 
   // A frame the Model 3 renderer drew and presented (its BeginFrame was at
   // startedAt, a Clock() time): counted in TakeStats().

@@ -134,6 +134,8 @@ public:
 	 */
 	void RequestGrab();
 	bool TakeGrab(std::vector<uint8_t>& rgba, int& width, int& height);
+	// A grab is copied and not yet taken (so the frame just recorded is the one TakeGrab gives)
+	bool GrabHeld() const { return m_screenshotPendingSlot >= 0 && m_screenshotPath.empty(); }
 #endif
 	bool ScreenshotsAvailable() const { return m_swapTransferSrc; }
 	// Records the copy and the required layout transitions. Leaves the image back in
