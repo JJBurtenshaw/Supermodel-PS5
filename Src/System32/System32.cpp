@@ -1330,8 +1330,11 @@ void CSystem32::UpdateInputs()
         v |= (sw(m_inputs->analogTriggerLeft[p]) || sw(m_inputs->analogTriggerRight[p])) ? 0x01 : 0;
       if (m_inputs->analogGunX[p])
         m_analog[p * 2 + 0] = uint8_t(m_inputs->analogGunX[p]->value);
+      // the Y counts down the screen (MAME's AD_STICK_Y: Jurassic Park and
+      // Alien3), Supermodel's gun Y up it (255 at the top): turned over;
+      // Alien3's at least 01
       if (m_inputs->analogGunY[p])
-        m_analog[p * 2 + 1] = uint8_t(m_inputs->analogGunY[p]->value);
+        m_analog[p * 2 + 1] = uint8_t(0xFF - m_inputs->analogGunY[p]->value);
       if (m_alien3)
         m_analog[p * 2 + 1] = std::max<uint8_t>(m_analog[p * 2 + 1], 0x01);
     }

@@ -2116,7 +2116,9 @@ void CModel2::UpdateInputs(void)
     for (int p = 0; p < 2; p++)
     {
       x[p] = axis(m_inputs->analogGunX[p]);
-      y[p] = axis(m_inputs->analogGunY[p]);
+      // Y as MAME's AD_STICK_Y counts it, down the screen (Supermodel's gun
+      // Y counts up it: 255 at the top); MAME's ranges and reversals below
+      y[p] = (uint8_t) (0xFF - axis(m_inputs->analogGunY[p]));
       in1 |= sw(m_inputs->analogTriggerLeft[p]) ? (1 << p) : 0;
       in1 |= sw(m_inputs->analogTriggerRight[p]) ? (0x10 << p) : 0;
     }
