@@ -176,6 +176,7 @@ namespace
     { "Controls", nullptr, "Apply region to all Model 3 games NVRAM", "Writes the Region above into the NVRAM of every game that has one now. A game without NVRAM yet gets it the first time it starts.", "", Kind::ApplyRegion, APPLY, 1, 0 },
     { "Controls", nullptr, "Standalone cabinet", "The Model 3 games that keep a link setting (Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Spikeout, Harley-Davidson, Ski Champ, Dirt Devils, Virtual On 2) set to run on their own, not linked to other cabinets: written there as each starts. Off: each game keeps its own.", "NvramStandalone", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", nullptr, "Apply standalone cabinet setting to all Model 3 games NVRAM", "Sets every game that has NVRAM now to run on its own. A game without NVRAM yet gets it the first time it starts, with Standalone cabinet on.", "", Kind::ApplyStandalone, APPLY, 1, 0 },
+    { "Controls", nullptr, "Uncensored mode in games NVRAM (where applicable)", "The settings that some games hide outside Japan turned on in their NVRAM: Virtua Fighter 3's DRINK and NUDE. Written into every game's NVRAM when turned on, and as each starts. Off: each game keeps its own.", "NvramUncensored", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", nullptr, "Clear all NVRAM", "Deletes every game's saved settings and high scores (the NVRAM folder): each game starts as new, set up again by its own first start. {Cross}, then {Cross} again to be sure.", "", Kind::ClearNVRAM, SURE, 1, 0 },
     { "Controls", "Flight sticks", "Invert stick up and down", "The stick's up and down turned over in the flight and aiming games (Star Wars Arcade, Wing War, Sky Target, Air Rescue, Star Wars Trilogy, NetMerc, Wave Runner). Used from the next game start.", "InvertStickY", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Force feedback", "Vibration", "The controller's motors driven by the force feedback of the games with a drive board: the wheel's pull in the racers (Daytona USA, Sega Rally, Indy 500, Touring Car, Over Rev, Super GT 24h, Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Dirt Devils, Emergency Call Ambulance, when the zip has the drive board ROM), Star Wars Trilogy's stick and the ski games. Used from the next game start.", "ForceFeedback", Kind::Bool, OFF_ON, 2, 0 },
@@ -537,11 +538,11 @@ namespace
     return note;
   }
 
-  // The country, or the stand-alone link mode, written straight into each
+  // The country, the stand-alone link mode or the uncensored settings, written straight into each
   // covered Model 3 game's NVRAM file (its EEPROM and backup RAM blocks).
   // what names it in the log. saved: the covered games with an NVRAM file;
   // failed: those left unset
-  void ApplyToSavedNvram(const char *country, bool standalone, const char *what, int &saved, int &failed)
+  void ApplyToSavedNvram(const char *country, bool standalone, bool uncensored, const char *what, int &saved, int &failed)
   {
     saved = failed = 0;
     int changed = 0;
@@ -566,6 +567,12 @@ namespace
         if (!link)
           continue;
         selection.values[static_cast<unsigned>(NvramSettings::Setting::LinkMode)] = link;
+      }
+      if (uncensored)
+      {
+        if (!NvramSettings::IsValueSupported(&g.second, NvramSettings::Setting::Uncensored, "on"))
+          continue;
+        selection.values[static_cast<unsigned>(NvramSettings::Setting::Uncensored)] = "on";
       }
       const std::string path = dir + g.first + ".nv";
       FILE *f = fopen(path.c_str(), "rb");
@@ -644,7 +651,7 @@ namespace
     if (!s_games)
       return nullptr;
     int saved, failed;
-    ApplyToSavedNvram(keys[pick], false, keys[pick], saved, failed);
+    ApplyToSavedNvram(keys[pick], false, false, keys[pick], saved, failed);
     if (!saved)
       return "No game has NVRAM yet: each game gets the region as it starts";
     if (failed)
@@ -658,12 +665,26 @@ namespace
     if (!s_games)
       return nullptr;
     int saved, failed;
-    ApplyToSavedNvram(nullptr, true, "stand-alone", saved, failed);
+    ApplyToSavedNvram(nullptr, true, false, "stand-alone", saved, failed);
     if (!saved)
       return "No game has NVRAM yet: each game is set to stand-alone as it starts";
     if (failed)
       return "Some games' NVRAM could not be set to stand-alone (the log names them)";
     return "Stand-alone cabinet set in every game's NVRAM";
+  }
+
+  // Uncensored mode turned on: written into the NVRAM files there are now too
+  const char *ApplyUncensoredToSaved()
+  {
+    if (!s_games)
+      return nullptr;
+    int saved, failed;
+    ApplyToSavedNvram(nullptr, false, true, "uncensored", saved, failed);
+    if (!saved)
+      return nullptr;   // each game gets it as it starts
+    if (failed)
+      return "Some games' NVRAM could not be set to uncensored (the log names them)";
+    return "Uncensored mode set in every game's NVRAM";
   }
 
   void SaveSetting(const char *key, const std::string &value)
@@ -805,6 +826,8 @@ extern "C"
       SaveSetting(h.key, value ? "1" : "0");
       if (!strcmp(h.key, "HideNotWorking"))
         s_gamesChanged = true;
+      if (!strcmp(h.key, "NvramUncensored") && value)
+        return ApplyUncensoredToSaved();
       return nullptr;
     case Kind::Choice:
       cfg.Get(h.key).SetValue(value + h.first);

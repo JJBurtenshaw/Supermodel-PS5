@@ -87,11 +87,11 @@ public:
   bool PauseThreads(void) override;
   bool ResumeThreads(void) override;
   bool SupportsSaveStates(void) const override;
-  // The country and link mode kept in the game's NVRAM (NvramSettings value
-  // keys: "usa", "export", ...; "single", "stand_alone", ...; either null to
-  // leave it): 0 neither kept by this game, 1 already so, 2 changed, -1 NVRAM
+  // The country, link mode and uncensored settings kept in the game's NVRAM
+  // (NvramSettings value keys: "usa", "export", ...; "single", "stand_alone",
+  // ...; "on"; any null to leave it): 0 neither kept by this game, 1 already so, 2 changed, -1 NVRAM
   // not set up by the game yet
-  int ApplyNvramSettings(const char *country, const char *link);
+  int ApplyNvramSettings(const char *country, const char *link, const char *uncensored);
   void SaveState(CBlockFile *SaveState) override;
   void LoadState(CBlockFile *SaveState) override;
   void SaveNVRAM(CBlockFile *NVRAM) override;

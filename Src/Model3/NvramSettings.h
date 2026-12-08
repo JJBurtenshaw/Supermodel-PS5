@@ -29,6 +29,7 @@ enum class Setting : unsigned {
   Vocal,
   LeverFeedback,
   DefaultView,
+  Uncensored,
   Count,
 };
 
@@ -45,6 +46,7 @@ enum Capability : unsigned {
   Vocal         = 1u << static_cast<unsigned>(Setting::Vocal),
   LeverFeedback = 1u << static_cast<unsigned>(Setting::LeverFeedback),
   DefaultView   = 1u << static_cast<unsigned>(Setting::DefaultView),
+  Uncensored    = 1u << static_cast<unsigned>(Setting::Uncensored),
 };
 
 constexpr unsigned CapabilityFor(Setting setting)
@@ -534,6 +536,11 @@ NVRAM_INFO(kDisplayTypeInfo, Setting::DisplayType, "Display Type", "Set the cabi
 NVRAM_INFO(kChristmasInfo, Setting::ChristmasMode, "Christmas Mode", "Set Magical Truck Adventure's Christmas mode stored in NVRAM.", kOffOn);
 NVRAM_INFO(kVocalInfo, Setting::Vocal, "Vocal", "Select the Daytona USA 2 vocal version stored in NVRAM.", kVocal);
 NVRAM_INFO(kLeverFeedbackInfo, Setting::LeverFeedback, "Lever Feedback", "Enable or disable Star Wars Trilogy Arcade's Deluxe cabinet lever feedback stored in NVRAM.", kLeverFeedback);
+// Virtua Fighter 3's DRINK and NUDE (0 OK, 1 NG), found by comparing a
+// vf3 NVRAM saved with both OK against one with both NG
+NVRAM_VALUES(kUncensored,
+  { "off", "Off", 1 }, { "on", "On", 0 });
+NVRAM_INFO(kUncensoredInfo, Setting::Uncensored, "Uncensored", "Turn on Virtua Fighter 3's DRINK and NUDE settings stored in NVRAM.", kUncensored);
 NVRAM_INFO(kDefaultViewInfo, Setting::DefaultView, "Default View", "Select Sega Rally 2's default driving view stored in NVRAM.", kDefaultView);
 
 #undef NVRAM_INFO
@@ -649,6 +656,8 @@ inline const SettingInfo *GetSettingInfo(const Game *game, Setting setting)
     return family == Family::StarWars ? &kLeverFeedbackInfo : nullptr;
   case Setting::DefaultView:
     return family == Family::SegaRally2 ? &kDefaultViewInfo : nullptr;
+  case Setting::Uncensored:
+    return family == Family::VirtuaFighter3 ? &kUncensoredInfo : nullptr;
   default:
     return nullptr;
   }
@@ -1032,6 +1041,8 @@ inline ApplyResult Apply(const Game &game, uint16_t *words,
   case Family::VirtuaFighter3:
     if (SelectedValue(game, Setting::Difficulty, selection, value)) replaceBackup(122886, value);
     if (SelectedValue(game, Setting::Country, selection, value)) replaceBackup(122910, value);
+    if (SelectedValue(game, Setting::Uncensored, selection, value))
+      replaceBackup(122906, value), replaceBackup(122907, value);   // DRINK, NUDE
     break;
   case Family::VirtualOn2:
     if (SelectedValue(game, Setting::Country, selection, value)) replaceHigh(words[12], value);

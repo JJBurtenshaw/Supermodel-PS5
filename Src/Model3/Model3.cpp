@@ -1906,7 +1906,7 @@ void CModel3::Write64(UINT32 addr, UINT64 data)
  Emulation and Interface Functions
 ******************************************************************************/
 
-int CModel3::ApplyNvramSettings(const char *country, const char *link)
+int CModel3::ApplyNvramSettings(const char *country, const char *link, const char *uncensored)
 {
   NvramSettings::Selection selection;
   bool any = false;
@@ -1919,6 +1919,11 @@ int CModel3::ApplyNvramSettings(const char *country, const char *link)
   if (link && NvramSettings::IsValueSupported(&m_game, NvramSettings::Setting::LinkMode, link))
   {
     selection.values[static_cast<unsigned>(NvramSettings::Setting::LinkMode)] = link;
+    any = true;
+  }
+  if (uncensored && NvramSettings::IsValueSupported(&m_game, NvramSettings::Setting::Uncensored, uncensored))
+  {
+    selection.values[static_cast<unsigned>(NvramSettings::Setting::Uncensored)] = uncensored;
     any = true;
   }
   if (!any)
