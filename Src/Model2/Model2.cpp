@@ -1917,8 +1917,10 @@ void CModel2::UpdateInputs(void)
   // MAME's model2 port set: coins, test, service, start 1 and 2
   in0 |= sw(m_inputs->coin[0]) ? 0x01 : 0;
   in0 |= sw(m_inputs->coin[1]) ? 0x02 : 0;
-  in0 |= sw(m_inputs->test[0]) ? 0x04 : 0;
-  in0 |= sw(m_inputs->service[0]) ? 0x08 : 0;
+  // (Behind Enemy Lines has the two the other way round)
+  const bool belPorts = is("bel");
+  in0 |= sw(m_inputs->test[0]) ? (belPorts ? 0x08 : 0x04) : 0;
+  in0 |= sw(m_inputs->service[0]) ? (belPorts ? 0x04 : 0x08) : 0;
   in0 |= sw(m_inputs->start[0]) ? 0x10 : 0;
 
   // a joystick and buttons per player in IN1 (P1) and IN2 (P2): buttons

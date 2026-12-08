@@ -131,7 +131,7 @@ namespace
   Util::Config::Node *s_config = nullptr;
   std::string s_iniPath;
 
-  enum class Kind { Bool, Choice, HelpTime, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn, ClearNVRAM, ApplyRegion, ApplyStandalone };
+  enum class Kind { Bool, Choice, HelpTime, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn, ClearNVRAM, ApplyRegion, ApplyStandalone, GunTips };
   struct HostSetting
   {
     const char *tab, *group, *name, *help, *key;
@@ -180,7 +180,8 @@ namespace
     { "Controls", nullptr, "Clear all NVRAM", "Deletes every game's saved settings and high scores (the NVRAM folder): each game starts as new, set up again by its own first start. {Cross}, then {Cross} again to be sure.", "", Kind::ClearNVRAM, SURE, 1, 0 },
     { "Controls", "Flight sticks", "Invert stick up and down", "The stick's up and down turned over in the flight and aiming games (Star Wars Arcade, Wing War, Sky Target, Air Rescue, Star Wars Trilogy, NetMerc, Wave Runner). Used from the next game start.", "InvertStickY", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Force feedback", "Vibration", "The controller's motors driven by the force feedback of the games with a drive board: the wheel's pull in the racers (Daytona USA, Sega Rally, Indy 500, Touring Car, Over Rev, Super GT 24h, Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Dirt Devils, Emergency Call Ambulance, when the zip has the drive board ROM), Star Wars Trilogy's stick and the ski games. Used from the next game start.", "ForceFeedback", Kind::Bool, OFF_ON, 2, 0 },
-    { "Controls", "Light guns", "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
+    { "Controls", "Light guns", "Show gun calibration tips again", "The note on how to set up the guns in the test menu, shown the first time Behind Enemy Lines, L.A. Machineguns or The Lost World starts. {Cross} to show it again at the next start of each.", "", Kind::GunTips, APPLY, 1, 0 },
+    { "Controls", nullptr, "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
     { "Library", "Supermodel", "Hide games that don't work", "On by default. Leaves off the shelf the games that don't play in Supermodel yet: Power Sled (it waits for its other cabinets), NetMerc and Wing War's R360 set.", "HideNotWorking", Kind::Bool, OFF_ON, 2, 0 },
@@ -802,6 +803,7 @@ extern "C"
     case Kind::ClearNVRAM:
     case Kind::ApplyRegion:
     case Kind::ApplyStandalone: return 0;
+    case Kind::GunTips: return 0;
     }
     return 0;
   }
@@ -818,6 +820,11 @@ extern "C"
       return ApplyRegionToSaved(cfg["NvramCountry"].ValueAs<int>());
     if (h.kind == Kind::ApplyStandalone)
       return ApplyStandaloneToSaved();
+    if (h.kind == Kind::GunTips)
+    {
+      SaveSetting("GunTipsShown", "\"\"");
+      return "Gun calibration tips: shown again at each game's next start";
+    }
     s_settingsChanged = true;
     switch (h.kind)
     {
@@ -867,6 +874,7 @@ extern "C"
     case Kind::ClearNVRAM:
     case Kind::ApplyRegion:
     case Kind::ApplyStandalone:
+    case Kind::GunTips:
       return nullptr;
     }
     return nullptr;
