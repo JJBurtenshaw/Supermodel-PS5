@@ -838,6 +838,16 @@ namespace PS5Station
       auto it = games.find(base);
       if (it != games.end() && !it->second.parent.empty())
         files.push_back(it->second.parent + ".zip");
+      else if (it != games.end())
+      {
+        // a parent set in Games.xml: its clones too, those on the share (small
+        // in a split set: only the files they don't share). MAME has some
+        // families the other way round (Air Rescue: arescue the parent there,
+        // arescueu here), so the ROMs this set shares are in one of them.
+        for (const auto &g : games)
+          if (g.second.parent == base)
+            files.push_back(g.first + ".zip");
+      }
       for (size_t i = 0; i < files.size(); i++)
       {
         // copied on a thread of its own: the screen shows how far it is, and a
