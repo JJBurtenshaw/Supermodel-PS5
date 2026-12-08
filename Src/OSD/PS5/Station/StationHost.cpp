@@ -4,6 +4,7 @@
  * tools/build-embedded.sh, src/embed.h); this file is the host's: the screen
  * (PS5Vk), the ROM folder and the games' titles.
  */
+#include "OSD/PS5/GameButtons.h"
 #include "StationHost.h"
 #include "GameAbout.h"
 
@@ -63,6 +64,8 @@ extern "C"
     int rank;
     char board[32];
     char about[240];
+    char controls[48];   // its cabinet's controls, English, maybe with a %d (buttons)
+    int buttons;
   } EmbedGame;
   typedef struct
   {
@@ -115,6 +118,8 @@ namespace
   {
     std::string title, set, version, maker, board, about;
     int year = 0, rank = 0;
+    const char *controls = "";
+    int buttons = 0;
   };
   std::map<std::string, ShelfGame> s_titles;     // zip name (no .zip) -> its game
   std::mutex s_titlesLock;                        // the shelf scans on a thread of its own
@@ -276,6 +281,60 @@ namespace
     return 0;
   }
 
+  // The cabinet's controls, for the shelf's line under the title: from the
+  // game's inputs in Games.xml (and GameButtons.h's buttons the game reads),
+  // English (the shelf translates it); "%d" is the number of buttons
+  const char *Controls(const Game &g, int *buttons)
+  {
+    *buttons = 0;
+    auto is = [&](const char *names) {
+      return PS5GameButtons::ListHas(names, g.name) || PS5GameButtons::ListHas(names, g.parent);
+    };
+    const uint32_t in = g.inputs;
+    if (is("sonic sonicp"))
+      return "Trackball";
+    if (is("topskatr topskatru topskatruo topskatrj"))
+      return "Skateboard";
+    if (is("waverunr manxtt manxttc motoraid motoraiddx harley harleyb scross scrossa scrossu powsled powsledr powsledm segawski"))
+      return "Handlebars";
+    if (in & Game::INPUT_FISHING)
+      return "Fishing rod";
+    if (in & Game::INPUT_ANALOG_GUN1)
+      return "Analog gun";
+    if (in & Game::INPUT_GUN1)
+      return "Light gun";
+    if (in & Game::INPUT_TWIN_JOYSTICKS)
+      return "Twin sticks";
+    if (in & Game::INPUT_SKI)
+      return "Skis";
+    if (in & Game::INPUT_MAGTRUCK)
+      return "Lever";
+    if (in & Game::INPUT_VEHICLE)
+      return "Steering wheel";
+    if (in & Game::INPUT_ANALOG_JOYSTICK)
+      return in & Game::INPUT_THROTTLE ? "Flight stick and throttle" : "Flight stick";
+    if (in & Game::INPUT_SPIKEOUT)
+      *buttons = 4;   // Shift, Beat, Charge, Jump
+    else if (in & Game::INPUT_SOCCER)
+      *buttons = 3;   // Short Pass, Long Pass, Shoot
+    else if (in & Game::INPUT_FIGHTING)
+    {
+      // Punch, Kick, Guard and Escape, less those the game doesn't read
+      for (const char *id : { "Punch", "Kick", "Guard", "Escape" })
+      {
+        std::string name;
+        const char *n = PS5GameButtons::Name(g.name, g.parent, id, name);
+        if (!n || *n)
+          (*buttons)++;
+      }
+    }
+    else if (in & Game::INPUT_JOYSTICK1)
+      *buttons = 2;
+    else
+      return "";
+    return *buttons == 1 ? "Joystick, 1 button" : "Joystick, %d buttons";
+  }
+
   // One game on the shelf for each of the arcade's games: a parent set and
   // its clones (Virtua Racing's Virtua Formula, Daytona USA's Special
   // Edition, Scud Race's Plus, Virtua Fighter 3's Team Battle, Get Bass
@@ -354,6 +413,7 @@ namespace
         s.board = "Real3D " + s.board;
       else if (s.board == "Unknown")
         s.board.clear();
+      s.controls = Controls(g.second, &s.buttons);
       s.about = PS5Station::GameAbout(g.second.title);
       if (s.about.empty())
         s.about = PS5Station::GameAbout(title);
@@ -768,6 +828,8 @@ extern "C"
     snprintf(out->maker, sizeof(out->maker), "%s", g.maker.c_str());
     snprintf(out->board, sizeof(out->board), "%s", g.board.c_str());
     snprintf(out->about, sizeof(out->about), "%s", g.about.c_str());
+    snprintf(out->controls, sizeof(out->controls), "%s", g.controls);
+    out->buttons = g.buttons;
     out->year = g.year;
     out->rank = g.rank;
     return true;
