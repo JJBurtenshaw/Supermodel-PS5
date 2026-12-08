@@ -62,6 +62,7 @@
 #include "Supermodel.h"
 #include "Model3/IEmulator.h"
 #include "Model3/93C46.h"
+#include "Model3/NvramSettings.h"
 #include "CPU/I960/I960.h"
 #include "CPU/MB86233/MB86233.h"
 #include "CPU/SHARC/SHARC.h"
@@ -99,6 +100,8 @@ public:
   void SaveNVRAM(CBlockFile *NVRAM) override;
   void LoadNVRAM(CBlockFile *NVRAM) override;
   void ClearNVRAM(void) override;
+  // As CModel3::ApplyNvramSettings, in backup RAM (NvramSettings::ApplyModel2)
+  int ApplyNvramSettings(const NvramSettings::Selection &selection);
   void RunFrame(void) override;
   void RenderFrame(void) override;
   void Reset(void) override;

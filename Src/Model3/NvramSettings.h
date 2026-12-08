@@ -29,7 +29,8 @@ enum class Setting : unsigned {
   Vocal,
   LeverFeedback,
   DefaultView,
-  Uncensored,
+  Drink,
+  Nude,
   Count,
 };
 
@@ -46,7 +47,8 @@ enum Capability : unsigned {
   Vocal         = 1u << static_cast<unsigned>(Setting::Vocal),
   LeverFeedback = 1u << static_cast<unsigned>(Setting::LeverFeedback),
   DefaultView   = 1u << static_cast<unsigned>(Setting::DefaultView),
-  Uncensored    = 1u << static_cast<unsigned>(Setting::Uncensored),
+  Drink         = 1u << static_cast<unsigned>(Setting::Drink),
+  Nude          = 1u << static_cast<unsigned>(Setting::Nude),
 };
 
 constexpr unsigned CapabilityFor(Setting setting)
@@ -264,6 +266,7 @@ enum class Family {
   StarWars,
   VirtuaFighter3,
   VirtualOn2,
+  VirtuaFighter2,   // Model 2: ApplyModel2
   Vs2,
   Vs298,
   Vs299,
@@ -300,6 +303,7 @@ inline Family GetFamily(const Game *game)
   if (family == "srally2")  return Family::SegaRally2;
   if (family == "swtrilgy") return Family::StarWars;
   if (family == "vf3")      return Family::VirtuaFighter3;
+  if (family == "vf2")      return Family::VirtuaFighter2;
   if (family == "von2")     return Family::VirtualOn2;
   if (family == "vs2")      return Family::Vs2;
   if (family == "vs298")    return Family::Vs298;
@@ -536,11 +540,13 @@ NVRAM_INFO(kDisplayTypeInfo, Setting::DisplayType, "Display Type", "Set the cabi
 NVRAM_INFO(kChristmasInfo, Setting::ChristmasMode, "Christmas Mode", "Set Magical Truck Adventure's Christmas mode stored in NVRAM.", kOffOn);
 NVRAM_INFO(kVocalInfo, Setting::Vocal, "Vocal", "Select the Daytona USA 2 vocal version stored in NVRAM.", kVocal);
 NVRAM_INFO(kLeverFeedbackInfo, Setting::LeverFeedback, "Lever Feedback", "Enable or disable Star Wars Trilogy Arcade's Deluxe cabinet lever feedback stored in NVRAM.", kLeverFeedback);
-// Virtua Fighter 3's DRINK and NUDE (0 OK, 1 NG), found by comparing a
-// vf3 NVRAM saved with both OK against one with both NG
-NVRAM_VALUES(kUncensored,
-  { "off", "Off", 1 }, { "on", "On", 0 });
-NVRAM_INFO(kUncensoredInfo, Setting::Uncensored, "Uncensored", "Turn on Virtua Fighter 3's DRINK and NUDE settings stored in NVRAM.", kUncensored);
+// Virtua Fighter 2 and 3's DRINK and Virtua Fighter 3's NUDE (OK or NG),
+// found by comparing NVRAM files saved with them OK against ones with them NG.
+// Stored as Apply and ApplyModel2 write them
+NVRAM_VALUES(kOkNg,
+  { "off", "NG", 1 }, { "on", "OK", 0 });
+NVRAM_INFO(kDrinkInfo, Setting::Drink, "Drink", "Virtua Fighter's DRINK setting stored in NVRAM.", kOkNg);
+NVRAM_INFO(kNudeInfo, Setting::Nude, "Nude", "Virtua Fighter 3's NUDE setting stored in NVRAM.", kOkNg);
 NVRAM_INFO(kDefaultViewInfo, Setting::DefaultView, "Default View", "Select Sega Rally 2's default driving view stored in NVRAM.", kDefaultView);
 
 #undef NVRAM_INFO
@@ -656,8 +662,10 @@ inline const SettingInfo *GetSettingInfo(const Game *game, Setting setting)
     return family == Family::StarWars ? &kLeverFeedbackInfo : nullptr;
   case Setting::DefaultView:
     return family == Family::SegaRally2 ? &kDefaultViewInfo : nullptr;
-  case Setting::Uncensored:
-    return family == Family::VirtuaFighter3 ? &kUncensoredInfo : nullptr;
+  case Setting::Drink:
+    return family == Family::VirtuaFighter3 || family == Family::VirtuaFighter2 ? &kDrinkInfo : nullptr;
+  case Setting::Nude:
+    return family == Family::VirtuaFighter3 ? &kNudeInfo : nullptr;
   default:
     return nullptr;
   }
@@ -832,7 +840,7 @@ inline ApplyResult Apply(const Game &game, uint16_t *words,
 {
   using namespace Detail;
   const Family family = GetFamily(&game);
-  if (family == Family::None)
+  if (family == Family::None || family == Family::VirtuaFighter2)
     return ApplyResult::Unsupported;
   if (!words || !backupRam || backupRamSize < 0x20000)
     return ApplyResult::InvalidLayout;
@@ -1041,8 +1049,8 @@ inline ApplyResult Apply(const Game &game, uint16_t *words,
   case Family::VirtuaFighter3:
     if (SelectedValue(game, Setting::Difficulty, selection, value)) replaceBackup(122886, value);
     if (SelectedValue(game, Setting::Country, selection, value)) replaceBackup(122910, value);
-    if (SelectedValue(game, Setting::Uncensored, selection, value))
-      replaceBackup(122906, value), replaceBackup(122907, value);   // DRINK, NUDE
+    if (SelectedValue(game, Setting::Drink, selection, value)) replaceBackup(122906, value);
+    if (SelectedValue(game, Setting::Nude, selection, value)) replaceBackup(122907, value);
     break;
   case Family::VirtualOn2:
     if (SelectedValue(game, Setting::Country, selection, value)) replaceHigh(words[12], value);
@@ -1072,6 +1080,64 @@ inline ApplyResult Apply(const Game &game, uint16_t *words,
   else if (!backupLayout)
     words[3] = Crc16(words, 6, 34, 0, 0);
   return ApplyResult::Changed;
+}
+
+// Model 2 games: their settings in backup RAM (16 KB)
+inline ApplyResult ApplyModel2(const Game &game, uint8_t *backupRam,
+                               size_t backupRamSize, const Selection &selection)
+{
+  using namespace Detail;
+  if (GetFamily(&game) != Family::VirtuaFighter2)
+    return ApplyResult::Unsupported;
+  if (!backupRam || backupRamSize < 0x4000)
+    return ApplyResult::InvalidLayout;
+  // Virtua Fighter 2: a record at 0x3300 (0A EB, the CRC-16/XMODEM of its
+  // settings at 0x3340-0x335C, ..., "VIRTUA FIGHTER 2" at 0x3308) not there
+  // until the game has set it up. DRINK: bit 3 of 0x3351, set for NG
+  if (backupRam[0x3300] != 0xeb || backupRam[0x3301] != 0x0a ||
+      std::memcmp(&backupRam[0x3308], "VIRTUA FIGHTER 2", 16) != 0)
+    return ApplyResult::InvalidLayout;
+  uint16_t value = 0;
+  if (!SelectedValue(game, Setting::Drink, selection, value))
+    return ApplyResult::Unchanged;
+  const uint8_t updated = static_cast<uint8_t>((backupRam[0x3351] & ~0x08) | (value ? 0x08 : 0));
+  if (updated == backupRam[0x3351])
+    return ApplyResult::Unchanged;
+  backupRam[0x3351] = updated;
+  uint16_t crc = 0;
+  for (size_t i = 0x3340; i < 0x335d; ++i)
+  {
+    crc ^= static_cast<uint16_t>(backupRam[i] << 8);
+    for (int bit = 0; bit < 8; ++bit)
+      crc = static_cast<uint16_t>(crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1);
+  }
+  backupRam[0x3302] = static_cast<uint8_t>(crc);
+  backupRam[0x3303] = static_cast<uint8_t>(crc >> 8);
+  return ApplyResult::Changed;
+}
+
+// The PS5's NVRAM choices (the shelf's NVRAM settings), as the selection of
+// those the game keeps: false if it keeps none of them
+struct Choices {
+  const char *country = nullptr;   // a value key ("usa", ...), or null for the game's own
+  bool standalone = false, drink = false, nude = false;
+};
+
+inline bool SelectionFor(const Game &game, const Choices &choices, Selection &selection)
+{
+  bool any = false;
+  auto pick = [&](Setting setting, const char *key) {
+    if (key && IsValueSupported(&game, setting, key))
+    {
+      selection.values[static_cast<unsigned>(setting)] = key;
+      any = true;
+    }
+  };
+  pick(Setting::Country, choices.country);
+  pick(Setting::LinkMode, choices.standalone ? StandaloneLink(&game) : nullptr);
+  pick(Setting::Drink, choices.drink ? "on" : nullptr);
+  pick(Setting::Nude, choices.nude ? "on" : nullptr);
+  return any;
 }
 
 } // namespace NvramSettings

@@ -131,7 +131,7 @@ namespace
   Util::Config::Node *s_config = nullptr;
   std::string s_iniPath;
 
-  enum class Kind { Bool, Choice, HelpTime, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn, ClearNVRAM, ApplyRegion, ApplyStandalone, GunTips };
+  enum class Kind { Bool, Choice, HelpTime, FrameRate, VideoOut, Volume, Crosshairs, Aim, Source, StartIn, ClearNVRAM, ApplyNvram, GunTips };
   struct HostSetting
   {
     const char *tab, *group, *name, *help, *key;
@@ -172,11 +172,11 @@ namespace
     { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
     { "Display", nullptr, "Show frame rate", "The frame rate in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Arcade", "Help when a game starts", "The buttons, shown at the bottom left as each game starts: L3 + R3 held for the menu, the touchpad for a coin, Options for Start, D-pad up held for the test menu. How long it stays, or Off.", "GameHelpTime", Kind::HelpTime, HELP_TIMES, N(HELP_TIMES), 0 },
-    { "Controls", nullptr, "Region", "The country set in the Model 3 games that keep it in their settings (Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others): written there as each starts. A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
-    { "Controls", nullptr, "Apply region to all Model 3 games NVRAM", "Writes the Region above into the NVRAM of every game that has one now. A game without NVRAM yet gets it the first time it starts.", "", Kind::ApplyRegion, APPLY, 1, 0 },
-    { "Controls", nullptr, "Standalone cabinet", "The Model 3 games that keep a link setting (Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Spikeout, Harley-Davidson, Ski Champ, Dirt Devils, Virtual On 2) set to run on their own, not linked to other cabinets: written there as each starts. Off: each game keeps its own.", "NvramStandalone", Kind::Bool, OFF_ON, 2, 0 },
-    { "Controls", nullptr, "Apply standalone cabinet setting to all Model 3 games NVRAM", "Sets every game that has NVRAM now to run on its own. A game without NVRAM yet gets it the first time it starts, with Standalone cabinet on.", "", Kind::ApplyStandalone, APPLY, 1, 0 },
-    { "Controls", nullptr, "Uncensored mode in games NVRAM (where applicable)", "The settings that some games hide outside Japan turned on in their NVRAM: Virtua Fighter 3's DRINK and NUDE. Written into every game's NVRAM when turned on, and as each starts. Off: each game keeps its own.", "NvramUncensored", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", "NVRAM", "Region", "The country set in the games that keep it in their NVRAM (Model 3: Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others). A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
+    { "Controls", nullptr, "Standalone cabinet", "The games that keep a link setting (Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Spikeout, Harley-Davidson, Ski Champ, Dirt Devils, Virtual On 2) set to run on their own, not linked to other cabinets. Off: each game keeps its own.", "NvramStandalone", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", nullptr, "Drink", "Virtua Fighter 2 and 3's DRINK set to OK (Shun Di's drinking, NG outside Japan). Off: each game keeps its own.", "NvramDrink", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", nullptr, "Nude", "Virtua Fighter 3's NUDE set to OK (NG outside Japan). Off: each game keeps its own.", "NvramNude", Kind::Bool, OFF_ON, 2, 0 },
+    { "Controls", nullptr, "Apply to all games NVRAM now", "Writes the Region and the settings above into every game's NVRAM there is now. They are also written as each game starts, so a game without NVRAM yet gets them on its first load. The game's other settings and high scores are kept.", "", Kind::ApplyNvram, APPLY, 1, 0 },
     { "Controls", nullptr, "Clear all NVRAM", "Deletes every game's saved settings and high scores (the NVRAM folder): each game starts as new, set up again by its own first start. {Cross}, then {Cross} again to be sure.", "", Kind::ClearNVRAM, SURE, 1, 0 },
     { "Controls", "Flight sticks", "Invert stick up and down", "The stick's up and down turned over in the flight and aiming games (Star Wars Arcade, Wing War, Sky Target, Air Rescue, Star Wars Trilogy, NetMerc, Wave Runner). Used from the next game start.", "InvertStickY", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Force feedback", "Vibration", "The controller's motors driven by the force feedback of the games with a drive board: the wheel's pull in the racers (Daytona USA, Sega Rally, Indy 500, Touring Car, Over Rev, Super GT 24h, Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Dirt Devils, Emergency Call Ambulance, when the zip has the drive board ROM), Star Wars Trilogy's stick and the ski games. Used from the next game start.", "ForceFeedback", Kind::Bool, OFF_ON, 2, 0 },
@@ -539,42 +539,34 @@ namespace
     return note;
   }
 
-  // The country, the stand-alone link mode or the uncensored settings, written straight into each
-  // covered Model 3 game's NVRAM file (its EEPROM and backup RAM blocks).
-  // what names it in the log. saved: the covered games with an NVRAM file;
-  // failed: those left unset
-  void ApplyToSavedNvram(const char *country, bool standalone, bool uncensored, const char *what, int &saved, int &failed)
+  // The NVRAM settings (Region, Standalone cabinet, Drink, Nude) written
+  // straight into each covered game's NVRAM file: Model 3's EEPROM and
+  // backup RAM blocks, Model 2's backup RAM. Only those values; the rest of
+  // each file is kept
+  const char *ApplyToSavedNvram()
   {
-    saved = failed = 0;
-    int changed = 0;
-    if (!s_games)
-      return;
+    static const char *const keys[] = { nullptr, "usa", "export", "japan", "australia", "korea" };
+    if (!s_games || !s_config)
+      return nullptr;
+    Util::Config::Node &cfg = *s_config;
+    NvramSettings::Choices choices;
+    const int pick = cfg["NvramCountry"].ValueAs<int>();
+    choices.country = pick > 0 && pick < int(sizeof(keys) / sizeof(keys[0])) ? keys[pick] : nullptr;
+    choices.standalone = cfg["NvramStandalone"].ValueAs<bool>();
+    choices.drink = cfg["NvramDrink"].ValueAs<bool>();
+    choices.nude = cfg["NvramNude"].ValueAs<bool>();
+    if (!choices.country && !choices.standalone && !choices.drink && !choices.nude)
+      return "Nothing to apply: Region is each game's own and the settings are off";
     const std::string dir = FileSystemPath::GetPath(FileSystemPath::NVRAM);
+    int saved = 0, changed = 0, failed = 0;   // the covered games with an NVRAM file; set now; left unset
     for (const auto &g : *s_games)
     {
-      if (g.second.platform != Game::PLATFORM_MODEL3)
+      const bool model3 = g.second.platform == Game::PLATFORM_MODEL3;
+      if (!model3 && g.second.platform != Game::PLATFORM_MODEL2)
         continue;
       NvramSettings::Selection selection;
-      if (country)
-      {
-        if (!NvramSettings::IsValueSupported(&g.second, NvramSettings::Setting::Country, country) ||
-            NvramSettings::Detail::CountryExcluded(g.second))
-          continue;
-        selection.values[static_cast<unsigned>(NvramSettings::Setting::Country)] = country;
-      }
-      if (standalone)
-      {
-        const char *link = NvramSettings::StandaloneLink(&g.second);
-        if (!link)
-          continue;
-        selection.values[static_cast<unsigned>(NvramSettings::Setting::LinkMode)] = link;
-      }
-      if (uncensored)
-      {
-        if (!NvramSettings::IsValueSupported(&g.second, NvramSettings::Setting::Uncensored, "on"))
-          continue;
-        selection.values[static_cast<unsigned>(NvramSettings::Setting::Uncensored)] = "on";
-      }
+      if (!NvramSettings::SelectionFor(g.second, choices, selection))
+        continue;
       const std::string path = dir + g.first + ".nv";
       FILE *f = fopen(path.c_str(), "rb");
       if (!f)
@@ -597,30 +589,36 @@ namespace
           break;
         const std::string name((const char *)&file[at + 12], nameLen ? nameLen - 1 : 0);
         const size_t data = at + 12 + nameLen + commentLen;
-        if (name == "93C46" && data + 128 <= at + len)
+        if (model3 && name == "93C46" && data + 128 <= at + len)
           eeprom = data;
-        else if (name == "Backup RAM" && data + 0x20000 <= at + len)
+        else if (model3 && name == "Backup RAM" && data + 0x20000 <= at + len)
+          backup = data;
+        else if (!model3 && name == "Model 2 NVRAM" && data + 0x4000 <= at + len)
           backup = data;
         at += len;
       }
-      if (!eeprom || !backup)
+      if ((model3 && !eeprom) || !backup)
       {
         failed++;
-        printf("[station] Apply %s: %s's NVRAM file has no EEPROM or backup RAM block\n", what, g.first.c_str());
+        printf("[station] Apply NVRAM: %s's NVRAM file has no settings block\n", g.first.c_str());
         continue;
       }
       uint16_t words[64];
-      memcpy(words, &file[eeprom], sizeof(words));
-      const NvramSettings::ApplyResult result = NvramSettings::Apply(g.second, words, &file[backup], 0x20000, selection);
+      if (model3)
+        memcpy(words, &file[eeprom], sizeof(words));
+      const NvramSettings::ApplyResult result = model3
+        ? NvramSettings::Apply(g.second, words, &file[backup], 0x20000, selection)
+        : NvramSettings::ApplyModel2(g.second, &file[backup], 0x4000, selection);
       if (result == NvramSettings::ApplyResult::Unchanged)
-        continue;   // already set to it
+        continue;   // already so
       if (result != NvramSettings::ApplyResult::Changed)
       {
         failed++;
-        printf("[station] Apply %s: %s's settings could not be read\n", what, g.first.c_str());
+        printf("[station] Apply NVRAM: %s's settings could not be read\n", g.first.c_str());
         continue;
       }
-      memcpy(&file[eeprom], words, sizeof(words));
+      if (model3)
+        memcpy(&file[eeprom], words, sizeof(words));
       FILE *out = fopen(path.c_str(), "wb");
       bool ok = out != nullptr;
       if (out)
@@ -632,60 +630,14 @@ namespace
         changed++;
       else
         failed++;
-      printf("[station] Apply %s: %s %s\n", what, g.first.c_str(), ok ? "set" : "could not be saved");
+      printf("[station] Apply NVRAM: %s %s\n", g.first.c_str(), ok ? "set" : "could not be saved");
     }
-    printf("[station] Apply %s: %d saved games, %d changed, %d not\n", what, saved, changed, failed);
-  }
-
-  // Apply region to all Model 3 games NVRAM
-  const char *ApplyRegionToSaved(int pick)
-  {
-    static const char *const keys[] = { nullptr, "usa", "export", "japan", "australia", "korea" };
-    // whole sentences, one per country, for the shelf's translations
-    static const char *const done[] = { nullptr, "Region set to USA in every game's NVRAM",
-                                        "Region set to Export (world) in every game's NVRAM",
-                                        "Region set to Japan in every game's NVRAM",
-                                        "Region set to Australia in every game's NVRAM",
-                                        "Region set to Korea in every game's NVRAM" };
-    if (pick <= 0 || pick >= int(sizeof(keys) / sizeof(keys[0])))
-      return "Region is set to each game's own: nothing to apply";
-    if (!s_games)
-      return nullptr;
-    int saved, failed;
-    ApplyToSavedNvram(keys[pick], false, false, keys[pick], saved, failed);
+    printf("[station] Apply NVRAM: %d games with NVRAM, %d changed, %d not\n", saved, changed, failed);
     if (!saved)
-      return "No game has NVRAM yet: each game gets the region as it starts";
+      return "No game has NVRAM yet: each game gets these settings as it starts";
     if (failed)
-      return "Some games' NVRAM could not be set to that region (the log names them)";
-    return done[pick];
-  }
-
-  // Apply standalone cabinet setting to all Model 3 games NVRAM
-  const char *ApplyStandaloneToSaved()
-  {
-    if (!s_games)
-      return nullptr;
-    int saved, failed;
-    ApplyToSavedNvram(nullptr, true, false, "stand-alone", saved, failed);
-    if (!saved)
-      return "No game has NVRAM yet: each game is set to stand-alone as it starts";
-    if (failed)
-      return "Some games' NVRAM could not be set to stand-alone (the log names them)";
-    return "Stand-alone cabinet set in every game's NVRAM";
-  }
-
-  // Uncensored mode turned on: written into the NVRAM files there are now too
-  const char *ApplyUncensoredToSaved()
-  {
-    if (!s_games)
-      return nullptr;
-    int saved, failed;
-    ApplyToSavedNvram(nullptr, false, true, "uncensored", saved, failed);
-    if (!saved)
-      return nullptr;   // each game gets it as it starts
-    if (failed)
-      return "Some games' NVRAM could not be set to uncensored (the log names them)";
-    return "Uncensored mode set in every game's NVRAM";
+      return "Some games' NVRAM could not be set (the log names them)";
+    return "NVRAM settings applied to every game's NVRAM";
   }
 
   void SaveSetting(const char *key, const std::string &value)
@@ -801,8 +753,7 @@ extern "C"
     }
     case Kind::StartIn: return PS5Ini::GetGlobal(s_iniPath, h.key) == "list" ? 1 : 0;
     case Kind::ClearNVRAM:
-    case Kind::ApplyRegion:
-    case Kind::ApplyStandalone: return 0;
+    case Kind::ApplyNvram: return 0;
     case Kind::GunTips: return 0;
     }
     return 0;
@@ -816,10 +767,8 @@ extern "C"
     Util::Config::Node &cfg = *s_config;
     if (h.kind == Kind::ClearNVRAM)
       return ClearNVRAM();
-    if (h.kind == Kind::ApplyRegion)
-      return ApplyRegionToSaved(cfg["NvramCountry"].ValueAs<int>());
-    if (h.kind == Kind::ApplyStandalone)
-      return ApplyStandaloneToSaved();
+    if (h.kind == Kind::ApplyNvram)
+      return ApplyToSavedNvram();
     if (h.kind == Kind::GunTips)
     {
       SaveSetting("GunTipsShown", "\"\"");
@@ -833,8 +782,6 @@ extern "C"
       SaveSetting(h.key, value ? "1" : "0");
       if (!strcmp(h.key, "HideNotWorking"))
         s_gamesChanged = true;
-      if (!strcmp(h.key, "NvramUncensored") && value)
-        return ApplyUncensoredToSaved();
       return nullptr;
     case Kind::Choice:
       cfg.Get(h.key).SetValue(value + h.first);
@@ -872,8 +819,7 @@ extern "C"
       SaveSetting(h.key, value ? "list" : "shelf");
       return nullptr;
     case Kind::ClearNVRAM:
-    case Kind::ApplyRegion:
-    case Kind::ApplyStandalone:
+    case Kind::ApplyNvram:
     case Kind::GunTips:
       return nullptr;
     }

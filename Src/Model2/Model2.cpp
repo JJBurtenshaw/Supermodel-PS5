@@ -3425,6 +3425,17 @@ bool CModel2::FillGunCalibration(void)
   return true;
 }
 
+int CModel2::ApplyNvramSettings(const NvramSettings::Selection &selection)
+{
+  switch (NvramSettings::ApplyModel2(m_game, m_backupRAM.data(), m_backupRAM.size(), selection))
+  {
+  case NvramSettings::ApplyResult::Changed: return 2;
+  case NvramSettings::ApplyResult::Unchanged: return 1;
+  case NvramSettings::ApplyResult::InvalidLayout: return -1;
+  default: return 0;
+  }
+}
+
 void CModel2::ClearNVRAM(void)
 {
   // MAME: nvram_device::DEFAULT_ALL_1

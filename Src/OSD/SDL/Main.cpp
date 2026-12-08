@@ -1227,26 +1227,38 @@ static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
 // (Model3/NvramSettings.h): the NvramCountry setting's choices, 0 leaves it
 static const char *const s_nvramCountries[] = { nullptr, "usa", "export", "japan", "australia", "korea" };
 
-// The country (NvramCountry) and, with NvramStandalone and NvramUncensored,
-// the stand-alone link mode and uncensored settings written to the game's NVRAM. 1 done (or nothing to do), 0 not yet (the
-// game hasn't set up its NVRAM), 2 changed now: the game is reset so it starts
-// with them
+// The NVRAM settings chosen in the shelf (NvramCountry, NvramStandalone,
+// NvramDrink, NvramNude) written to the game's NVRAM, Model 3 or Model 2:
+// 1 done (or nothing to do), 0 not yet (the game hasn't set up its NVRAM), 2
+// changed now: the game is reset so it starts with them
 static int PS5ApplyCountry(IEmulator *Emu, bool log)
 {
   CModel3 *m3 = dynamic_cast<CModel3 *>(Emu);
-  if (!m3)
+  CModel2 *m2 = dynamic_cast<CModel2 *>(Emu);
+  if (!m3 && !m2)
     return 1;
+  NvramSettings::Choices choices;
   const int pick = s_runtime_config["NvramCountry"].ValueAs<int>();
-  const char *country = pick > 0 && pick < int(sizeof(s_nvramCountries) / sizeof(s_nvramCountries[0])) ? s_nvramCountries[pick] : nullptr;
-  const char *link = s_runtime_config["NvramStandalone"].ValueAs<bool>() ? NvramSettings::StandaloneLink(&Emu->GetGame()) : nullptr;
-  const char *uncensored = s_runtime_config["NvramUncensored"].ValueAs<bool>() ? "on" : nullptr;
-  if (!country && !link && !uncensored)
+  choices.country = pick > 0 && pick < int(sizeof(s_nvramCountries) / sizeof(s_nvramCountries[0])) ? s_nvramCountries[pick] : nullptr;
+  choices.standalone = s_runtime_config["NvramStandalone"].ValueAs<bool>();
+  choices.drink = s_runtime_config["NvramDrink"].ValueAs<bool>();
+  choices.nude = s_runtime_config["NvramNude"].ValueAs<bool>();
+  NvramSettings::Selection selection;
+  if (!NvramSettings::SelectionFor(Emu->GetGame(), choices, selection))
+  {
+    if (log && choices.country && m3)
+      printf("[ps5] %s: none of the NVRAM settings chosen in its NVRAM (left as it is)\n", Emu->GetGame().name.c_str());
     return 1;
-  const int r = m3->ApplyNvramSettings(country, link, uncensored);
+  }
+  const int r = m3 ? m3->ApplyNvramSettings(selection) : m2->ApplyNvramSettings(selection);
   if (r == 2)
-    printf("[ps5] %s: NVRAM set to country %s, link %s, uncensored %s\n", Emu->GetGame().name.c_str(), country ? country : "(its own)", link ? link : "(its own)", uncensored ? "on" : "(its own)");
-  else if (r == 0 && log && country)
-    printf("[ps5] %s: no %s country in its NVRAM settings (left as it is)\n", Emu->GetGame().name.c_str(), country);
+  {
+    std::string set;
+    for (unsigned i = 0; i < unsigned(NvramSettings::Setting::Count); i++)
+      if (selection.values[i])
+        set += std::string(set.empty() ? "" : ", ") + selection.values[i];
+    printf("[ps5] %s: NVRAM set to %s\n", Emu->GetGame().name.c_str(), set.c_str());
+  }
   return r < 0 ? 0 : r == 2 ? 2 : 1;
 }
 #endif
@@ -2840,8 +2852,9 @@ Util::Config::Node DefaultConfig()
   SetLabels("RefreshRate", { "57.524 Hz (original hardware)", "60 Hz" });
   config.Set("ShowFrameRate", false, "Video");
   config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)
-  config.Set("NvramStandalone", true, "Core");
-  config.Set("NvramUncensored", false, "Core");   // PS5: Model 3 games' NVRAM uncensored settings (Virtua Fighter 3's DRINK and NUDE) turned on   // PS5: Model 3 games' NVRAM link mode set to stand-alone (no linked cabinets here)
+  config.Set("NvramStandalone", true, "Core");   // PS5: Model 3 games' NVRAM link mode set to stand-alone (no linked cabinets here)
+  config.Set("NvramDrink", true, "Core");        // PS5: Virtua Fighter 2 and 3's DRINK set OK in NVRAM
+  config.Set("NvramNude", true, "Core");         // PS5: Virtua Fighter 3's NUDE set OK in NVRAM
   config.Set("HideNotWorking", true, "Core");
   config.Set("InvertStickY", false, "Core");   // PS5: the flight games' stick up/down turned over (ApplyButtons)
   config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)

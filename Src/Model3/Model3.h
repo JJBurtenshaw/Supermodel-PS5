@@ -43,6 +43,7 @@
 #include "TileGen.h"
 #include "DriveBoard/DriveBoard.h"
 #include "Model3/BillBoard.h"
+#include "Model3/NvramSettings.h"
 #include "CPU/PowerPC/ppc.h"
 #include "Model3/INetBoard.h"
 #include "Network/NetServer.h"
@@ -87,11 +88,10 @@ public:
   bool PauseThreads(void) override;
   bool ResumeThreads(void) override;
   bool SupportsSaveStates(void) const override;
-  // The country, link mode and uncensored settings kept in the game's NVRAM
-  // (NvramSettings value keys: "usa", "export", ...; "single", "stand_alone",
-  // ...; "on"; any null to leave it): 0 neither kept by this game, 1 already so, 2 changed, -1 NVRAM
-  // not set up by the game yet
-  int ApplyNvramSettings(const char *country, const char *link, const char *uncensored);
+  // The settings selected (NvramSettings::SelectionFor: those this game
+  // keeps) written to the game's NVRAM: 0 none kept by this game, 1 already
+  // so, 2 changed, -1 NVRAM not set up by the game yet
+  int ApplyNvramSettings(const NvramSettings::Selection &selection);
   void SaveState(CBlockFile *SaveState) override;
   void LoadState(CBlockFile *SaveState) override;
   void SaveNVRAM(CBlockFile *NVRAM) override;
