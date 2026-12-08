@@ -127,6 +127,10 @@ namespace PS5Menu
   // The buttons' help as a game starts (Settings > Controls > Help when a game starts): its lines in a panel at the
   // bottom left for `seconds`, fading out; 0 shows none
   void ShowGameHelp(float seconds);
+  // A tip over the game (the gun calibration of a gun game, GunTips.h): its
+  // title and lines in a panel in the middle, until Cross is pressed or a
+  // minute has gone by
+  void ShowTip(const std::string &title, const std::vector<std::string> &lines);
   void SetLook(const std::string &font, uint32_t pill, uint32_t text, uint32_t focus);
 }
 

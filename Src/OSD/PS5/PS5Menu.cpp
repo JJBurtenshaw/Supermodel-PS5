@@ -74,6 +74,10 @@ namespace
   std::string s_toast;
   uint32_t s_toastStart = 0, s_toastUntil = 0;
   uint32_t s_helpStart = 0, s_helpUntil = 0;   // ShowGameHelp
+  std::string s_tipTitle;                        // ShowTip
+  std::vector<std::string> s_tipLines;
+  uint32_t s_tipStart = 0, s_tipUntil = 0;
+  bool s_tipCrossHeld = false;                    // Cross was down as the tip came up (not taken as closing it)
 
   ImU32 FromARGB(uint32_t c, float alpha = 1.0f)
   {
@@ -2313,12 +2317,33 @@ void PS5Menu::ShowGameHelp(float seconds)
   s_helpUntil = seconds > 0 ? s_helpStart + (uint32_t)(seconds * 1000.0f) : 0;
 }
 
+void PS5Menu::ShowTip(const std::string &title, const std::vector<std::string> &lines)
+{
+  s_tipTitle = title;
+  s_tipLines = lines;
+  s_tipStart = SDL_GetTicks();
+  s_tipUntil = s_tipStart + 60000;
+  s_tipCrossHeld = true;
+}
+
 void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw, float vh, const char *corner)
 {
   const uint32_t now = SDL_GetTicks();
   const bool toast = !s_toast.empty() && now < s_toastUntil;
   const bool help = s_helpUntil && now < s_helpUntil;
-  if (!s_ready || s_open || !(c[0].show || c[1].show || (corner && *corner) || toast || help))
+  // the tip: closed by a press of Cross (one held as it came up let go first)
+  if (s_tipUntil && !s_open)
+  {
+    const bool cross = AnyControllerButton(SDL_CONTROLLER_BUTTON_A);
+    if (!cross)
+      s_tipCrossHeld = false;
+    else if (!s_tipCrossHeld && now - s_tipStart > 500)
+      s_tipUntil = now;   // fades out from here
+  }
+  const bool tip = s_tipUntil && now < s_tipUntil + 300;
+  if (!tip)
+    s_tipUntil = 0;
+  if (!s_ready || s_open || !(c[0].show || c[1].show || (corner && *corner) || toast || help || tip))
     return;
 
   BeginFrame();
@@ -2361,6 +2386,30 @@ void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw
       dl->AddText(font, size, ImVec2(x + pad, ly), FromARGB(s_lookFocus, a), lines[i][0]);
       dl->AddText(font, size, ImVec2(x + pad + keyW + gap, ly), FromARGB(s_lookText, a), lines[i][1]);
     }
+  }
+  if (tip)
+  {
+    // the tip: a panel in the middle, its title in the accent, "Cross: OK" at the bottom right
+    const float shown = (now - s_tipStart) / 1000.0f;
+    const float a = now >= s_tipUntil ? 1.0f - (now - s_tipUntil) / 300.0f : shown < 0.25f ? shown / 0.25f : 1.0f;
+    const float titleSize = 34.0f * scale, size = 26.0f * scale, line = 38.0f * scale, pad = 36.0f * scale;
+    const char *ok = "Cross: OK";
+    float w = font->CalcTextSizeA(titleSize, FLT_MAX, 0.0f, s_tipTitle.c_str()).x;
+    for (const std::string &l : s_tipLines)
+      w = std::max(w, font->CalcTextSizeA(size, FLT_MAX, 0.0f, l.c_str()).x);
+    w += pad * 2;
+    const float h = pad * 2 + titleSize + 20.0f * scale + line * s_tipLines.size() + 16.0f * scale + size;
+    const float x = (io.DisplaySize.x - w) * 0.5f, y = (io.DisplaySize.y - h) * 0.5f;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), FromARGB(s_lookPill, a * 0.96f), 22.0f * scale);
+    dl->AddText(font, titleSize, ImVec2(x + pad, y + pad), FromARGB(s_lookFocus, a), s_tipTitle.c_str());
+    float ly = y + pad + titleSize + 20.0f * scale;
+    for (const std::string &l : s_tipLines)
+    {
+      dl->AddText(font, size, ImVec2(x + pad, ly), FromARGB(s_lookText, a), l.c_str());
+      ly += line;
+    }
+    const float okW = font->CalcTextSizeA(size, FLT_MAX, 0.0f, ok).x;
+    dl->AddText(font, size, ImVec2(x + w - pad - okW, ly + 16.0f * scale), FromARGB(s_lookFocus, a), ok);
   }
   if (toast)
   {

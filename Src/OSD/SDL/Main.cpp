@@ -106,6 +106,7 @@ extern void PS5Crumb(const char *msg);
 #include "OSD/PS5/PS5Menu.h"
 #include "OSD/PS5/PS5IniEdit.h"
 #include "OSD/PS5/GameButtons.h"
+#include "OSD/PS5/GunTips.h"
 #endif
 #include "DATFile.h"
 #include "SDLInputSystem.h"
@@ -1671,6 +1672,18 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #ifdef SUPERMODEL_PS5_VULKAN
   PS5VkVideo::BeginGameFrames(game.name.c_str(), double(s_runtime_config["RefreshRate"].ValueAs<float>()));
   PS5Menu::ShowGameHelp(float(s_runtime_config["GameHelpTime"].ValueAs<int>()));   // 0: off
+  // A gun game with a calibration in its test menu: how to use it, the first
+  // time it starts (GunTips.h; GunTipsShown lists the games it was shown for)
+  if (const PS5GunTips::Tip *tip = PS5GunTips::Find(game.name, game.parent))
+  {
+    const std::string shown = PS5Ini::GetGlobal(s_configFilePath, "GunTipsShown");
+    if (!PS5GunTips::Listed(shown, tip->game))
+    {
+      PS5Menu::ShowTip(tip->title, std::vector<std::string>(tip->lines.begin(), tip->lines.end()));
+      PS5Ini::SetGlobal(s_configFilePath, { { "GunTipsShown", "\"" + (shown.empty() ? std::string(tip->game) : shown + "," + tip->game) + "\"" } });
+      printf("[ps5] %s: gun calibration tip shown\n", game.name.c_str());
+    }
+  }
   g_ps5PerfLog = s_runtime_config["PerfLog"].ValueAs<bool>();
 #endif
   fpsFramesElapsed = 0;
