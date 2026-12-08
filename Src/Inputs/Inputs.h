@@ -124,6 +124,7 @@ public:
   std::shared_ptr<CSwitchInput> kick[4];
   std::shared_ptr<CSwitchInput> guard[4];
   std::shared_ptr<CSwitchInput> escape[4];
+  std::shared_ptr<CSwitchInput> button5[2], button6[2];   // a fighting cabinet's buttons 5 and 6 (Burning Rival, Dark Edge)
   
   // Spikeout controls
   std::shared_ptr<CSwitchInput> shift;

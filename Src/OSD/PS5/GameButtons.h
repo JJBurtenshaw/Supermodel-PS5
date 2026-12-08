@@ -37,7 +37,7 @@ namespace PS5GameButtons
     { "doa doaa doaab doaae doab", "Punch=Hold;Kick=Punch;Guard=Kick;Escape=" },
     { "schamp sfight", "Guard=Barrier;Escape=" },
     { "dynamcop dyndeka2 dynamcopb dyndeka2b dynamcopc", "Guard=Jump;Escape=" },
-    { "zerogun zeroguna zerogunaj zerogunj pltkids pltkidsa", "Punch=Button 1;Kick=Button 2;Guard=;Escape=" },
+    { "zerogun zeroguna zerogunaj zerogunj pltkids pltkidsa", "Punch=Shot;Kick=Bomb;Guard=;Escape=" },
     { "dynabb dynabb97", "Punch=Button 1;Kick=Button 2;Guard=Bat Swing;Escape=" },
     { "hpyagu98 airwlkrs", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=" },
     { "rascot2", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=Button 4" },
@@ -63,10 +63,9 @@ namespace PS5GameButtons
     { "arabfgt arabfgtu arabfgtj spidman spidmanu spidmanj", "Punch=Attack;Kick=Jump;Guard=;Escape=" },
     { "holo", "Punch=Button 1;Kick=Button 2;Guard=;Escape=" },
     { "svf svfo svs jleague jleagueo dbzvrvs", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=" },
-    // (Burning Rival's Medium and Strong Kick, Dark Edge's Strong Kick: buttons 5 and 6, no inputs yet)
-    { "brival brivalj", "Punch=Weak Punch;Kick=Medium Punch;Guard=Strong Punch;Escape=Weak Kick" },
-    { "darkedge darkedgej", "Punch=Weak Punch;Kick=Strong Punch;Guard=Jump;Escape=Weak Kick" },
-    { "harddunk harddunkj", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=Button 4" },
+    { "brival brivalj", "Punch=Weak Punch;Kick=Medium Punch;Guard=Strong Punch;Escape=Weak Kick;Button5=Medium Kick;Button6=Strong Kick" },
+    { "darkedge darkedgej", "Punch=Weak Punch;Kick=Strong Punch;Guard=Jump;Escape=Weak Kick;Button5=Strong Kick" },
+    { "harddunk harddunkj", "Punch=Pass;Kick=Shoot;Guard=;Escape=" },
     { "sonic sonicp", "Punch=Button;Kick=;Guard=;Escape=;AnalogJoyTrigger=;AnalogJoyTrigger2=;AnalogJoyEvent=;AnalogJoyEvent2=;"
                       "AnalogJoy2Trigger=;AnalogJoy2Trigger2=" },
     { "arescue arescueu arescuej", "AnalogJoyTrigger=Button 1;AnalogJoyTrigger2=Button 2;AnalogJoyEvent=;AnalogJoyEvent2=" },
@@ -126,7 +125,7 @@ namespace PS5GameButtons
   // ("" when the button has none for that player)
   inline std::string OtherPlayer(const std::string &id, int player)
   {
-    static const char *const players[] = { "Punch", "Kick", "Guard", "Escape" };
+    static const char *const players[] = { "Punch", "Kick", "Guard", "Escape", "Button5", "Button6" };
     for (const char *p : players)
       if (id == p)
         return id + char('0' + player);

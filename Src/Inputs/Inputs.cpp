@@ -117,6 +117,10 @@ CInputs::CInputs(std::shared_ptr<CInputSystem> system)
 	kick[3]            = AddSwitchInput("Kick4",   "P4 Kick",   Game::INPUT_FIGHTING, "NONE");
 	guard[3]           = AddSwitchInput("Guard4",  "P4 Guard",  Game::INPUT_FIGHTING, "NONE");
 	escape[3]          = AddSwitchInput("Escape4", "P4 Escape", Game::INPUT_FIGHTING, "NONE");
+	button5[0]         = AddSwitchInput("Button5",  "P1 Button 5", Game::INPUT_FIGHTING, "NONE");
+	button6[0]         = AddSwitchInput("Button6",  "P1 Button 6", Game::INPUT_FIGHTING, "NONE");
+	button5[1]         = AddSwitchInput("Button52", "P2 Button 5", Game::INPUT_FIGHTING, "NONE");
+	button6[1]         = AddSwitchInput("Button62", "P2 Button 6", Game::INPUT_FIGHTING, "NONE");
 
 	// Spikeout Buttons
 	shift              = AddSwitchInput("Shift",   "Shift", Game::INPUT_SPIKEOUT, "NONE");

@@ -1459,7 +1459,7 @@ void CSystem32::UpdateInputs()
     if (m_darkedgeProtection)
     {
       // Dark Edge (MAME's darkedge ports): buttons 1 and 2 on bits 1 and 2;
-      // 3 and 4 on the 8255's port B (Guard, Escape); 5 has no input yet
+      // 3, 4 and 5 on the 8255's port B (Guard, Escape, Button 5)
       auto buttons = [&](int p) { return uint8_t((sw(m_inputs->punch[p]) ? 0x02 : 0) | (sw(m_inputs->kick[p]) ? 0x04 : 0)); };
       p1 = uint8_t((p1 & 0xF0) | buttons(0));
       p2 = uint8_t((p2 & 0xF0) | buttons(1));
@@ -1468,6 +1468,8 @@ void CSystem32::UpdateInputs()
       extra2 |= sw(m_inputs->escape[0]) ? 0x10 : 0;
       extra2 |= sw(m_inputs->guard[1]) ? 0x01 : 0;
       extra2 |= sw(m_inputs->escape[1]) ? 0x02 : 0;
+      extra2 |= sw(m_inputs->button5[0]) ? 0x80 : 0;   // button 5
+      extra2 |= sw(m_inputs->button5[1]) ? 0x04 : 0;
       m_extraPorts[1] = uint8_t(~extra2);
     }
     if (m_spidman)
@@ -1479,10 +1481,14 @@ void CSystem32::UpdateInputs()
     if (m_brivalProtection)
     {
       // Burning Rival's buttons 4-6 on the 8255's port B (MAME's EXTRA2):
-      // button 4 on Escape; Supermodel has no inputs for 5 and 6 yet
+      // button 4 on Escape, 5 and 6 on Button 5 and 6
       uint8_t extra2 = 0;
       extra2 |= sw(m_inputs->escape[0]) ? 0x20 : 0;
+      extra2 |= sw(m_inputs->button5[0]) ? 0x10 : 0;
+      extra2 |= sw(m_inputs->button6[0]) ? 0x80 : 0;
       extra2 |= sw(m_inputs->escape[1]) ? 0x01 : 0;
+      extra2 |= sw(m_inputs->button5[1]) ? 0x02 : 0;
+      extra2 |= sw(m_inputs->button6[1]) ? 0x04 : 0;
       m_extraPorts[1] = uint8_t(~extra2);
     }
   }

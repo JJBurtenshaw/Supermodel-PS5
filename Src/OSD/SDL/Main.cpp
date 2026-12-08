@@ -1120,6 +1120,8 @@ static void ListButtons(ButtonsHost *h)
     const char *cabinet = PS5GameButtons::Name(h->game->name, h->game->parent, in->id, name);
     if (cabinet && !*cabinet)
       continue;
+    if (!cabinet && (id == "Button5" || id == "Button6"))
+      continue;   // only the cabinets with a 5th or 6th button name them
     if (!cabinet)
       name = label.rfind("P1 ", 0) == 0 ? label.substr(3) : label;
     h->list.push_back(in);
@@ -3095,6 +3097,10 @@ Util::Config::Node DefaultConfig()
   config.Set<std::string>("InputKick2", "JOY2_BUTTON2", "Input", "", "");
   config.Set<std::string>("InputGuard2", "JOY2_BUTTON3", "Input", "", "");
   config.Set<std::string>("InputEscape2", "JOY2_BUTTON4", "Input", "", "");
+  config.Set<std::string>("InputButton5", "KEY_G,JOY1_BUTTON6", "Input", "", "");
+  config.Set<std::string>("InputButton6", "KEY_H,JOY1_RZAXIS_POS", "Input", "", "");
+  config.Set<std::string>("InputButton52", "JOY2_BUTTON6", "Input", "", "");
+  config.Set<std::string>("InputButton62", "JOY2_RZAXIS_POS", "Input", "", "");
 
   // Spikeout buttons
   config.Set<std::string>("InputShift", "KEY_A,JOY1_BUTTON1", "Input", "", "");
