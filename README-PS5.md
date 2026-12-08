@@ -15,7 +15,7 @@ checkout (its `main` branch) and its `make deps` run:
     bash ps5/vulkan/build-vk.sh ~/StubStation-PS5 1.0.0
 
 It builds the shelf (`tools/build-embedded.sh` there), cross-compiles Supermodel, links it with
-RADV and signs it. The zip is `build-vk/emulator/delivery/supermodel-ps5-vk-<version>.zip`.
+RADV and signs it. The zip is `build-vk/emulator/delivery/supermodel-ps5-<version>.zip`.
 
 The OpenGL route (`ps5/build-all.sh`, `ps5/patches/`, `Makefiles/Makefile.PS5`) is the earlier
 port, kept for reference.

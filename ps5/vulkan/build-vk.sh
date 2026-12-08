@@ -18,7 +18,7 @@
 #     bash tools/build-host-tools.sh && bash tools/rebuild-libc.sh
 #   On the build machine: clang-18, lld-18, llvm-18 tools, libclang-rt-18-dev,
 #   ninja, python3, zstd.
-# Output: build-vk/<target>/delivery/supermodel-ps5-vk-<VERSION>.zip (one
+# Output: build-vk/<target>/delivery/supermodel-ps5-<VERSION>.zip (one
 # folder per package).
 set -Eeuo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -268,7 +268,7 @@ mkdir -p "$out/symbols"
 cp "$out/llvm-pie.elf" "$out/symbols/supermodel-vk-$version.elf"
 
 mkdir -p "$out/delivery"
-zip=$out/delivery/supermodel-ps5-vk-$version.zip
+zip=$out/delivery/supermodel-ps5-$version.zip
 rm -f "$zip"
 (cd "$dist" && python3 -I -m zipfile -c "$zip" */)
 (cd "$out/delivery" && sha256sum "$(basename "$zip")" > "$(basename "$zip").sha256")
