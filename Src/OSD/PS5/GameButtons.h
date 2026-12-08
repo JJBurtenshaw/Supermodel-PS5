@@ -60,9 +60,13 @@ namespace PS5GameButtons
 
     // ---- System 32 and Multi 32: buttons 1-3 a player (Punch, Kick, Guard here)
     { "ga2 ga2u ga2j", "Punch=Attack;Kick=Jump;Guard=Magic;Escape=" },
-    { "arabfgt arabfgtu arabfgtj spidman spidmanu spidmanj holo", "Punch=Button 1;Kick=Button 2;Guard=;Escape=" },
+    { "arabfgt arabfgtu arabfgtj spidman spidmanu spidmanj", "Punch=Attack;Kick=Jump;Guard=;Escape=" },
+    { "holo", "Punch=Button 1;Kick=Button 2;Guard=;Escape=" },
     { "svf svfo svs jleague jleagueo dbzvrvs", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=" },
-    { "brival brivalj darkedge darkedgej harddunk harddunkj", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=Button 4" },
+    // (Burning Rival's Medium and Strong Kick, Dark Edge's Strong Kick: buttons 5 and 6, no inputs yet)
+    { "brival brivalj", "Punch=Weak Punch;Kick=Medium Punch;Guard=Strong Punch;Escape=Weak Kick" },
+    { "darkedge darkedgej", "Punch=Weak Punch;Kick=Strong Punch;Guard=Jump;Escape=Weak Kick" },
+    { "harddunk harddunkj", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=Button 4" },
     { "sonic sonicp", "Punch=Button;Kick=;Guard=;Escape=;AnalogJoyTrigger=;AnalogJoyTrigger2=;AnalogJoyEvent=;AnalogJoyEvent2=;"
                       "AnalogJoy2Trigger=;AnalogJoy2Trigger2=" },
     { "arescue arescueu arescuej", "AnalogJoyTrigger=Button 1;AnalogJoyTrigger2=Button 2;AnalogJoyEvent=;AnalogJoyEvent2=" },
