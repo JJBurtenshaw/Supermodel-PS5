@@ -1038,7 +1038,23 @@ static CInputs *videoInputs = NULL;
 #ifdef SUPERMODEL_PS5_MENU
 static const Game *s_menuGame = nullptr;   // the running game, for the menu's title
 static bool s_ps5ChangeGame = false;       // Supermodel() returned for "Change game"
-static bool s_ps5TestControls = false;     // in a test menu: D-pad down is Service (D-pad up held is Test)
+static bool s_ps5TestControls = false;
+// Whether a controller has a button held or a trigger pulled
+static bool PS5AnyPadInput()
+{
+  for (int j = 0; j < SDL_NumJoysticks(); j++)
+  {
+    SDL_GameController *gc = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));
+    if (!gc)
+      continue;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+      if (SDL_GameControllerGetButton(gc, SDL_GameControllerButton(b)))
+        return true;
+    if (SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8000 || SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 8000)
+      return true;
+  }
+  return false;
+}     // in a test menu: D-pad down is Service (D-pad up held is Test)
 #ifdef SUPERMODEL_PS5_VULKAN
 static bool s_ps5FromShelf = false;        // games are picked on StubStation's shelf ("Launch SS")
 
@@ -1848,6 +1864,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     // next item); they go off after 20 s without D-pad up or down
     if (!paused)
     {
+      const bool gunGame = (game.inputs & (Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2)) != 0;
       static uint32_t s_upSince = 0, s_testUsed = 0;
       static bool s_upFired = false;
       const uint32_t now = SDL_GetTicks();
@@ -1873,7 +1890,10 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       }
       if (s_ps5TestControls)
       {
-        if (up || down)
+        // In the gun games, whose play doesn't use the D-pad, the trigger and
+        // the other buttons keep them on too: a gun calibration is aimed and
+        // shot for longer than 20 s, after which D-pad down did nothing
+        if (up || down || (gunGame && PS5AnyPadInput()))
           s_testUsed = now;
         if (down)
           Inputs->service[0]->value = 1;
