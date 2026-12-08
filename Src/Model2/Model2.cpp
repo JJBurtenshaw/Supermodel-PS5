@@ -2139,10 +2139,13 @@ void CModel2::UpdateInputs(void)
     }
     else
     {
+      // Behind Enemy Lines (not working in MAME, which gives it Gunblade's
+      // ports): its gun calibration and crosshair count Y up the screen
+      const bool upward = is("bel");
       m_analog[0] = range(x[0], 0x69, 0xFF);
       m_analog[1] = range(x[1], 0x00, 0x96);
-      m_analog[2] = range(y[0], 0x11, 0xAE);
-      m_analog[3] = range(y[1], 0x11, 0xAE);
+      m_analog[2] = range(y[0], 0x11, 0xAE, upward);
+      m_analog[3] = range(y[1], 0x11, 0xAE, upward);
     }
     break;
   }

@@ -173,7 +173,8 @@ void CGearShift4Input::Poll()
 
 	// Also the shift up/down controls can increase/decrease the gears too
 	if      (m_shiftUpInput->Pressed())   value = CInputSource::Clamp(value + 1, 0, 4);
-	else if (m_shiftDownInput->Pressed()) value = CInputSource::Clamp(value - 1, 0, 4);
+	// (down stops at 1st: neutral is only its own button, as a sequential box has none to fall into)
+	else if (m_shiftDownInput->Pressed()) value = value > 1 ? value - 1 : (value == 0 ? 0 : 1);
 }
 
 CTriggerInput::CTriggerInput(const char *inputId, const char *inputLabel, unsigned inputGameFlags,

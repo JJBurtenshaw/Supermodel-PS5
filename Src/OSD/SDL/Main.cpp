@@ -2956,10 +2956,17 @@ Util::Config::Node DefaultConfig()
   config.Set<std::string>("InputGearShiftDown", "KEY_H", "Input", "", "");
 
   // 4-Speed manual transmission (Daytona 2, Sega Rally 2, Scud Race)
+#ifdef SUPERMODEL_PS5   // the DualSense: R1/L1 shift up and down through the gears (they were 2 and 1 as well)
+  config.Set<std::string>("InputGearShift1", "KEY_Q", "Input", "", "");
+  config.Set<std::string>("InputGearShift2", "KEY_W", "Input", "", "");
+  config.Set<std::string>("InputGearShift3", "KEY_E", "Input", "", "");
+  config.Set<std::string>("InputGearShift4", "KEY_R", "Input", "", "");
+#else
   config.Set<std::string>("InputGearShift1", "KEY_Q,JOY1_BUTTON5", "Input", "", "");
   config.Set<std::string>("InputGearShift2", "KEY_W,JOY1_BUTTON6", "Input", "", "");
   config.Set<std::string>("InputGearShift3", "KEY_E,JOY1_BUTTON7", "Input", "", "");
   config.Set<std::string>("InputGearShift4", "KEY_R,JOY1_BUTTON8", "Input", "", "");
+#endif
   config.Set<std::string>("InputGearShiftN", "KEY_T", "Input", "", "");
 
   // VR4 view change buttons (Daytona 2, Le Mans 24, Scud Race)
