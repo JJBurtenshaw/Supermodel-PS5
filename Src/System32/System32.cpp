@@ -1337,6 +1337,20 @@ void CSystem32::UpdateInputs()
         m_analog[p * 2 + 1] = uint8_t(0xFF - m_inputs->analogGunY[p]->value);
       if (m_alien3)
         m_analog[p * 2 + 1] = std::max<uint8_t>(m_analog[p * 2 + 1], 0x01);
+      // Jurassic Park's crosshair (tried with the game, no gun adjustment in
+      // its test menu): X 40 at the left edge, 9A in the middle, C0 at the
+      // right; Y 40 at the top, 80 in the middle, C0 at the bottom. The gun's
+      // range put there, its middle in the middle (L3's centre)
+      if (m_jpark)
+      {
+        auto span = [](int v, int lo, int mid, int hi) {
+          return uint8_t(v < 128 ? lo + (v * (mid - lo) + 64) / 128 : mid + ((v - 128) * (hi - mid) + 63) / 127);
+        };
+        if (m_inputs->analogGunX[p])
+          m_analog[p * 2 + 0] = span(m_analog[p * 2 + 0], 0x40, 0x9A, 0xC0);
+        if (m_inputs->analogGunY[p])
+          m_analog[p * 2 + 1] = span(m_analog[p * 2 + 1], 0x40, 0x80, 0xC0);
+      }
     }
     if (m_alien3)
     {
@@ -2280,6 +2294,7 @@ Result CSystem32::Init(const Game &game, const ROMSet &rom_set)
   const bool harddunk = game.name == "harddunk" || game.parent == "harddunk";
   m_scross = game.name == "scross" || game.parent == "scross";
   m_alien3 = game.name == "alien3" || game.parent == "alien3";
+  m_jpark = game.name == "jpark" || game.parent == "jpark";
   m_radr = game.name == "radr" || game.parent == "radr";
   m_slipstrm = game.name == "slipstrm" || game.parent == "slipstrm";
   m_f1lap = game.name == "f1lap" || game.parent == "f1lap";

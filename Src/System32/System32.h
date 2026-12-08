@@ -289,6 +289,7 @@ private:
   bool      m_f1lapProtection = false;  // F1 Super Lap (not the unprotected set): MAME's f1lap_fd1149_vblank
   bool      m_scross = false;           // Stadium Cross: its MultiPCM bank register and controls
   bool      m_alien3 = false;           // Alien3: its guns' two buttons and its coin inputs
+  bool      m_jpark = false;            // Jurassic Park: its guns' range on the screen
   bool      m_radr = false;             // Rad Rally: its gear change (a toggle) and lamps
   bool      m_slipstrm = false;         // Slip Stream: its controls (Rad Rally's; no lamps)
   bool      m_highGear = false;         // Rad Rally's gear: Shift Up selects high, Shift Down low

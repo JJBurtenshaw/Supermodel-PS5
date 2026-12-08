@@ -621,6 +621,17 @@ UINT8 CModel3::ReadInputs(unsigned reg)
       adc[2] = (UINT8)Inputs->analogGunY[0]->value;
       adc[1] = (UINT8)Inputs->analogGunX[1]->value;
       adc[3] = (UINT8)Inputs->analogGunY[1]->value;
+      // Ocean Hunter (no gun adjustment in its test menu): the middle of the
+      // screen at about X 92, Y 88 (tried with the game, roughly: 80, 80 is
+      // down and left of it); the gun's range, its middle there (L3's centre)
+      if (m_game.name == "oceanhun" || m_game.parent == "oceanhun")
+      {
+        auto span = [](int v, int lo, int mid, int hi) {
+          return UINT8(v < 128 ? lo + (v * (mid - lo) + 64) / 128 : mid + ((v - 128) * (hi - mid) + 63) / 127);
+        };
+        for (int i = 0; i < 4; i++)
+          adc[i] = i < 2 ? span(adc[i], 0x36, 0x92, 0xEE) : span(adc[i], 0x33, 0x88, 0xDD);
+      }
 
   	  // Unclear why this is necessary or how to cleanly fix it, so I'm
   	  // disabling it but leaving it here for future reference. The proper fix is
