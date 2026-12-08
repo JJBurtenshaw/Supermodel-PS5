@@ -10608,10 +10608,10 @@
     </roms>
   </game>
 
-  <game name="arescueu">
+  <game name="arescue">
     <identity>
       <title>Air Rescue</title>
-      <version>US</version>
+      <version>World</version>
       <manufacturer>Sega</manufacturer>
       <year>1992</year>
     </identity>
@@ -10628,14 +10628,14 @@
     <roms>
       <!-- the same ROMs on both boards; the DSP's ROM (d7725.01) isn't used: its commands are simulated, as MAME -->
       <region name="maincpu" stride="1" chunk_size="1">
-        <file offset="0x000000" name="epr-14540.ic13" crc32="0xC2B4E5D0" size="0x20000" />
-        <file offset="0x020000" name="epr-14540.ic13" crc32="0xC2B4E5D0" size="0x20000" />
-        <file offset="0x040000" name="epr-14540.ic13" crc32="0xC2B4E5D0" size="0x20000" />
-        <file offset="0x060000" name="epr-14540.ic13" crc32="0xC2B4E5D0" size="0x20000" />
-        <file offset="0x080000" name="epr-14539.ic6" crc32="0x1A1B5532" size="0x20000" />
-        <file offset="0x0A0000" name="epr-14539.ic6" crc32="0x1A1B5532" size="0x20000" />
-        <file offset="0x0C0000" name="epr-14539.ic6" crc32="0x1A1B5532" size="0x20000" />
-        <file offset="0x0E0000" name="epr-14539.ic6" crc32="0x1A1B5532" size="0x20000" />
+        <file offset="0x000000" name="epr-14542.ic13" crc32="0x6D39FC18" size="0x20000" />
+        <file offset="0x020000" name="epr-14542.ic13" crc32="0x6D39FC18" size="0x20000" />
+        <file offset="0x040000" name="epr-14542.ic13" crc32="0x6D39FC18" size="0x20000" />
+        <file offset="0x060000" name="epr-14542.ic13" crc32="0x6D39FC18" size="0x20000" />
+        <file offset="0x080000" name="epr-14541.ic6" crc32="0x5C3F2EC5" size="0x20000" />
+        <file offset="0x0A0000" name="epr-14541.ic6" crc32="0x5C3F2EC5" size="0x20000" />
+        <file offset="0x0C0000" name="epr-14541.ic6" crc32="0x5C3F2EC5" size="0x20000" />
+        <file offset="0x0E0000" name="epr-14541.ic6" crc32="0x5C3F2EC5" size="0x20000" />
       </region>
       <region name="maincpu_data" stride="2" chunk_size="1">
         <file offset="0" name="epr-14509.ic14" crc32="0xDAA5A356" size="0x80000" />
@@ -10672,10 +10672,10 @@
     </roms>
   </game>
 
-  <game name="arescue" parent="arescueu">
+  <game name="arescueu" parent="arescue">
     <identity>
       <title>Air Rescue</title>
-      <version>World</version>
+      <version>US</version>
       <manufacturer>Sega</manufacturer>
       <year>1992</year>
     </identity>
@@ -10691,19 +10691,19 @@
     </hardware>
     <roms>
       <region name="maincpu" stride="1" chunk_size="1">
-        <file offset="0x000000" name="epr-14542.ic13" crc32="0x6D39FC18" size="0x20000" />
-        <file offset="0x020000" name="epr-14542.ic13" crc32="0x6D39FC18" size="0x20000" />
-        <file offset="0x040000" name="epr-14542.ic13" crc32="0x6D39FC18" size="0x20000" />
-        <file offset="0x060000" name="epr-14542.ic13" crc32="0x6D39FC18" size="0x20000" />
-        <file offset="0x080000" name="epr-14541.ic6" crc32="0x5C3F2EC5" size="0x20000" />
-        <file offset="0x0A0000" name="epr-14541.ic6" crc32="0x5C3F2EC5" size="0x20000" />
-        <file offset="0x0C0000" name="epr-14541.ic6" crc32="0x5C3F2EC5" size="0x20000" />
-        <file offset="0x0E0000" name="epr-14541.ic6" crc32="0x5C3F2EC5" size="0x20000" />
+        <file offset="0x000000" name="epr-14540.ic13" crc32="0xC2B4E5D0" size="0x20000" />
+        <file offset="0x020000" name="epr-14540.ic13" crc32="0xC2B4E5D0" size="0x20000" />
+        <file offset="0x040000" name="epr-14540.ic13" crc32="0xC2B4E5D0" size="0x20000" />
+        <file offset="0x060000" name="epr-14540.ic13" crc32="0xC2B4E5D0" size="0x20000" />
+        <file offset="0x080000" name="epr-14539.ic6" crc32="0x1A1B5532" size="0x20000" />
+        <file offset="0x0A0000" name="epr-14539.ic6" crc32="0x1A1B5532" size="0x20000" />
+        <file offset="0x0C0000" name="epr-14539.ic6" crc32="0x1A1B5532" size="0x20000" />
+        <file offset="0x0E0000" name="epr-14539.ic6" crc32="0x1A1B5532" size="0x20000" />
       </region>
     </roms>
   </game>
 
-  <game name="arescuej" parent="arescueu">
+  <game name="arescuej" parent="arescue">
     <identity>
       <title>Air Rescue</title>
       <version>Japan</version>

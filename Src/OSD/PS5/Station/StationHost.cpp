@@ -926,9 +926,8 @@ namespace PS5Station
       else if (it != games.end())
       {
         // a parent set in Games.xml: its clones too, those on the share (small
-        // in a split set: only the files they don't share). MAME has some
-        // families the other way round (Air Rescue: arescue the parent there,
-        // arescueu here), so the ROMs this set shares are in one of them.
+        // in a split set: only the files they don't share), in case a family's
+        // parent differs from MAME's and the ROMs this set shares are in one of them
         for (const auto &g : games)
           if (g.second.parent == base)
             files.push_back(g.first + ".zip");
