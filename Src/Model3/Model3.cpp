@@ -1906,12 +1906,22 @@ void CModel3::Write64(UINT32 addr, UINT64 data)
  Emulation and Interface Functions
 ******************************************************************************/
 
-int CModel3::ApplyNvramCountry(const char *country)
+int CModel3::ApplyNvramSettings(const char *country, const char *link)
 {
   NvramSettings::Selection selection;
-  selection.values[static_cast<unsigned>(NvramSettings::Setting::Country)] = country;
-  if (!NvramSettings::IsValueSupported(&m_game, NvramSettings::Setting::Country, country) ||
-      NvramSettings::Detail::CountryExcluded(m_game))
+  bool any = false;
+  if (country && NvramSettings::IsValueSupported(&m_game, NvramSettings::Setting::Country, country) &&
+      !NvramSettings::Detail::CountryExcluded(m_game))
+  {
+    selection.values[static_cast<unsigned>(NvramSettings::Setting::Country)] = country;
+    any = true;
+  }
+  if (link && NvramSettings::IsValueSupported(&m_game, NvramSettings::Setting::LinkMode, link))
+  {
+    selection.values[static_cast<unsigned>(NvramSettings::Setting::LinkMode)] = link;
+    any = true;
+  }
+  if (!any)
     return 0;
   uint16_t words[64];
   EEPROM.GetContents(words, 64);

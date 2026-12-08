@@ -117,6 +117,7 @@ extern void PS5Crumb(const char *msg);
 #include "Graphics/New3D/New3D.h"
 #include "Model3/IEmulator.h"
 #include "Model3/Model3.h"
+#include "Model3/NvramSettings.h"
 #include "Pro1000/Pro1000.h"
 #include "Network/NetServer.h"
 #include "Graphics/Render2D.h"
@@ -1225,19 +1226,25 @@ static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
 // (Model3/NvramSettings.h): the NvramCountry setting's choices, 0 leaves it
 static const char *const s_nvramCountries[] = { nullptr, "usa", "export", "japan", "australia", "korea" };
 
-// 1 done (or nothing to do), 0 not yet (the game hasn't set up its NVRAM),
-// 2 changed now: the game is reset so it starts in that country
+// The country (NvramCountry) and, with NvramStandalone, the stand-alone link
+// mode written to the game's NVRAM. 1 done (or nothing to do), 0 not yet (the
+// game hasn't set up its NVRAM), 2 changed now: the game is reset so it starts
+// with them
 static int PS5ApplyCountry(IEmulator *Emu, bool log)
 {
   CModel3 *m3 = dynamic_cast<CModel3 *>(Emu);
-  const int pick = s_runtime_config["NvramCountry"].ValueAs<int>();
-  if (!m3 || pick <= 0 || pick >= int(sizeof(s_nvramCountries) / sizeof(s_nvramCountries[0])))
+  if (!m3)
     return 1;
-  const int r = m3->ApplyNvramCountry(s_nvramCountries[pick]);
+  const int pick = s_runtime_config["NvramCountry"].ValueAs<int>();
+  const char *country = pick > 0 && pick < int(sizeof(s_nvramCountries) / sizeof(s_nvramCountries[0])) ? s_nvramCountries[pick] : nullptr;
+  const char *link = s_runtime_config["NvramStandalone"].ValueAs<bool>() ? NvramSettings::StandaloneLink(&Emu->GetGame()) : nullptr;
+  if (!country && !link)
+    return 1;
+  const int r = m3->ApplyNvramSettings(country, link);
   if (r == 2)
-    printf("[ps5] %s: country set to %s in its NVRAM\n", Emu->GetGame().name.c_str(), s_nvramCountries[pick]);
-  else if (r == 0 && log)
-    printf("[ps5] %s: no %s country in its NVRAM settings (left as it is)\n", Emu->GetGame().name.c_str(), s_nvramCountries[pick]);
+    printf("[ps5] %s: NVRAM set to country %s, link %s\n", Emu->GetGame().name.c_str(), country ? country : "(its own)", link ? link : "(its own)");
+  else if (r == 0 && log && country)
+    printf("[ps5] %s: no %s country in its NVRAM settings (left as it is)\n", Emu->GetGame().name.c_str(), country);
   return r < 0 ? 0 : r == 2 ? 2 : 1;
 }
 #endif
@@ -2819,6 +2826,7 @@ Util::Config::Node DefaultConfig()
   SetLabels("RefreshRate", { "57.524 Hz (original hardware)", "60 Hz" });
   config.Set("ShowFrameRate", false, "Video");
   config.Set("NvramCountry", int(1), "Core", 0, 0, { 0,1,2,3,4,5 });   // PS5: the country set in Model 3 games' NVRAM (s_nvramCountries)
+  config.Set("NvramStandalone", true, "Core");   // PS5: Model 3 games' NVRAM link mode set to stand-alone (no linked cabinets here)
   config.Set("HideNotWorking", true, "Core");
   config.Set("InvertStickY", false, "Core");   // PS5: the flight games' stick up/down turned over (ApplyButtons)
   config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)

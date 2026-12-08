@@ -773,6 +773,20 @@ inline const SettingInfo *GetSettingInfo(const Game *game, Setting setting)
 }
 
 inline bool IsValueSupported(const Game *game, Setting setting,
+                             const char *value);
+
+// The game's link setting that runs it on its own, not linked to other
+// cabinets ("single", "stand_alone" or "no_link"), or null if it keeps none
+inline const char *StandaloneLink(const Game *game)
+{
+  static const char *const keys[] = { "single", "stand_alone", "no_link" };
+  for (const char *key : keys)
+    if (IsValueSupported(game, Setting::LinkMode, key))
+      return key;
+  return nullptr;
+}
+
+inline bool IsValueSupported(const Game *game, Setting setting,
                              const char *value)
 {
   const SettingInfo *info = GetSettingInfo(game, setting);
