@@ -1701,6 +1701,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #ifdef SUPERMODEL_PS5_VULKAN
     // the light guns: aimed with the DualSense's motion sensor (PS5Gyro.h)
     PS5Gyro::Apply(Inputs, game.inputs, s_configFilePath, game.name == "desert");
+    // force feedback to the pads (stopped while paused or in the menu)
+    PS5Gyro::FlushRumble(paused || PS5Menu::IsOpen());
 #endif
 
 #ifdef SUPERMODEL_PS5_MENU
@@ -2589,6 +2591,10 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   }
 #endif // SUPERMODEL_DEBUGGER
 
+#ifdef SUPERMODEL_PS5_VULKAN
+  PS5Gyro::FlushRumble(true);   // the motors stopped as the game ends
+#endif
+
   // Save NVRAM
 #ifdef SUPERMODEL_PS5
   WaitNVRAMWriter();
@@ -2781,7 +2787,11 @@ Util::Config::Node DefaultConfig()
   config.Set("SoundVolume", 100, "Sound", 0, 200);
   config.Set("MusicVolume", 100, "Sound", 0, 200);
   // CDriveBoard
+#ifdef SUPERMODEL_PS5_VULKAN   // the drive boards' force feedback on the DualSense's motors (PS5Gyro::Rumble)
+  config.Set("ForceFeedback", true, "ForceFeedback");
+#else
   config.Set("ForceFeedback", false, "ForceFeedback");
+#endif
 
   // Platform-specific/UI
   config.Set("New3DEngine", true, "Video");
@@ -2851,7 +2861,11 @@ Util::Config::Node DefaultConfig()
   config.Set("SDLSelfCenterMax", 100, "ForceFeedback", 0, 100);
   config.Set("SDLFrictionMax", 100, "ForceFeedback", 0, 100);
   config.Set("SDLVibrateMax", 100, "ForceFeedback", 0, 100);
+#ifdef SUPERMODEL_PS5_VULKAN   // the DualSense: the wheel's lighter pulls felt too (a drive board test's roll is about 35%)
+  config.Set("SDLConstForceThreshold", 10, "ForceFeedback", 0, 100);
+#else
   config.Set("SDLConstForceThreshold", 30, "ForceFeedback", 0, 100);
+#endif
 #endif
   // Network. PortIn is the port of the network server (net board and PRO-1000
   // SCSI TCP bridge). PortOut and AddressOut give the next net board machine.

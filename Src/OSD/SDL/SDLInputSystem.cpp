@@ -38,6 +38,9 @@
 #endif
 
 #include "Supermodel.h"
+#ifdef SUPERMODEL_PS5_VULKAN
+#include "OSD/PS5/PS5Gyro.h"
+#endif
 #include "Inputs/Input.h"
 
 #include <vector>
@@ -401,6 +404,13 @@ void CSDLInputSystem::OpenJoysticks()
       }
     }
 
+#ifdef SUPERMODEL_PS5_VULKAN
+    // The DualSense: no SDL haptics, its two motors driven through scePad
+    // (ProcessForceFeedbackCmd), the force feedback of the inputs on any of its axes
+    joyDetails.hasFFeedback = true;
+    for (int axisNum = 0; axisNum < NUM_JOY_AXES; axisNum++)
+      joyDetails.axisHasFF[axisNum] = joyDetails.hasAxis[axisNum];
+#endif
     if (m_useGameController)
         m_gamepads.push_back(gamepad);
     else
@@ -417,7 +427,7 @@ void CSDLInputSystem::CloseJoysticks()
   for (int i = 0; i < GetNumJoysticks(); i++)
   {
     JoyDetails joyDetails = m_joyDetails[i];
-    if (joyDetails.hasFFeedback)
+    if (joyDetails.hasFFeedback && m_SDLHapticDatas[i].SDLhaptic != NULL)
     {
       if (m_SDLHapticDatas[i].effectConstantForceID >= 0)
         SDL_HapticDestroyEffect(m_SDLHapticDatas[i].SDLhaptic, m_SDLHapticDatas[i].effectConstantForceID);
@@ -616,6 +626,40 @@ bool CSDLInputSystem::IsJoyButPressed(int joyNum, int butNum) const
 
 bool CSDLInputSystem::ProcessForceFeedbackCmd(int joyNum, int axisNum, ForceFeedbackCmd ffCmd)
 {
+#ifdef SUPERMODEL_PS5_VULKAN
+  // The DualSense's two motors (PS5Gyro::Rumble), as XInput's pads: the
+  // wheel's or the stick's pull (the constant force) above a threshold on
+  // the large motor, the vibration effect on both; the spring and friction
+  // that only weight a wheel are left out
+  {
+    struct Motors { float force = 0.0f, vibrate = 0.0f; };
+    static Motors s_motors[4];
+    if (joyNum < 0 || joyNum >= 4)
+      return false;
+    Motors &m = s_motors[joyNum];
+    switch (ffCmd.id)
+    {
+    case FFStop:
+      m = Motors();
+      break;
+    case FFConstantForce:
+    {
+      const float max = m_config["SDLConstForceMax"].ValueAs<unsigned>() / 100.0f;
+      const float threshold = m_config["SDLConstForceThreshold"].ValueAs<unsigned>() / 100.0f;
+      const float f = ffCmd.force < 0.0f ? -ffCmd.force : ffCmd.force;
+      m.force = (f <= threshold || threshold >= 1.0f) ? 0.0f : (f - threshold) / (1.0f - threshold) * max;
+      break;
+    }
+    case FFVibrate:
+      m.vibrate = ffCmd.force * (m_config["SDLVibrateMax"].ValueAs<unsigned>() / 100.0f);
+      break;
+    default:
+      return true;
+    }
+    PS5Gyro::Rumble(joyNum, m.force > m.vibrate ? m.force : m.vibrate, m.vibrate);
+    return true;
+  }
+#endif
   switch (ffCmd.id)
   {
     case FFStop:

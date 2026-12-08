@@ -24,4 +24,11 @@ namespace PS5Gyro
   // turret: Desert Tank, whose gun's height (the analog joystick's Y) follows
   // where player 1's controller points up and down.
   void Apply(CInputs *inputs, uint32_t gameInputs, const std::string &iniPath, bool turret = false);
+
+  // Force feedback on the DualSense's motors: the strengths (0 to 1) wanted
+  // for a pad (0 player 1), set from any thread (the drive board's), and
+  // sent to the pads by FlushRumble on the main thread, after Apply; stop:
+  // both motors off (the game paused, in the menu, or over)
+  void Rumble(int pad, float large, float small);
+  void FlushRumble(bool stop);
 }

@@ -5,6 +5,7 @@
  */
 #include "OSD/PS5/PS5Gyro.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -21,6 +22,7 @@ extern "C"
   int scePadGetHandle(int user_id, int type, int index);
   int scePadReadState(int handle, void *data);
   int scePadSetMotionSensorState(int handle, bool enable);
+  int scePadSetVibration(int handle, const void *param);   // ScePadVibrationParam: large motor, small motor (0-255)
 }
 
 namespace
@@ -241,5 +243,49 @@ void PS5Gyro::Apply(CInputs *inputs, uint32_t gameInputs, const std::string &ini
       inputs->analogGunX[i]->value = (UINT16)lroundf(127.5f + x * 127.5f);   // 0 to 255
       inputs->analogGunY[i]->value = (UINT16)lroundf(127.5f - y * 127.5f);   // 255 at the top
     }
+  }
+}
+
+namespace
+{
+  // per pad: the motor strengths wanted (0-255 each, large << 8 | small),
+  // and the last sent (-1: none yet)
+  std::atomic<int> s_rumbleWant[4] = { {0}, {0}, {0}, {0} };
+  int s_rumbleSent[4] = { -1, -1, -1, -1 };
+}
+
+void PS5Gyro::Rumble(int pad, float large, float small)
+{
+  if (pad < 0 || pad >= 4)
+    return;
+  auto level = [](float v) { return v <= 0.0f ? 0 : v >= 1.0f ? 255 : (int)lroundf(v * 255.0f); };
+  s_rumbleWant[pad] = level(large) << 8 | level(small);
+}
+
+void PS5Gyro::FlushRumble(bool stop)
+{
+  if (stop)   // (the game over or paused: what it wanted is not taken up again unless it sends it again)
+    for (auto &w : s_rumbleWant)
+      w = 0;
+  for (int pad = 0; pad < 2; pad++)   // the pads with a handle (Aim, s_aim[2])
+  {
+    if (stop && s_rumbleSent[pad] < 0)
+      continue;   // never on
+    const int want = stop ? 0 : s_rumbleWant[pad].load();
+    if (want == s_rumbleSent[pad])
+      continue;
+    if (want == 0 && s_rumbleSent[pad] < 0)
+    {
+      s_rumbleSent[pad] = 0;   // never on: nothing to turn off
+      continue;
+    }
+    int h = Handle(pad);
+    if (h < 0)
+      continue;
+    uint8_t param[2] = { uint8_t(want >> 8), uint8_t(want) };
+    int err = scePadSetVibration(h, param);
+    if (s_rumbleSent[pad] < 0 || err)
+      printf("[ps5-rumble] pad %d: %d/%d (0x%08x)\n", pad + 1, param[0], param[1], (unsigned)err);
+    s_rumbleSent[pad] = want;
   }
 }
