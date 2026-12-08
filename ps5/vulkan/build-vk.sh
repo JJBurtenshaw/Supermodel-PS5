@@ -244,6 +244,8 @@ PY
     cp "$repo/Docs/LICENSE.txt" "$app/assets/LICENSE.txt"
     # StubStation's interface files (fonts, case art, sounds) for "Launch SS"
     cp -r "$station/build/embedded/assets" "$app/assets/station"
+    # the app's logo (Jonathan's), for the shelf's opening splash
+    cp "$repo/ps5/sce_sys/logo.png" "$app/assets/station/logo.png"
     cp "$station/LICENSE" "$app/licenses/LICENSE-StubStation.txt"
     cp "$station/systems/stub/THIRD-PARTY.txt" "$app/licenses/THIRD-PARTY-StubStation.txt"
     echo "$version (Vulkan)" > "$app/assets/ps5-version.txt"
