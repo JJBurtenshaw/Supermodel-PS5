@@ -185,14 +185,14 @@ namespace
     { "Controls", nullptr, "Crosshairs", "Whose aim is shown in the gun games.", "Crosshairs", Kind::Crosshairs, CROSSHAIRS, N(CROSSHAIRS), 0 },
     { "Controls", nullptr, "Aim with", "The controller's motion sensor (point it at the screen; L3 centres the aim), or the left stick.", "GunAim", Kind::Aim, AIMS, 2, 0 },
     { "Sound", "Supermodel", "Sound volume", "The games' sound effects.", "SoundVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
-    { "Library", "Supermodel", "Hide games that don't work", "On by default. Leaves off the shelf the games that don't play in Supermodel yet: Power Sled (it waits for its other cabinets), NetMerc and Wing War's R360 set.", "HideNotWorking", Kind::Bool, OFF_ON, 2, 0 },
+    { "Library", "Supermodel", "Hide games that don't work", "On by default. Leaves off the shelf the games that don't play in Supermodel yet: Power Sled (it waits for its other cabinets), NetMerc, Wing War's R360 set and Royal Ascot II (the main unit of a horse racing machine whose player terminals aren't emulated).", "HideNotWorking", Kind::Bool, OFF_ON, 2, 0 },
     { "Sound", nullptr, "Music volume", "The music of the games with an MPEG board.", "MusicVolume", Kind::Volume, VOLUMES, N(VOLUMES), 0 },
   };
 
   // The sets that don't play in Supermodel yet, off the shelf while Hide
   // games that don't work is on: Power Sled (every unit waits on its
   // network for the other cabinets: "RELAY: NG"), NetMerc, and Wing War's R360 set (the motion cabinet's)
-  const char *const NOT_WORKING[] = { "powsled", "powsledr", "powsledm", "netmerc", "wingwar360" };
+  const char *const NOT_WORKING[] = { "powsled", "powsledr", "powsledm", "netmerc", "wingwar360", "rascot2" };
   bool s_gamesChanged = false;   // the shelf's games are listed again (embed_games_changed)
 
   bool HiddenAsNotWorking(const std::string &set)
