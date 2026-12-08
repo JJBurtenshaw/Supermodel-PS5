@@ -1148,7 +1148,7 @@ static int ButtonChoice(const std::shared_ptr<CInput> &in)
 // The games whose stick is the other way round on a pad (left/right, up/down)
 static bool InvertPreset(const Game &game, int axis)
 {
-  static const char *const invertX[] = { "segawski" };   // Sega Water Ski's slide
+  static const char *const invertX[] = { "segawski", "topskatr" };   // Sega Water Ski's slide, Top Skater's curving
   if (axis == 0)
     for (const char *g : invertX)
       if (game.name == g || game.parent == g)
