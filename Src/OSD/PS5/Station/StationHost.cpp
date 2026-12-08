@@ -375,8 +375,9 @@ namespace
       else
         join(t->second, g.first);
     }
-    // games kept under another of the same series (Rad Rally, the sequel, under Rad Mobile)
-    static const char *const under[][2] = { { "radr", "radm" } };
+    // games kept under another of the same series (Rad Rally, the sequel, under Rad Mobile;
+    // Hanguk Pro Yagu 98, Korea's Dynamite Baseball '97, under it)
+    static const char *const under[][2] = { { "radr", "radm" }, { "hpyagu98", "dynabb97" } };
     for (const auto &u : under)
       if (games.count(u[0]) && games.count(u[1]))
         join(u[1], u[0]);
