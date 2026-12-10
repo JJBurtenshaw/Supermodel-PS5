@@ -7,6 +7,25 @@ opens on a shelf of the games' title screens: StubStation-PS5's interface, built
 It plays the Model 3 games, and Model 1, Model 2 and System 32 games too (Multi 32's two
 screens, or the left one alone). No ROMs, NVRAM or game pictures are included: use your own.
 
+## What's new
+
+Since the first release candidates:
+
+- **System 32 runs much faster**: the CPU mixes its picture (the PS5's graphics driver was slow at it), about 4x faster
+  in Rad Mobile; Dark Edge and Air Rescue too.
+- **Model 2 runs much faster**: the geometry chip skips its idle waiting and the sound runs on its own core. Last Bronx
+  is at full speed (13 ms a frame, from 18.5), INDY 500 has room to spare.
+- **Model 3 physics fixed**: the PS5 starts threads with denormals flushed, which left Sega Rally 2 and Emergency Call
+  Ambulance with almost nothing on the track; every thread now uses IEEE denormals.
+- **Every game's buttons have names** in the game menu's Buttons page (no more "Button 1/2/3"), with Invert left/right
+  and Invert up/down for each game; Burning Rival's and Dark Edge's last kicks on R1 and R2, Desert Tank aimed with the
+  left stick and driven with the right, Jurassic Park's and Ocean Hunter's gun centred.
+- **NVRAM menu**: Region, Standalone cabinet and Uncensored mode, applied now or as each game starts.
+- **Force feedback** on the DualSense's motors, and the 4-speed gearboxes shifted in sequence with R1 and L1.
+- **Air Rescue USA loads**: the World set (`arescue.zip`) is the parent, as in MAME; keep it beside `arescueu.zip`.
+- **The shelf** is StubStation-PS5's interface, now shared with every Station app: its own themes (and custom ones in
+  `themes/`), pictures taken in a game kept for the shelf, and a home screen and loading picture of its own.
+
 ## Building
 
 On Ubuntu 24.04 / WSL, with a [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5)

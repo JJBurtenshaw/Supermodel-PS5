@@ -2,6 +2,9 @@
 
 A port of [Supermodel](https://github.com/trzy/Supermodel) to jailbroken PS5 consoles, drawing with Vulkan. It plays Sega's Model 3 games, and the Model 1, Model 2 and System 32 games that Supermodel runs, from a shelf of their title screens. No ROMs are included: use your own.
 
+Latest: System 32 and Model 2 games much faster, Model 3 physics fixed (Sega Rally 2), every game's buttons named, and
+the NVRAM menu. See [README-PS5.md](README-PS5.md#whats-new) for the list, how to build and how to play.
+
 <p align="center">
   <img src="Docs/Images/PS5/shelf.png" width="100%" alt="The shelf: each game's title screen, with Sega Rally 2 in the middle" />
 </p>
