@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Docs/Images/PS5/logo.png" width="60%" alt="Supermodel for PlayStation 5" />
+</p>
+
 # Supermodel for PS5
 
 A port of [Supermodel](https://github.com/trzy/Supermodel), the Sega Model 3 arcade emulator, to jailbroken PS5
