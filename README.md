@@ -1,9 +1,8 @@
 # Supermodel for PS5
 
-A port of [Supermodel](https://github.com/trzy/Supermodel) to jailbroken PS5 consoles, drawing with Vulkan. It plays Sega's Model 3 games, and the Model 1, Model 2 and System 32 games that Supermodel runs, from a shelf of their title screens. No ROMs are included: use your own.
-
-Latest: System 32 and Model 2 games much faster, Model 3 physics fixed (Sega Rally 2), every game's buttons named, and
-the NVRAM menu. See [README-PS5.md](README-PS5.md#whats-new) for the list, how to build and how to play.
+A port of [Supermodel](https://github.com/trzy/Supermodel), the Sega Model 3 arcade emulator, to jailbroken PS5
+consoles. It plays Model 3 games, plus the Model 1, Model 2 and System 32 games Supermodel supports, from a shelf of
+their title screens. No ROMs, NVRAM or game pictures are included: use your own.
 
 <p align="center">
   <img src="Docs/Images/PS5/shelf.png" width="100%" alt="The shelf: each game's title screen, with Sega Rally 2 in the middle" />
@@ -16,120 +15,122 @@ the NVRAM menu. See [README-PS5.md](README-PS5.md#whats-new) for the list, how t
   <img src="Docs/Images/PS5/virtua-fighter-3.png" width="100%" alt="Virtua Fighter 3 running on the PS5" />
 </p>
 
----
+## About Supermodel
 
-# Supermodel: A Sega Model Series Arcade Emulator
-*Copyright 2003-2026 The Supermodel Team*
+Sega's Model 3 board (1996 to 1999) ran games such as Virtua Fighter 3, Scud Race, Daytona USA 2, Sega Rally 2 and
+Star Wars Trilogy, using Real3D graphics hardware that home PCs only caught up with years later. Supermodel emulates it
+from reverse engineering, since the hardware was never documented. Its Model 1, Model 2 and System 32 support is
+largely based on MAME's work.
 
-## Overview
+This repository only covers the PS5 port. For the emulator itself (its releases for Windows, macOS and Linux,
+supported games, configuration, network play and its community), see
+[Supermodel's own repository](https://github.com/trzy/Supermodel). Its full manual is also here in
+[Docs/README.txt](Docs/README.txt).
 
-**Supermodel** emulates Sega's Model 3 arcade platform, allowing you to relive state-of-the-art 3D arcade gaming as it existed from 1996 through 1999. It uses OpenGL, [SDL2](https://libsdl.org), and can run on Windows, Linux, and macOS. It also supports network play on low-latency network connections. The source code is freely available under the terms of the [GNU General Public License](http://www.gnu.org/copyleft/gpl.html).
+## What the PS5 port adds
 
-<p align="center">
-  <img src="Docs/Images/Daytona2_1.gif" width="375" height="250" /> <img src="Docs/Images/LAMachin.gif" width="375" height="250" />
-  <img src="Docs/Images/StarWars.gif" width="375" height="250" /> <img src="Docs/Images/FVipers2.gif" width="375" height="250" />
-</p>
+- **Vulkan on the PS5**: drawing goes through RADV (Mihawk-99's PS5 port of Mesa's AMD driver). Model 3 uses
+  tattoohanz's Vulkan renderer, and Model 1 and Model 2 are drawn on the GPU too. Output is 120 Hz with VRR, paced to
+  the boards' own 57.524 Hz.
+- **A game shelf instead of a ROM list**: [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5)'s
+  interface is built into the app. It shows one entry per game, with its ROM sets in a version menu, title screens,
+  details, themes, settings and translations.
+- **Speed**:
+  - System 32 mixes its picture on the CPU, about 4x faster in Rad Mobile; Dark Edge and Air Rescue also benefit.
+  - Model 2's geometry chip skips idle waits and its sound runs on its own core, so Last Bronx runs at full speed.
+- **Fixes for the PS5**: the PS5 starts threads with denormal floats flushed to zero, so every emulation thread now
+  restores normal IEEE behaviour. That brought back the missing track geometry in Sega Rally 2 and Emergency Call
+  Ambulance.
+- **DualSense controls**:
+  - Every game's buttons are named, with per-game remapping and Invert left/right and up/down.
+  - Light guns are aimed with the motion sensor, with crosshairs and calibration tips.
+  - Force feedback uses the controller's motors, and R1/L1 shift 4-speed gearboxes in sequence.
+  - Twin-stick games such as Virtual-On have stick macros, and up to 4 players are supported.
+- **Game menu** (hold L3 + R3): save states, insert coin, buttons, screenshots (usable as shelf art), settings and quit
+  to shelf.
+- **NVRAM settings**: Region (USA by default), Standalone cabinet and Uncensored mode, applied right away or as each
+  game starts.
+- **Games from an NFS share**, listed beside the console's own. A parent set brings its clones with it.
 
-<img src="Docs/Images/Real3D_Logo.png" align="right" height="100"> Model 3 first made its debut in 1996 with Virtua Fighter 3 and Scud Race, and for the subsequent three years boasted the most powerful 3D hardware of any gaming platform. Developed by Real3D, then a Lockheed Martin company, and with a heritage rooted in advanced flight simulator technology, Model 3 featured capabilities that would not appear on PCs for several years. Using an on-board scene graph and geometry processor, it could store, transform, light, and rasterize tens of thousands of polygons per frame at a fluid 57.524 frames per second.
+## Installing
 
-The aim of the Supermodel project is to develop an emulator that is both accurate and playable. As with virtually all arcade hardware, no public documentation for the Model 3 platform exists. What is known so far has been painstakingly reverse engineered from scratch.
+1. Download the latest release's `supermodel-ps5-<version>.zip` and extract it.
+2. Copy the `PPSA99033` folder to `/data/homebrew/` over FTP. Then set its permissions to `777`, including everything
+   inside it.
+3. Restart ShadowMountPlus (or the console) and start Supermodel once. It creates `/data/supermodel/`.
+4. Put your ROM sets in `/data/supermodel/roms/`. `ps5/copy-supermodel-roms.bat` picks Supermodel's sets out of a
+   MAME folder.
 
-## How To Get It
+### Folders on the console
 
-Automated builds for Windows, macOS and Linux are now available here on GitHub.  
-Check out the releases page [here](https://github.com/trzy/Supermodel/releases).
+- `/data/homebrew/PPSA99033`: the app
+- `/data/supermodel/`
+  - `roms/`: your ROM sets
+  - `config/Supermodel.ini`, `config/Games.xml`
+  - `nvram/`, `saves/`, `screenshots/`, `log/`
+  - the shelf's own files: `SupermodelShelf.ini`, `covers/`, `themes/`, `cache/`
 
-## Community
+Games on an NFS share (shelf Settings > System > NFS shares) are listed beside the console's. When you start one, it's
+copied to `cache/nfs-games/` for that session and removed when the shelf opens again.
 
-<table border="0">
-  <tr>
-    <td><a href="https://discord.gg/XDd7TMMUMz"><img width="32" src="Docs/Images/Discord.svg"></a></td><td><a href="https://discord.gg/XDd7TMMUMz">Join the Discord server</a>.</td>
-  </tr>
-</table>
+## Playing
 
-We lost our web hosting and have no backup of the recent forum. For now, please use this GitHub page for official releases and [Discord](https://discord.gg/XDd7TMMUMz) for asking questions.
+- When a game starts, its buttons are shown at the bottom left for a few seconds (Settings > Controls > Help when a
+  game starts).
+- Touchpad: insert a coin. Options: Start. Hold D-pad up for 1 second: the board's Test button.
+- Hold L3 + R3: the game menu.
+- Settings > Controls > Region sets the country stored in Model 3 games' NVRAM. Apply region to saved games also
+  updates games that already have saves.
+- Settings > Library > Hide games that don't work is on by default (Power Sled, NetMerc, Wing War R360).
 
-## Build Instructions
+## Pictures on the shelf
 
-### Windows
+Each game shows its title screen. The shelf looks for it in a `media/` folder in the ROMs folder or the folder above
+it, on the console or on the NFS share:
 
-The preferred method for building Supermodel is to use GCC and MSYS2. After installing [MSYS2](https://msys2.org), open the MSYS2 shell and install the required dependencies using the pacman package manager:
+- It checks `media/screenshottitle/` (Skraper's title screens) first, then `media/titlescreens/`, `media/titles/`,
+  `media/screenshot/`, `media/screenshots/`, `media/snap/` and `media/snaps/`.
+- A picture can be named after the ROM set (`doa.png`, `doa.jpg`), or after the game's title with each character that
+  isn't a letter or digit replaced by `_` (`Dead_or_Alive.png`).
 
-- GCC (```mingw64/mingw-w64-x86_64-gcc```)
-- Make (```mingw64/mingw-w64-x86_64-make```)
-- SDL2 (```mingw64/mingw-w64-x86_64-SDL2```, ```mingw64/mingw-w64-x86_64-SDL2_net```)
+The gameplay picture in Details is looked for the same way, in `media/screenshot/`, `media/screenshots/` and
+`media/snap/`. Pictures taken from the game menu are kept on the console:
 
-This can be done using the following commands:
+- **Use on the shelf**: `/data/supermodel/covers/custom/<Title_Name>.png`
+- **Use in Details**: `/data/supermodel/art/snaps/<set>.png`
+- **Just save it**: `/data/supermodel/screenshots/`
 
-```
-pacman -S mingw64/mingw-w64-x86_64-gcc
-pacman -S mingw64/mingw-w64-x86_64-make
-pacman -S mingw64/mingw-w64-x86_64-SDL2
-pacman -S mingw64/mingw-w64-x86_64-SDL2_net
-```
+Copy them to the share's `media/screenshottitle/` and `media/screenshot/` folders, and every console using the share
+shows them.
 
-At this point, you can continue using either the MSYS2 shell or Windows Command Prompt but ensure that both ```gcc``` and ```mingw32-make``` are in your path. In MSYS2, the location of these binaries will be ```/mingw64/bin``` and for Command Prompt, assuming MSYS2 was installed in the default location, add ```C:\msys64\mingw64\bin``` to your Windows ```PATH``` variable.
+## Building
 
-To build Supermodel use (Network support built in by default now, no need to specify anymore):
+On Ubuntu 24.04 or WSL, you need a [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5) checkout (its
+`main` branch) where `make deps` has been run. Then:
 
-```
-mingw32-make -f Makefiles/Makefile.Win32
-```
+    bash ps5/vulkan/build-vk.sh ~/StubStation-PS5 <version>
 
-If you wish to build via Visual Studio 2026,
-Make sure to run the Get_Libs.cmd files in the libraries directory. It will automatically pull in the required dependencies. Then either build inside the GUI or use the Build.cmd file in the MSVC folder.
+This builds the shelf, cross-compiles Supermodel, links it with RADV and signs it. The result is
+`build-vk/emulator/delivery/supermodel-ps5-<version>.zip`. More detail is in [ps5/vulkan/README.md](ps5/vulkan/README.md).
+The OpenGL route (`ps5/build-all.sh`, `ps5/patches/`, `Makefiles/Makefile.PS5`) is the earlier port, kept for
+reference.
 
-### Linux
+## Reporting a problem
 
-Ensure SDL2 is installed. Most package managers ought to have this available. For example, on Ubuntu, it should be sufficient to run:
+`/data/supermodel/log/` holds `Supermodel.log`, `SupermodelShelf.log` and the console output from the last two runs
+(`console.txt`, `console.prev.txt`). To log timings every 2 seconds and every button press, set `PerfLog = 1` in
+`config/Supermodel.ini`.
 
-```
-sudo apt install libsdl2-dev
-sudo apt install libsdl2-net-dev
-sudo apt install libglu1-mesa-dev
-```
+## Credits and license
 
-And then build Supermodel:
+Supermodel is copyright 2003-2026 The Supermodel Team and distributed under the
+[GNU General Public License](Docs/LICENSE.txt). This port is under the same license.
 
-```
-make -f Makefiles/Makefile.UNIX
-```
+Parts of Supermodel, mainly the Sega Model 1 and Model 2 support, are based on code from [MAME](https://www.mamedev.org)
+by Aaron Giles, Andreas Naive, Angelo Salese, Ariane Fugmann, David Haywood, ElSemi, Ernesto Corvi, Farfetch'd,
+Matthew Daniels, Miguel Angel Horna, Morten Shearman Kirkegaard, Olivier Galibert, Peter Wilhelmsen, R. Belmont,
+Robbbert, Samuel Neves, smf and Ville Linde. Their code was made available under the BSD 3-Clause License, and the full
+notice is in the Acknowledgments section of [Docs/README.txt](Docs/README.txt).
 
-### macOS
-
-Ensure Apple's Xcode Command Line Tools are installed:
-
-From a terminal:
-```
-xcode-select --install
-```
-
-Ensure SDL2 is installed.  Download the latest *.dmg files from both of the links below, and install per the READMEs in the .dmgs (i.e. in "/Library/Frameworks")
-
-* SDL2: https://github.com/libsdl-org/SDL/releases
-
-* SDL_net: https://github.com/libsdl-org/SDL_net/releases
-
-
-And then build Supermodel:
-
-```
-make -f Makefiles/Makefile.OSX
-```
-
-### Note: running on macOS
-If you try and run a macOS binary that was downloaded from the internet and/or built on a different machine, you need to grant macOS permission to execute the binary (just 1-time):
-
-* Open the folder containing the binary in Finder, and right (or ctrl) click on it:
-
-* Click "Open" when the following dialogue box appears : "macOS cannot verify the developer of “supermodel-git-xxxx”. Are you sure you want to open it?"
-
-* Close the terminal window that opens (after clicking open)
-
-Details: https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac
-
-## License
-
-Supermodel is distributed under the terms of the [GNU General Public License](Docs/LICENSE.txt).
-
-Parts of it, mainly the Sega Model 1 and Model 2 support, are based on code from [MAME](https://www.mamedev.org) by Aaron Giles, Andreas Naive, Angelo Salese, Ariane Fugmann, David Haywood, ElSemi, Ernesto Corvi, Farfetch'd, Matthew Daniels, Miguel Angel Horna, Morten Shearman Kirkegaard, Olivier Galibert, Peter Wilhelmsen, R. Belmont, Robbbert, Samuel Neves, smf and Ville Linde. Their code was made available under the BSD 3-Clause License: the full notice is in the Acknowledgments section of [Docs/README.txt](Docs/README.txt).
+The PS5 port uses RADV (Mesa, ported to the PS5 by Mihawk-99), tattoohanz's Vulkan renderer for Supermodel, and
+StubStation-PS5's interface.
