@@ -255,6 +255,9 @@ PY
     # the wide Supermodel logo (Jonathan's), for the shelf's opening splash
     cp "$repo/ps5/sce_sys/logo.png" "$app/assets/station/logo.png"
     cp "$repo/ps5/sce_sys/splash_bg.jpg" "$app/assets/station/splash_bg.jpg"
+    # the Model 3 theme's wallpaper (ps5/tools/make-shelf-wallpaper.py) and font (Kanit, SIL Open Font License)
+    cp "$repo/ps5/sce_sys/shelf_bg.jpg" "$app/assets/station/shelf_bg.jpg"
+    cp "$repo"/ps5/assets/fonts/* "$app/assets/station/fonts/"
     cp "$station/LICENSE" "$app/licenses/LICENSE-StubStation.txt"
     cp "$station/systems/stub/THIRD-PARTY.txt" "$app/licenses/THIRD-PARTY-StubStation.txt"
     echo "$version (Vulkan)" > "$app/assets/ps5-version.txt"
