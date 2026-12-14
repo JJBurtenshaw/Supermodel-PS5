@@ -8,7 +8,7 @@ W, H = 1920, 1080
 out = sys.argv[1]
 y = np.linspace(0, 1, H)[:, None]
 x = np.linspace(-1, 1, W)[None, :]
-horizon = 0.64
+horizon = 0.86  # below the shelf's title screens (about 0.27 to 0.74 of the height), over the hints
 def lerp(a, b, t):
     return np.asarray(a, np.float32) + (np.asarray(b, np.float32) - np.asarray(a, np.float32)) * t[..., None]
 img = np.zeros((H, W, 3), np.float32)
@@ -24,7 +24,7 @@ for _ in range(260):
     b = rng.uniform(60, 170) * (1 - sy / (H * horizon * 0.6))
     img[sy, sx] += b
 # the sun: centred, half under the horizon, yellow at the top to red, cut by stripes that widen downwards
-cx, cy, r = W / 2, H * horizon, 330
+cx, cy, r = W / 2, H * horizon, 170
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
 inside = np.clip(r - d + 0.5, 0, 1)
@@ -32,7 +32,7 @@ u = np.clip((yy - (cy - r)) / r, 0, 1)
 sun = lerp((255, 214, 60), (255, 120, 20), np.clip(u / 0.6, 0, 1))
 sun = np.where((u > 0.6)[..., None], lerp((255, 120, 20), (232, 32, 60), np.clip((u - 0.6) / 0.4, 0, 1)), sun)
 stripes = np.ones((H, W), np.float32)
-for i, (pos, width) in enumerate([(0.42, 5), (0.55, 8), (0.66, 11), (0.76, 15), (0.85, 19), (0.93, 23)]):
+for i, (pos, width) in enumerate([(0.40, 3), (0.53, 4), (0.64, 6), (0.74, 8), (0.83, 10), (0.92, 12)]):
     yc = cy - r + pos * r
     stripes *= np.clip(np.abs(yy - yc) - width / 2 + 0.5, 0, 1)
 a = inside * stripes * (yy < cy)
@@ -45,7 +45,7 @@ sea_t = np.clip((y - horizon) / (1 - horizon), 0, 1) * np.ones_like(x)
 sea = lerp((22, 34, 92), (4, 6, 18), sea_t ** 0.7)
 below = (yy >= cy)
 img = np.where(below[..., None], sea, img)
-ref_w = r * (0.9 - 0.5 * sea_t) * (1 + 0.15 * np.sin(yy * 0.9))
+ref_w = r * (1.1 - 0.5 * sea_t) * (1 + 0.15 * np.sin(yy * 0.9))
 lines = (np.sin(yy * (0.25 + sea_t * 0.05) * 3.0) > 0.35)
 refl = below & (np.abs(xx - cx) < ref_w) & lines
 fade = np.exp(-sea_t * 3.2)
@@ -54,7 +54,7 @@ img = np.where(refl[..., None], img * (1 - fade[..., None] * 0.8) + rc * fade[..
 # a bright horizon line, then everything darkened at the top and bottom (the header and the hints) and at the sides
 hl = np.exp(-((yy - cy) / 2.2) ** 2)
 img += hl[..., None] * np.array([120, 70, 90], np.float32)
-vig = (1 - 0.35 * x ** 2) * (0.55 + 0.45 * np.clip(1 - np.abs(y - 0.5) / 0.5, 0, 1) ** 0.5)
+vig = (1 - 0.35 * x ** 2) * (0.55 + 0.45 * np.clip(y / 0.4, 0, 1) ** 0.5)  # the header darker
 img *= vig[..., None]
 img *= 0.74  # the title screens stand out in front
 im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6))
