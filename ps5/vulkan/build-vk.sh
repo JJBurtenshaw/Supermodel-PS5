@@ -18,7 +18,7 @@
 #     bash tools/build-host-tools.sh && bash tools/rebuild-libc.sh
 #   On the build machine: clang-18, lld-18, llvm-18 tools, libclang-rt-18-dev,
 #   ninja, python3, zstd.
-# Output: build-vk/<target>/delivery/supermodel-ps5-<VERSION>.zip (one
+# Output: build-vk/<target>/delivery/Supermodel-PS5-v<VERSION>.zip (one
 # folder per package).
 set -Eeuo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -212,10 +212,14 @@ while read -r title attribute3 name; do
   app=$dist/$title
   mkdir -p "$app/sce_sys" "$app/sce_module"
   "$tool" self --sign --in "$out/eboot.elf" --out "$app/eboot.bin" --magic 0x1D3D154F
-  python3 -I - "$repo/ps5/vulkan/param.json" "$app/sce_sys/param.json" "$title" "$attribute3" "$name" <<'PY'
-import json, sys
-src, dst, title, attribute3, name = sys.argv[1:6]
+  python3 -I - "$repo/ps5/vulkan/param.json" "$app/sce_sys/param.json" "$title" "$attribute3" "$name" "$version" <<'PY'
+import json, re, sys
+src, dst, title, attribute3, name, version = sys.argv[1:7]
 p = json.load(open(src))
+# the version the console shows (and an update is compared by): X.Y.Z as XX.YYY.ZZZ, 1.2.0 -> 01.002.000
+m = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+if m:
+    p["contentVersion"] = "%02d.%03d.%03d" % tuple(int(x) for x in m.groups())
 p["titleId"] = title
 p["conceptId"] = title[4:]
 p["contentId"] = f"IV0000-{title}_00-SUPERMODELVK0000"
@@ -268,7 +272,7 @@ mkdir -p "$out/symbols"
 cp "$out/llvm-pie.elf" "$out/symbols/supermodel-vk-$version.elf"
 
 mkdir -p "$out/delivery"
-zip=$out/delivery/supermodel-ps5-$version.zip
+zip=$out/delivery/Supermodel-PS5-v$version.zip # named as the Station apps' release zips
 rm -f "$zip"
 (cd "$dist" && python3 -I -m zipfile -c "$zip" */)
 (cd "$out/delivery" && sha256sum "$(basename "$zip")" > "$(basename "$zip").sha256")

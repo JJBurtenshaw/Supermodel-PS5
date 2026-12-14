@@ -58,7 +58,8 @@ supported games, configuration, network play and its community), see
 
 ## Installing
 
-1. Download the latest release's `supermodel-ps5-<version>.zip` and extract it.
+1. Download the [latest release](https://github.com/JJBurtenshaw/Supermodel-PS5/releases/latest)'s
+   `Supermodel-PS5-v<version>.zip` and extract it.
 2. Copy the `PPSA99033` folder to `/data/homebrew/` over FTP. Then set its permissions to `777`, including everything
    inside it.
 3. Restart ShadowMountPlus (or the console) and start Supermodel once. It creates `/data/supermodel/`.
@@ -109,13 +110,19 @@ shows them.
 
 ## Building
 
-On Ubuntu 24.04 or WSL, you need a [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5) checkout (its
-`main` branch) where `make deps` has been run. Then:
+On Ubuntu 24.04 or WSL, clone [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5) beside this
+repository (its `main` branch: the shelf is built from it), sign in to `gh` (`gh auth login`), then:
 
-    bash ps5/vulkan/build-vk.sh ~/StubStation-PS5 <version>
+    ps5/build.sh ../StubStation-PS5        # RC=1 ps5/build.sh ... for a release candidate
 
-This builds the shelf, cross-compiles Supermodel, links it with RADV and signs it. The result is
-`build-vk/emulator/delivery/supermodel-ps5-<version>.zip`. More detail is in [ps5/vulkan/README.md](ps5/vulkan/README.md).
+The first run fetches and builds StubStation's dependencies there. It then builds the shelf, cross-compiles
+Supermodel, links it with RADV and signs it: `dist/Supermodel-PS5-v<version>.zip`, the version in `ps5/VERSION`.
+More detail is in [ps5/vulkan/README.md](ps5/vulkan/README.md). Every pull request is also built on GitHub (the
+**Build** workflow), its zip under the run's Artifacts.
+
+To publish a release, put the version in `ps5/VERSION` and its notes at the top of `ps5/release-notes.md` (first line
+`## <version>`), commit and push to `main`, build, then run `ps5/release.sh`.
+
 The OpenGL route (`ps5/build-all.sh`, `ps5/patches/`, `Makefiles/Makefile.PS5`) is the earlier port, kept for
 reference.
 

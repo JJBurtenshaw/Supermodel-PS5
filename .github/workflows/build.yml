@@ -1,0 +1,86 @@
+# Supermodel for PS5 - cloud build: the release zip ps5/build.sh makes, with the shelf from StubStation-PS5's main.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Download the result from the run's page, under Artifacts: Supermodel-PS5-v<version>-<commit>, the PPSA99033 app
+# folder as the releases carry it. The RADV release comes from JJBurtenshaw/Station-deps, read with the DEPS_TOKEN
+# secret (Settings > Secrets and variables > Actions), as in the Station apps' builds.
+
+name: Build
+run-name: Build ${{ github.event.repository.name }}
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ps5:
+    name: PS5 app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          path: Supermodel-PS5
+
+      # The shelf (the Station's interface, built for Supermodel by its tools/build-embedded.sh) and the toolchain
+      - name: Check out StubStation-PS5
+        uses: actions/checkout@v4
+        with:
+          repository: JJBurtenshaw/StubStation-PS5
+          ref: main
+          path: StubStation-PS5
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-18 lld-18 llvm-18 libclang-rt-18-dev make ninja-build ccache \
+            pkg-config tar unzip wget curl cmake git python3 python3-venv zstd
+
+      - name: Restore downloaded SDK and libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            StubStation-PS5/.deps/native
+            StubStation-PS5/.deps/pacbrew
+          key: supermodel-deps-${{ runner.os }}-${{ hashFiles('StubStation-PS5/tools/setup-*-dependencies.sh', 'StubStation-PS5/tools/fetch-radv.sh') }}
+
+      # Says whether the DEPS_TOKEN secret reached the build and can read Station-deps (it is needed only when the
+      # cache above has no copy of the RADV release, as on the first build)
+      - name: Check DEPS_TOKEN
+        env:
+          DEPS_TOKEN: ${{ secrets.DEPS_TOKEN }}
+        run: |
+          if [ -z "$DEPS_TOKEN" ]; then
+            echo "DEPS_TOKEN: not set for this repository (Settings > Secrets and variables > Actions > Repository secrets)"
+          elif GH_TOKEN=$DEPS_TOKEN gh api repos/JJBurtenshaw/Station-deps --silent 2>/tmp/deps-err; then
+            echo "DEPS_TOKEN: set, and it can read JJBurtenshaw/Station-deps"
+          else
+            echo "DEPS_TOKEN: set, but it can't read JJBurtenshaw/Station-deps: $(head -c 300 /tmp/deps-err)"
+          fi
+
+      - name: Build
+        env:
+          GH_TOKEN: ${{ secrets.DEPS_TOKEN || github.token }}
+          DEPS_REPO: JJBurtenshaw/Station-deps
+        run: bash Supermodel-PS5/ps5/build.sh "$GITHUB_WORKSPACE/StubStation-PS5"
+
+      - name: Name the artifact
+        run: |
+          zip=$(ls Supermodel-PS5/dist/Supermodel-PS5-v*.zip | head -n 1)
+          echo "ZIP=$zip" >> "$GITHUB_ENV"
+          echo "ARTIFACT=$(basename "$zip" .zip)-$(git -C Supermodel-PS5 rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Upload the app zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
