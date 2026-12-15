@@ -194,6 +194,31 @@ __attribute__((constructor(65535))) static void PS5LateCrumb()
   PS5Crumb("constructors running (Supermodel's own follow)");
 }
 
+#ifndef SUPERMODEL_PS5_TITLE_ID
+#define SUPERMODEL_PS5_TITLE_ID "PPSA99033"
+#endif
+
+// A file of the app's own package (relative to its folder: "assets/...",
+// "sce_sys/..."), where it can be read. In the sandbox that's /app0; out of it
+// (the storage unlock), /app0 may still be there while its files can't be
+// opened (rc20: no param.json, so no 120 Hz), so the title's folder as
+// ShadowMountPlus mounts it, then as it is stored, are tried too.
+std::string PS5AppFile(const std::string &relative)
+{
+  static const char *const roots[] = { "/app0/", "/system_ex/app/" SUPERMODEL_PS5_TITLE_ID "/",
+                                       "/data/homebrew/" SUPERMODEL_PS5_TITLE_ID "/" };
+  for (const char *root : roots)
+  {
+    const std::string path = root + relative;
+    if (FILE *f = fopen(path.c_str(), "rb"))
+    {
+      fclose(f);
+      return path;
+    }
+  }
+  return roots[0] + relative;
+}
+
 static bool IsFile(const std::string &path)
 {
   struct stat st;
@@ -379,7 +404,7 @@ static void RequestOutputRate(int hz)
   // (PS5_VIDEOOUT_PARAM_JSON; it tries /app0/sce_sys/param.json otherwise).
   setenv("SUPERMODEL_VK_HZ", hz == 120 ? "120" : "60", 1);
   std::string title;
-  if (FILE *f = fopen("/app0/assets/title-id.txt", "r"))
+  if (FILE *f = fopen(PS5AppFile("assets/title-id.txt").c_str(), "r"))
   {
     char buf[32] = {};
     if (fgets(buf, sizeof(buf), f))
@@ -392,9 +417,11 @@ static void RequestOutputRate(int hz)
   if (!title.empty())
     params.push_back("/mnt/sandbox/" + title + "_000/app0/sce_sys/param.json");
   params.push_back("/app0/sce_sys/param.json");
-  if (!title.empty())
-    params.push_back("/data/homebrew/" + title + "/sce_sys/param.json");
-  params.push_back("/app0/assets/param.json");
+  if (title.empty())
+    title = SUPERMODEL_PS5_TITLE_ID;
+  params.push_back("/system_ex/app/" + title + "/sce_sys/param.json");
+  params.push_back("/data/homebrew/" + title + "/sce_sys/param.json");
+  params.push_back(PS5AppFile("assets/param.json"));
   const char *found = nullptr;
   for (const std::string &path : params)
   {
@@ -505,7 +532,7 @@ int main(int, char **)
     setvbuf(stderr, nullptr, _IONBF, 0);
   {
     std::string build = "?";
-    if (FILE *f = fopen("/app0/assets/ps5-version.txt", "r"))
+    if (FILE *f = fopen(PS5AppFile("assets/ps5-version.txt").c_str(), "r"))
     {
       char buf[64] = {};
       if (fgets(buf, sizeof(buf), f))
@@ -588,11 +615,11 @@ int main(int, char **)
   mkdir(configDir.c_str(), 0777);
   mkdir((root + "/roms").c_str(), 0777);
   for (const char *name : { "Games.xml", "Music.xml" })
-    CopyIfChanged(std::string("/app0/assets/Config/") + name, configDir + "/" + name);
+    CopyIfChanged(PS5AppFile(std::string("assets/Config/") + name), configDir + "/" + name);
   // Supermodel.ini is replaced when the shipped copy has a newer
   // "; ps5-ini-version:" line; the old one is kept as Supermodel.ini.bak.
   {
-    const std::string shipped = "/app0/assets/Config/Supermodel.ini";
+    const std::string shipped = PS5AppFile("assets/Config/Supermodel.ini");
     const std::string installed = configDir + "/Supermodel.ini";
     bool upgraded = false;
     if (IsFile(installed) && IniVersion(installed) < IniVersion(shipped))
@@ -648,7 +675,7 @@ int main(int, char **)
   const std::string assetsDir = root + "/assets";
   mkdir(assetsDir.c_str(), 0777);
   for (const char *name : { "p1crosshair.bmp", "p2crosshair.bmp" })
-    CopyIfMissing(std::string("/app0/assets/Assets/") + name, assetsDir + "/" + name);
+    CopyIfMissing(PS5AppFile(std::string("assets/Assets/") + name), assetsDir + "/" + name);
 
   std::vector<std::string> args = { "supermodel" };
   const std::string argsFile = root + "/args.txt";

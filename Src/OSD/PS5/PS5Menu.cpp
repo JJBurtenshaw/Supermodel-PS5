@@ -44,6 +44,8 @@
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
 #include "Pkgs/stb_image.h"
+
+std::string PS5AppFile(const std::string &relative);   // PS5Main.cpp: a file of the app's package, where it can be read
 #include "PS5Logo.h"
 
 extern int g_ps5Test3D;   // Src/Graphics/New3D/New3D.cpp
@@ -1949,7 +1951,7 @@ namespace
     // the PS5 port's build number, written by ps5/package.sh
     static std::string s_portVersion = []() {
       std::string v;
-      if (FILE *f = fopen("/app0/assets/ps5-version.txt", "r"))
+      if (FILE *f = fopen(PS5AppFile("assets/ps5-version.txt").c_str(), "r"))
       {
         char buf[64] = {};
         if (fgets(buf, sizeof(buf), f))
