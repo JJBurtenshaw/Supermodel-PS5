@@ -12,14 +12,10 @@ Vulkan and opening on a shelf of the games' title screens. The shelf is the inte
 [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex), built into the app.
 
 <p align="center">
-  <img src="Docs/Images/PS5/shelf.png" width="100%" alt="The shelf: each game's title screen, with Sega Rally 2 in the middle" />
-</p>
-<p align="center">
-  <img src="Docs/Images/PS5/details.png" width="49%" alt="A game's details: its board, maker, year, versions and a screenshot" />
-  <img src="Docs/Images/PS5/game-menu.png" width="49%" alt="The game menu over Sega Water Ski: save states, buttons, screenshot and settings" />
-</p>
-<p align="center">
-  <img src="Docs/Images/PS5/virtua-fighter-3.png" width="100%" alt="Virtua Fighter 3 running on the PS5" />
+  <img src="Docs/Images/PS5/shelf.jpg" width="49%" alt="The shelf in the Model 3 theme: Virtua Fighter 2's title screen in front, between Virtua Fighter and Virtua Fighter 3, over the synthwave sunset">
+  <img src="Docs/Images/PS5/details.jpg" width="49%" alt="Sega Rally 2's details: its cabinet, board, maker, year, versions and a gameplay picture">
+  <img src="Docs/Images/PS5/game-menu.jpg" width="49%" alt="The game menu over Daytona USA 2, with its save state slots">
+  <img src="Docs/Images/PS5/gameplay.jpg" width="49%" alt="Gunblade NY running at the Model 2's own 57.5 frames a second">
 </p>
 
 ## About Supermodel
