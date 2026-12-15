@@ -8,7 +8,7 @@ W, H = 1920, 1080
 out = sys.argv[1]
 y = np.linspace(0, 1, H)[:, None]
 x = np.linspace(-1, 1, W)[None, :]
-horizon = 0.86  # below the shelf's title screens (about 0.27 to 0.74 of the height), over the hints
+horizon = 0.918  # level with the purple line over the hints (the shelf keeps its title screens above)
 def lerp(a, b, t):
     return np.asarray(a, np.float32) + (np.asarray(b, np.float32) - np.asarray(a, np.float32)) * t[..., None]
 img = np.zeros((H, W, 3), np.float32)
@@ -24,7 +24,7 @@ for _ in range(260):
     b = rng.uniform(60, 170) * (1 - sy / (H * horizon * 0.6))
     img[sy, sx] += b
 # the sun: centred, half under the horizon, yellow at the top to red, cut by stripes that widen downwards
-cx, cy, r = W / 2, H * horizon, 170
+cx, cy, r = W / 2, H * horizon, 240
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
 inside = np.clip(r - d + 0.5, 0, 1)
