@@ -44,14 +44,6 @@ supported games, configuration, network play and its community), see
   Midnight (true black for OLED screens) and Silver. Your own themes can go in `/data/supermodel/themes/`.
 - **Where games can be**: `/data/supermodel/roms/`, folders of your own by full path, on the console or a USB drive
   (Settings > System > Games folders), and NFS shares on your network (Settings > System > NFS shares).
-- **Drives**: Settings > About > Drives lists the console's storage, the extended storage and USB drives with their
-  free space and games. The app unlocks storage access by itself at start, through etaHEN or the bundled Lapy helper.
-- **Speed**:
-  - System 32 mixes its picture on the CPU, about 4x faster in Rad Mobile; Dark Edge and Air Rescue also benefit.
-  - Model 2's geometry chip skips idle waits and its sound runs on its own core, so Last Bronx runs at full speed.
-- **Fixes for the PS5**: the PS5 starts threads with denormal floats flushed to zero, so every emulation thread now
-  restores normal IEEE behaviour. That brought back the missing track geometry in Sega Rally 2 and Emergency Call
-  Ambulance.
 - **DualSense controls**:
   - Every game's buttons are named, with per-game remapping and Invert left/right and up/down.
   - Light guns are aimed with the motion sensor, with crosshairs and calibration tips.
@@ -65,7 +57,6 @@ supported games, configuration, network play and its community), see
   Settings > Controls > Game menu > Help when a game starts).
 - **NVRAM settings**: Region (USA by default), Standalone cabinet and Uncensored mode, applied right away or as each
   game starts.
-- **Games from an NFS share**, listed beside the console's own. A parent set brings its clones with it.
 
 ## What you need
 
@@ -141,9 +132,6 @@ More detail is in [ps5/vulkan/README.md](ps5/vulkan/README.md). Every pull reque
 
 To publish a release, put the version in `ps5/VERSION` and its notes at the top of `ps5/release-notes.md` (first line
 `## <version>`), commit and push to `main`, build, then run `ps5/release.sh`.
-
-The OpenGL route (`ps5/build-all.sh`, `ps5/patches/`, `Makefiles/Makefile.PS5`) is the earlier port, kept for
-reference.
 
 ## Reporting a problem
 
