@@ -133,9 +133,6 @@ More detail is in [ps5/vulkan/README.md](ps5/vulkan/README.md). Every pull reque
 To publish a release, put the version in `ps5/VERSION` and its notes at the top of `ps5/release-notes.md` (first line
 `## <version>`), commit and push to `main`, build, then run `ps5/release.sh`.
 
-The OpenGL route (`ps5/build-all.sh`, `ps5/patches/`, `Makefiles/Makefile.PS5`) is the earlier port, kept for
-reference.
-
 ## Reporting a problem
 
 `/data/supermodel/log/` holds `Supermodel.log`, `SupermodelShelf.log` and the console output from the last two runs
