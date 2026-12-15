@@ -11,6 +11,11 @@ Vulkan and opening on a shelf of the games' title screens. The shelf is the inte
 ([StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5), after
 [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex), built into the app.
 
+Based on [Supermodel](https://github.com/trzy/Supermodel) by The Supermodel Team (Bart Trzynadlowski, Nik Henson,
+Ian Curtis and others), and licensed like it under the [GPL-3.0](LICENSE).
+
+> **No games are included.** You need your own ROM sets of games you own.
+
 <p align="center">
   <img src="Docs/Images/PS5/shelf.jpg" width="49%" alt="The shelf in the Model 3 theme: Virtua Fighter 2's title screen in front, between Virtua Fighter and Virtua Fighter 3, over the synthwave sunset">
   <img src="Docs/Images/PS5/details.jpg" width="49%" alt="Sega Rally 2's details: its cabinet, board, maker, year, versions and a gameplay picture">
@@ -196,6 +201,7 @@ To publish a release, put the version in `ps5/VERSION` and its notes at the top 
 ## Legal
 
 Supermodel is copyright 2003-2026 The Supermodel Team and distributed under the
-[GNU General Public License](Docs/LICENSE.txt); this port is under the same license. No game is included: use ROM sets
+GNU General Public License, version 3 ([Docs/LICENSE.txt](Docs/LICENSE.txt)); this port is under the same license,
+GPL-3.0 (see [LICENSE](LICENSE)). No game is included: use ROM sets
 of your own. It is not affiliated with Sega or Sony. Sega, Model 3 and the games' names are trademarks of Sega;
 PlayStation and PS5 are trademarks of Sony Interactive Entertainment.
