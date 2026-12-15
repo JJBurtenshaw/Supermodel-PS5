@@ -31,14 +31,21 @@ supported games, configuration, network play and its community), see
 [Supermodel's own repository](https://github.com/trzy/Supermodel). Its full manual is also here in
 [Docs/README.txt](Docs/README.txt).
 
-## What the PS5 port adds
+## Features
 
 - **Vulkan on the PS5**: drawing goes through RADV (Mihawk-99's PS5 port of Mesa's AMD driver). Model 3 uses
   tattoohanz's Vulkan renderer, and Model 1 and Model 2 are drawn on the GPU too. Output is 120 Hz with VRR, paced to
   the boards' own 57.524 Hz.
+- **Model 3, Model 2, Model 1 and System 32 games**, with Multi 32 games on both screens or the left one alone.
 - **A game shelf instead of a ROM list**: [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5)'s
   interface is built into the app. It shows one entry per game, with its ROM sets in a version menu, title screens,
-  details, themes, settings and translations.
+  details, settings and translations.
+- **Themes**: Model 3, the app's own synthwave sunset after Supermodel's logo, plus Real3D, Neon Arcade, Sunset,
+  Midnight (true black for OLED screens) and Silver. Your own themes can go in `/data/supermodel/themes/`.
+- **Where games can be**: `/data/supermodel/roms/`, folders of your own by full path, on the console or a USB drive
+  (Settings > System > Games folders), and NFS shares on your network (Settings > System > NFS shares).
+- **Drives**: Settings > About > Drives lists the console's storage, the extended storage and USB drives with their
+  free space and games. The app unlocks storage access by itself at start, through etaHEN or the bundled Lapy helper.
 - **Speed**:
   - System 32 mixes its picture on the CPU, about 4x faster in Rad Mobile; Dark Edge and Air Rescue also benefit.
   - Model 2's geometry chip skips idle waits and its sound runs on its own core, so Last Bronx runs at full speed.
@@ -50,11 +57,23 @@ supported games, configuration, network play and its community), see
   - Light guns are aimed with the motion sensor, with crosshairs and calibration tips.
   - Force feedback uses the controller's motors, and R1/L1 shift 4-speed gearboxes in sequence.
   - Twin-stick games such as Virtual-On have stick macros, and up to 4 players are supported.
-- **Game menu** (hold L3 + R3): save states, insert coin, buttons, screenshots (usable as shelf art), settings and quit
-  to shelf.
+- **Game menu** (hold L3 + R3): save states, insert coin, buttons, screens (Multi 32), screenshot, settings, reset and
+  quit to shelf. Reset and Quit to shelf ask first: press X to go ahead, so a stray press loses nothing.
+- **Screenshots**: the game menu's Screenshot keeps the game's picture as its title screen on the shelf, as its picture
+  in Details, or as a file in `/data/supermodel/screenshots/`.
+- **Button help**: as each game starts, its buttons show at the bottom left for a few seconds (or not at all:
+  Settings > Controls > Game menu > Help when a game starts).
 - **NVRAM settings**: Region (USA by default), Standalone cabinet and Uncensored mode, applied right away or as each
   game starts.
 - **Games from an NFS share**, listed beside the console's own. A parent set brings its clones with it.
+
+## What you need
+
+- **A jailbroken PS5** with [etaHEN](https://github.com/etaHEN/etaHEN) or kstuff loaded.
+- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)**, loaded at every boot: it puts Supermodel on the
+  home screen from `/data/homebrew/PPSA99033/`.
+- **An FTP client**, such as etaHEN's FTP server on port 2121 with FileZilla.
+- **Your own ROM sets**, the ones Supermodel supports (MAME's sets of the same names).
 
 ## Installing
 
@@ -143,5 +162,6 @@ Matthew Daniels, Miguel Angel Horna, Morten Shearman Kirkegaard, Olivier Galiber
 Robbbert, Samuel Neves, smf and Ville Linde. Their code was made available under the BSD 3-Clause License, and the full
 notice is in the Acknowledgments section of [Docs/README.txt](Docs/README.txt).
 
-The PS5 port uses RADV (Mesa, ported to the PS5 by Mihawk-99), tattoohanz's Vulkan renderer for Supermodel, and
-StubStation-PS5's interface.
+The PS5 port uses RADV (Mesa, ported to the PS5 by Mihawk-99), tattoohanz's Vulkan renderer for Supermodel,
+StubStation-PS5's interface (after [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex), and the
+Lapy helper (MIT) for unlocking storage. The PS5 port is by JJBurtenshaw.
