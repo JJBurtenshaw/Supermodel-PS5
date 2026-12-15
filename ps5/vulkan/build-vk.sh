@@ -234,6 +234,15 @@ PY
     [[ -f $repo/ps5/sce_sys/$pic ]] && cp "$repo/ps5/sce_sys/$pic" "$app/sce_sys/$pic"
   done
   cp "$station/runtime/libc.prx" "$app/sce_module/libc.prx"
+  # The Lapy helper for this title (StubStation's tools/build-lapy-helper.py), which the shelf's unlock asks for
+  # when no HEN answers: without the unlock the sandbox hides the drives' space (About > Drives) and the USB drives.
+  if [[ $target == emulator ]]; then
+    helper="$out/lapy-helper/$title"
+    python3 "$station/tools/build-lapy-helper.py" "$title" "$helper"
+    cp "$helper/lapy.elf" "$helper/lapy-manifest.json" "$app/"
+    mkdir -p "$app/licenses"
+    cp "$helper/Lapy-MIT.txt" "$app/licenses/Lapy-MIT.txt"
+  fi
   # Every import's GOT slot, for the title to report those the console leaves
   # empty. The first line places a marker variable, from which the title finds
   # where it was loaded.

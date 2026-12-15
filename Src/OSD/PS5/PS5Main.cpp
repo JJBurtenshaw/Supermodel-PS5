@@ -105,6 +105,10 @@ static void InstallCrashReport()
 
 extern "C" int sceSystemServiceLoadExec(const char *path, char *const *args);
 extern "C" int sceSystemServiceHideSplashScreen(void);
+#ifdef SUPERMODEL_PS5_VULKAN
+// StubStation's shelf (station.o, StubStation-PS5's src/embed.h); weak: absent from a build without the shelf
+extern "C" bool station_embedded_unlock(char *error, size_t size) __attribute__((weak));
+#endif
 
 // Boot breadcrumbs: raw, unbuffered writes that work before stdio, static
 // constructors or our own logging are set up. Each step is numbered and
@@ -517,6 +521,17 @@ int main(int, char **)
     printf("[ps5] folders: %s\n", n.c_str());
   PS5Crumb("console log opened");
 #ifdef SUPERMODEL_PS5_VULKAN
+  // Before any thread starts: the unlock the standalone Station apps ask for
+  // (a loaded HEN, then the Lapy helper beside eboot.bin). The sandbox
+  // refuses fstatfs, so without it the shelf's About > Drives reads nothing
+  // and the extended and USB drives aren't found. Sandboxed as before when
+  // nothing answers.
+  if (station_embedded_unlock)
+  {
+    char why[256] = {};
+    const bool unlocked = station_embedded_unlock(why, sizeof(why));
+    printf("[ps5] storage: %s%s%s\n", unlocked ? "unlocked" : "sandboxed", unlocked ? "" : ": ", unlocked ? "" : why);
+  }
   InstallCrashReport();
   s_stepsToConsole = true;
 #endif
