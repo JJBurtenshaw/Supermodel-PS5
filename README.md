@@ -36,7 +36,7 @@ supported games, configuration, network play and its community), see
 - **Vulkan on the PS5**: drawing goes through RADV (Mihawk-99's PS5 port of Mesa's AMD driver). Model 3 uses
   tattoohanz's Vulkan renderer, and Model 1 and Model 2 are drawn on the GPU too. Output is 120 Hz with VRR, paced to
   the boards' own 57.524 Hz.
-- **Model 3, Model 2, Model 1 and System 32 games**, with Multi 32 games on both screens or the left one alone.
+- **Model 3, Model 2, Model 1 and System 32 games**, with the two-screen games (Multi 32, F1 Exhaust Note, Air Rescue) on the left screen, or both from the in-game menu.
 - **A game shelf instead of a ROM list**: [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5)'s
   interface is built into the app. It shows one entry per game, with its ROM sets in a version menu, title screens,
   details, settings and translations.

@@ -1565,6 +1565,16 @@ static IRender3D *CreateRender3D(IEmulator *Emu)
   return new New3D::CNew3D(s_runtime_config, Emu->GetGame().name);
 }
 
+#ifdef SUPERMODEL_PS5_VULKAN
+// The games on two screens side by side: the System Multi 32's, and the two
+// System 32 boards of F1 Exhaust Note and Air Rescue (one screen each)
+static bool TwoScreenGame(const Game &game)
+{
+  auto is = [&game](const char *name) { return game.name == name || game.parent == name; };
+  return game.stepping == Game::Stepping::SYSTEM32_MULTI || is("f1en") || game.name.rfind("arescue", 0) == 0 || is("arescue");
+}
+#endif
+
 #ifdef SUPERMODEL_DEBUGGER
 int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Inputs, COutputs *Outputs, std::shared_ptr<Debugger::CDebugger> Debugger)
 {
@@ -1611,9 +1621,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     ErrorLog("%s: the Real3D PRO-1000 isn't on the Vulkan build yet; play it with the OpenGL build (Supermodel PS5).", game.title.c_str());
     return 1;
   }
-  // Multi 32: both screens unless the in-game menu's Screens chose the left one
-  PS5VkVideo::SetMulti32LeftOnly(game.stepping == Game::Stepping::SYSTEM32_MULTI &&
-                                 PS5Ini::GetGlobal(s_configFilePath, "Multi32Screens") == "left");
+  // A game on two screens (the Multi 32's, and the dual-board F1 Exhaust Note
+  // and Air Rescue): the left screen alone unless the in-game menu's Screens
+  // chose both
+  const bool twoScreens = TwoScreenGame(game);
+  PS5VkVideo::SetMulti32LeftOnly(twoScreens && PS5Ini::GetGlobal(s_configFilePath, "Multi32Screens") != "both");
 #endif
   // Initialize and load ROMs
   if (Result::OKAY != Emu->Init(game, *rom_set))
@@ -2059,13 +2071,13 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           host.gameW = int(uint64_t(xRes) * host.width / totalXRes);
           host.gameH = int(uint64_t(yRes) * host.height / totalYRes);
         }
-        if (game.stepping == Game::Stepping::SYSTEM32_MULTI)
+        if (twoScreens)
         {
           host.screens = PS5VkVideo::Multi32LeftOnly() ? 1 : 2;
           host.screensSet = [](bool both, void *) {
             PS5VkVideo::SetMulti32LeftOnly(!both);
             PS5Ini::SetGlobal(s_configFilePath, { { "Multi32Screens", both ? "both" : "left" } });
-            printf("[ps5] Multi 32: %s\n", both ? "both screens" : "the left screen");
+            printf("[ps5] two screens: %s\n", both ? "both" : "the left one");
           };
         }
         ButtonsHost buttons;

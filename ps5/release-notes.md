@@ -3,7 +3,7 @@
 The first release of Supermodel for jailbroken PS5 consoles, drawn with Vulkan and opening on a shelf of the games'
 title screens.
 
-- **Model 3, Model 2, Model 1 and System 32 games**, Multi 32 with both screens or the left one alone
+- **Model 3, Model 2, Model 1 and System 32 games**, the two-screen games (Multi 32, F1 Exhaust Note, Air Rescue) on the left screen, or both from the in-game menu
 - **Vulkan on the PS5** through RADV: 120 Hz output with VRR, paced to the boards' own 57.524 Hz
 - **A game shelf** after StubStation-PS5's: one entry per game with its ROM sets in a version menu, title screens,
   details, themes, settings and translations
