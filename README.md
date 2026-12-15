@@ -196,6 +196,7 @@ To publish a release, put the version in `ps5/VERSION` and its notes at the top 
 ## Legal
 
 Supermodel is copyright 2003-2026 The Supermodel Team and distributed under the
-[GNU General Public License](Docs/LICENSE.txt); this port is under the same license. No game is included: use ROM sets
+GNU General Public License, version 3 ([Docs/LICENSE.txt](Docs/LICENSE.txt)); this port is under the same license,
+GPL-3.0 (see [LICENSE](LICENSE)). No game is included: use ROM sets
 of your own. It is not affiliated with Sega or Sony. Sega, Model 3 and the games' names are trademarks of Sega;
 PlayStation and PS5 are trademarks of Sony Interactive Entertainment.
