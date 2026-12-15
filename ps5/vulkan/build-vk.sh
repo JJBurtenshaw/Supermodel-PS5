@@ -18,7 +18,7 @@
 #     bash tools/build-host-tools.sh && bash tools/rebuild-libc.sh
 #   On the build machine: clang-18, lld-18, llvm-18 tools, libclang-rt-18-dev,
 #   ninja, python3, zstd.
-# Output: build-vk/<target>/delivery/supermodel-ps5-<VERSION>.zip (one
+# Output: build-vk/<target>/delivery/Supermodel-PS5-v<VERSION>.zip (one
 # folder per package).
 set -Eeuo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -212,10 +212,14 @@ while read -r title attribute3 name; do
   app=$dist/$title
   mkdir -p "$app/sce_sys" "$app/sce_module"
   "$tool" self --sign --in "$out/eboot.elf" --out "$app/eboot.bin" --magic 0x1D3D154F
-  python3 -I - "$repo/ps5/vulkan/param.json" "$app/sce_sys/param.json" "$title" "$attribute3" "$name" <<'PY'
-import json, sys
-src, dst, title, attribute3, name = sys.argv[1:6]
+  python3 -I - "$repo/ps5/vulkan/param.json" "$app/sce_sys/param.json" "$title" "$attribute3" "$name" "$version" <<'PY'
+import json, re, sys
+src, dst, title, attribute3, name, version = sys.argv[1:7]
 p = json.load(open(src))
+# the version the console shows (and an update is compared by): X.Y.Z as XX.YYY.ZZZ, 1.2.0 -> 01.002.000
+m = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+if m:
+    p["contentVersion"] = "%02d.%03d.%03d" % tuple(int(x) for x in m.groups())
 p["titleId"] = title
 p["conceptId"] = title[4:]
 p["contentId"] = f"IV0000-{title}_00-SUPERMODELVK0000"
@@ -230,6 +234,15 @@ PY
     [[ -f $repo/ps5/sce_sys/$pic ]] && cp "$repo/ps5/sce_sys/$pic" "$app/sce_sys/$pic"
   done
   cp "$station/runtime/libc.prx" "$app/sce_module/libc.prx"
+  # The Lapy helper for this title (StubStation's tools/build-lapy-helper.py), which the shelf's unlock asks for
+  # when no HEN answers: without the unlock the sandbox hides the drives' space (About > Drives) and the USB drives.
+  if [[ $target == emulator ]]; then
+    helper="$out/lapy-helper/$title"
+    python3 "$station/tools/build-lapy-helper.py" "$title" "$helper"
+    cp "$helper/lapy.elf" "$helper/lapy-manifest.json" "$app/"
+    mkdir -p "$app/licenses"
+    cp "$helper/Lapy-MIT.txt" "$app/licenses/Lapy-MIT.txt"
+  fi
   # Every import's GOT slot, for the title to report those the console leaves
   # empty. The first line places a marker variable, from which the title finds
   # where it was loaded.
@@ -251,6 +264,9 @@ PY
     # the wide Supermodel logo (Jonathan's), for the shelf's opening splash
     cp "$repo/ps5/sce_sys/logo.png" "$app/assets/station/logo.png"
     cp "$repo/ps5/sce_sys/splash_bg.jpg" "$app/assets/station/splash_bg.jpg"
+    # the Model 3 theme's wallpaper (ps5/tools/make-shelf-wallpaper.py) and font (Kanit, SIL Open Font License)
+    cp "$repo/ps5/sce_sys/shelf_bg.jpg" "$app/assets/station/shelf_bg.jpg"
+    cp "$repo"/ps5/assets/fonts/* "$app/assets/station/fonts/"
     cp "$station/LICENSE" "$app/licenses/LICENSE-StubStation.txt"
     cp "$station/systems/stub/THIRD-PARTY.txt" "$app/licenses/THIRD-PARTY-StubStation.txt"
     echo "$version (Vulkan)" > "$app/assets/ps5-version.txt"
@@ -268,7 +284,7 @@ mkdir -p "$out/symbols"
 cp "$out/llvm-pie.elf" "$out/symbols/supermodel-vk-$version.elf"
 
 mkdir -p "$out/delivery"
-zip=$out/delivery/supermodel-ps5-$version.zip
+zip=$out/delivery/Supermodel-PS5-v$version.zip # named as the Station apps' release zips
 rm -f "$zip"
 (cd "$dist" && python3 -I -m zipfile -c "$zip" */)
 (cd "$out/delivery" && sha256sum "$(basename "$zip")" > "$(basename "$zip").sha256")
