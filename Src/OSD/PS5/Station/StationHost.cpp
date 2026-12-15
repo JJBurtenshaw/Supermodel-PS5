@@ -911,7 +911,13 @@ namespace PS5Station
       // on one of the shelf's NFS shares: copied for this game only into a
       // folder of its own (removed as the shelf next opens: nothing of the
       // share's is kept on the console), through the shelf's own NFS client,
-      // with the parent set beside it (clones)
+      // with the parent set beside it (clones). Its progress screen in the
+      // shelf's look (its theme's font and colours), as the messages over the
+      // game are, not the menu's own
+      {
+        const Look look = GetLook();
+        PS5Menu::SetLook(look.fontRegular, look.pill, look.text, look.focus);
+      }
       const std::string tempDir = NfsCopyDir();
       mkdir(tempDir.c_str(), 0777);
       const std::string dir = rom->substr(0, rom->find_last_of('/'));
