@@ -89,7 +89,9 @@ namespace PS5Station
   // the shelf shows it while a game starts) over the picked game's title
   // screen: heading over the game's name, a bar (progress 0 to 1, < 0 not
   // known), a line with a turning spinner, a warning and a hint ("" for
-  // none). False when the shelf has none (an older StubStation): nothing drawn.
+  // none). moving: drawn again each frame (with the spinner); false for a
+  // last frame before this thread stays busy (no spinner, nothing moving).
+  // False when the shelf has none (an older StubStation): nothing drawn.
   bool ShowLoading(const std::string &heading, float progress, const std::string &line, const std::string &warning,
-                   const std::string &hint);
+                   const std::string &hint, bool moving);
 }
