@@ -87,6 +87,8 @@ extern "C"
     int screens;
     void (*screens_set)(bool both, void *user);
     int (*button_choices)(int index, void *user);
+    bool test_menu;
+    void (*test_menu_set)(bool on, void *user);
   } EmbedMenu;
   enum
   {
@@ -172,7 +174,7 @@ namespace
     { "Display", "Timing", "Frame rate", "The arcade's own 57.524 Hz, or 60 Hz. Used from the next game start.", "RefreshRate", Kind::FrameRate, FRAME_RATES, 2, 0 },
     { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
     { "Display", nullptr, "Show frame rate", "The frame rate in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
-    { "Controls", "Game menu", "Help when a game starts", "The buttons, shown at the bottom left as each game starts: L3 + R3 held for the menu, the touchpad for a coin, Options for Start, D-pad up held for the test menu. How long it stays, or Off.", "GameHelpTime", Kind::HelpTime, HELP_TIMES, N(HELP_TIMES), 0 },
+    { "Controls", "Game menu", "Help when a game starts", "The buttons, shown at the bottom left as each game starts: L3 + R3 held for the menu, the touchpad for a coin, Options for Start, and D-pad up and down for Test and Service when Enable Test Menu is on. How long it stays, or Off.", "GameHelpTime", Kind::HelpTime, HELP_TIMES, N(HELP_TIMES), 0 },
     { "Controls", "NVRAM", "Region", "The country set in the games that keep it in their NVRAM (Model 3: Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others). A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
     { "Controls", nullptr, "Standalone cabinet", "The games that keep a link setting (Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Spikeout, Harley-Davidson, Ski Champ, Dirt Devils, Virtual On 2) set to run on their own, not linked to other cabinets. Off: each game keeps its own.", "NvramStandalone", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", nullptr, "Drink", "Virtua Fighter 2 and 3's DRINK set to OK (Shun Di's drinking, NG outside Japan). Off: each game keeps its own.", "NvramDrink", Kind::Bool, OFF_ON, 2, 0 },
@@ -1059,6 +1061,8 @@ namespace PS5Station
     m.screens = host.screens;
     m.screens_set = host.screensSet;
     m.button_choices = host.buttonChoices;
+    m.test_menu = host.testMenu;
+    m.test_menu_set = host.testMenuSet;
     s_settingsChanged = false;
     const int r = station_embedded_menu(&m);
     out.action = r == EMBED_MENU_QUIT ? MenuAction::Quit
