@@ -446,11 +446,7 @@ namespace
     FocusHere(&s_focusFirst);
     if (Row("Resume"))
       PS5Menu::Close();
-    if (Row("Insert coin"))
-    {
-      s_action = PS5Menu::Action::InsertCoin;
-      PS5Menu::Close();
-    }
+    // (no Insert coin: the touchpad puts a coin in)
     if (Row("Test menu"))
     {
       s_action = PS5Menu::Action::TestButton;
