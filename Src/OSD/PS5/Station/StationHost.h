@@ -84,4 +84,12 @@ namespace PS5Station
     uint32_t pill = 0xf0202430, text = 0xffffffff, focus = 0xff4da3ff;
   };
   Look GetLook();
+
+  // One frame of the arcade Stations' loading screen (LindberghStation's, as
+  // the shelf shows it while a game starts) over the picked game's title
+  // screen: heading over the game's name, a bar (progress 0 to 1, < 0 not
+  // known), a line with a turning spinner, a warning and a hint ("" for
+  // none). False when the shelf has none (an older StubStation): nothing drawn.
+  bool ShowLoading(const std::string &heading, float progress, const std::string &line, const std::string &warning,
+                   const std::string &hint);
 }
