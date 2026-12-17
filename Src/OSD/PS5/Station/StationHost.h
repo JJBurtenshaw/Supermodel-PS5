@@ -61,6 +61,11 @@ namespace PS5Station
     // both; screensSet changes it (both true: the two)
     int screens = 0;
     void (*screensSet)(bool both, void *user) = nullptr;
+    // Enable Test Menu, kept for the game (off at first): on, D-pad up presses
+    // the board's Test button and D-pad down its Service button, once a press;
+    // testMenuSet changes it (none: the menu doesn't offer it)
+    bool testMenu = false;
+    void (*testMenuSet)(bool on, void *user) = nullptr;
   };
   enum class MenuAction { Resume, Quit, Coin, Test };
   struct MenuResult

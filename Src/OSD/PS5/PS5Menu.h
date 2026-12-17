@@ -125,8 +125,9 @@ namespace PS5Menu
   // font (a .ttf path) and its colours (0xAARRGGBB)
   void Notify(const std::string &text);
   // The buttons' help as a game starts (Settings > Controls > Help when a game starts): its lines in a panel at the
-  // bottom left for `seconds`, fading out; 0 shows none
-  void ShowGameHelp(float seconds);
+  // bottom left for `seconds`, fading out; 0 shows none. testMenu: the
+  // game's Enable Test Menu is on (D-pad up Test, D-pad down Service shown)
+  void ShowGameHelp(float seconds, bool testMenu = false);
   // A tip over the game (the gun calibration of a gun game, GunTips.h): its
   // title and lines in a panel in the middle, until Cross is pressed or a
   // minute has gone by

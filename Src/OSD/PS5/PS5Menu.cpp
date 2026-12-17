@@ -76,6 +76,7 @@ namespace
   std::string s_toast;
   uint32_t s_toastStart = 0, s_toastUntil = 0;
   uint32_t s_helpStart = 0, s_helpUntil = 0;   // ShowGameHelp
+  bool s_helpTestMenu = false;                   // (with the D-pad's Test and Service)
   std::string s_tipTitle;                        // ShowTip
   std::vector<std::string> s_tipLines;
   uint32_t s_tipStart = 0, s_tipUntil = 0;
@@ -450,7 +451,7 @@ namespace
       s_action = PS5Menu::Action::InsertCoin;
       PS5Menu::Close();
     }
-    if (Row("Test menu (D-pad down: move, Cross: select)"))
+    if (Row("Test menu"))
     {
       s_action = PS5Menu::Action::TestButton;
       PS5Menu::Close();
@@ -2313,8 +2314,9 @@ void PS5Menu::Notify(const std::string &text)
   s_toastUntil = s_toastStart + 3000;
 }
 
-void PS5Menu::ShowGameHelp(float seconds)
+void PS5Menu::ShowGameHelp(float seconds, bool testMenu)
 {
+  s_helpTestMenu = testMenu;
   s_helpStart = SDL_GetTicks();
   s_helpUntil = seconds > 0 ? s_helpStart + (uint32_t)(seconds * 1000.0f) : 0;
 }
@@ -2367,17 +2369,18 @@ void PS5Menu::DrawGameOverlay(const Crosshair c[2], float vx, float vy, float vw
   if (help)
   {
     // the buttons' help as the game starts: a panel at the bottom left, fading in and out
+    // (the D-pad's Test and Service with Enable Test Menu on for the game)
     static const char *const lines[][2] = { { "L3 + R3 (hold)", "Menu" }, { "Touchpad", "Insert coin" }, { "Options", "Start" },
-                                                     { "D-pad up (hold)", "Test menu" } };
-    const int N_LINES = int(sizeof(lines) / sizeof(lines[0]));
+                                                     { "D-pad up", "Test menu" }, { "D-pad down", "Service" } };
+    const int N_LINES = s_helpTestMenu ? 5 : 3;
     const float shown = (now - s_helpStart) / 1000.0f, left = (s_helpUntil - now) / 1000.0f;
     const float a = left < 0.4f ? left / 0.4f : shown < 0.25f ? shown / 0.25f : 1.0f;
     const float size = 26.0f * scale, line = 40.0f * scale, pad = 24.0f * scale;
     float keyW = 0, nameW = 0;
-    for (auto &l : lines)
+    for (int i = 0; i < N_LINES; i++)
     {
-      keyW = std::max(keyW, font->CalcTextSizeA(size, FLT_MAX, 0.0f, l[0]).x);
-      nameW = std::max(nameW, font->CalcTextSizeA(size, FLT_MAX, 0.0f, l[1]).x);
+      keyW = std::max(keyW, font->CalcTextSizeA(size, FLT_MAX, 0.0f, lines[i][0]).x);
+      nameW = std::max(nameW, font->CalcTextSizeA(size, FLT_MAX, 0.0f, lines[i][1]).x);
     }
     const float gap = 28.0f * scale, w = pad * 2 + keyW + gap + nameW, h = pad * 2 + line * N_LINES - (line - size);
     const float x = 48.0f * scale, y = io.DisplaySize.y - 48.0f * scale - h;

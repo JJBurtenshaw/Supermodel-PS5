@@ -1038,23 +1038,30 @@ static CInputs *videoInputs = NULL;
 #ifdef SUPERMODEL_PS5_MENU
 static const Game *s_menuGame = nullptr;   // the running game, for the menu's title
 static bool s_ps5ChangeGame = false;       // Supermodel() returned for "Change game"
-static bool s_ps5TestControls = false;
-// Whether a controller has a button held or a trigger pulled
-static bool PS5AnyPadInput()
+// Enable Test Menu (the in-game menu), off at first and kept for each game in
+// Config/TestMenu.ini ("Enabled = 1" in the game's section): on, a press of
+// D-pad up presses the board's Test button and a press of D-pad down its
+// Service button; off, the D-pad presses neither
+static bool s_ps5TestMenu = false;
+static uint32_t s_ps5TestMenuShown = 0;    // when it came on: its hint shows for 5 s
+static std::string TestMenuPath()
 {
-  for (int j = 0; j < SDL_NumJoysticks(); j++)
-  {
-    SDL_GameController *gc = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));
-    if (!gc)
-      continue;
-    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
-      if (SDL_GameControllerGetButton(gc, SDL_GameControllerButton(b)))
-        return true;
-    if (SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8000 || SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 8000)
-      return true;
-  }
+  return Util::Format() << FileSystemPath::GetPath(FileSystemPath::Config) << "TestMenu.ini";
+}
+static bool TestMenuOn(const Game &game)
+{
+  for (auto &kv : PS5Ini::GetSection(TestMenuPath(), game.name))
+    if (kv.first == "Enabled")
+      return kv.second.find('1') != std::string::npos;
   return false;
-}     // in a test menu: D-pad down is Service (D-pad up held is Test)
+}
+static void TestMenuSet(const Game &game, bool on)
+{
+  s_ps5TestMenu = on;
+  s_ps5TestMenuShown = on ? (SDL_GetTicks() ? SDL_GetTicks() : 1) : 0;
+  PS5Ini::SetSection(TestMenuPath(), game.name, { { "Enabled", on ? "1" : "0" } });
+  printf("[ps5-pad] %s: Enable Test Menu %s\n", game.name.c_str(), on ? "on (D-pad up: Test, D-pad down: Service)" : "off");
+}
 #ifdef SUPERMODEL_PS5_VULKAN
 static bool s_ps5FromShelf = false;        // games are picked on StubStation's shelf ("Launch SS")
 
@@ -1377,14 +1384,9 @@ static void PS5VkGameOverlay()
     PS5VkVideo::GameFrames f = PS5VkVideo::TakeGameFrames();
     snprintf(corner, sizeof(corner), "%.1f fps", f.fps);
   }
-  // the test menu's buttons, for 5 s after they come on
-  static bool testShown = false;
-  static std::chrono::steady_clock::time_point testSince;
-  if (s_ps5TestControls && !testShown)
-    testSince = std::chrono::steady_clock::now();
-  testShown = s_ps5TestControls;
-  if (s_ps5TestControls && std::chrono::steady_clock::now() - testSince < std::chrono::seconds(5))
-    snprintf(corner, sizeof(corner), "Test menu: D-pad down moves, hold D-pad up 1 s to select.");
+  // Enable Test Menu's buttons, for 5 s after it comes on (or the game starts with it)
+  if (s_ps5TestMenu && s_ps5TestMenuShown && SDL_GetTicks() - s_ps5TestMenuShown < 5000)
+    snprintf(corner, sizeof(corner), "Test menu on: D-pad up is Test, D-pad down is Service.");
   unsigned crosshairs = videoInputs ? (s_runtime_config["Crosshairs"].ValueAs<unsigned>() & 3) : 0;
   CInputs *in = videoInputs;
   PS5Menu::Crosshair c[2];
@@ -1711,6 +1713,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   unsigned coinFrames = 0;
   int coinPlayer = 0;   // whose coin: the touchpad's pad (players 2-4 where the cabinet has them)
   unsigned testFrames = 0;
+  unsigned serviceFrames = 0;
   unsigned screenshotFrames = 0;
 #ifdef SUPERMODEL_PS5_VULKAN
   int stationMenuWait = 0;   // L3+R3: frames drawn since the picture under the Station's menu was asked for
@@ -1763,7 +1766,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   };
   s_menuGame = &game;
   s_ps5ChangeGame = false;
-  s_ps5TestControls = false;
+  s_ps5TestMenu = TestMenuOn(game);
+  s_ps5TestMenuShown = 0;
+  printf("[ps5-pad] %s: Enable Test Menu %s\n", game.name.c_str(), s_ps5TestMenu ? "on" : "off");
   PS5Menu::Close();
 #endif
 
@@ -1794,7 +1799,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   // Emulate!
 #ifdef SUPERMODEL_PS5_VULKAN
   PS5VkVideo::BeginGameFrames(game.name.c_str(), double(s_runtime_config["RefreshRate"].ValueAs<float>()));
-  PS5Menu::ShowGameHelp(float(s_runtime_config["GameHelpTime"].ValueAs<int>()));   // 0: off
+  PS5Menu::ShowGameHelp(float(s_runtime_config["GameHelpTime"].ValueAs<int>()), s_ps5TestMenu);   // 0: off
   // A gun game with a calibration in its test menu: how to use it, the first
   // time it starts (GunTips.h; GunTipsShown lists the games it was shown for)
   if (const PS5GunTips::Tip *tip = PS5GunTips::Find(game.name, game.parent))
@@ -1896,7 +1901,6 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       break;
     case PS5Menu::Action::TestButton:
       testFrames = 8;
-      s_ps5TestControls = true;
       break;
     case PS5Menu::Action::Screenshot:
       screenshotFrames = 3;   // once the menu is off the picture
@@ -1953,50 +1957,26 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         coinPlayer = pad <= PS5GameButtons::Players(game.name, game.parent) ? pad - 1 : 0;
       }
     }
-    // The board's Test button: D-pad up held a second (once a hold). It
-    // turns on the test menu's controls too, where D-pad down is Service (the
-    // next item); they go off after 20 s without D-pad up or down
-    if (!paused)
+    // Enable Test Menu on for the game: a press of D-pad up is the board's
+    // Test button and a press of D-pad down its Service button (each held for
+    // a few frames of play); off, the D-pad presses neither
     {
-      const bool gunGame = (game.inputs & (Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2)) != 0;
-      static uint32_t s_upSince = 0, s_testUsed = 0;
-      static bool s_upFired = false;
-      const uint32_t now = SDL_GetTicks();
+      static bool s_upWas = false, s_downWas = false;
+      // (read while paused too: one held as the menu closes isn't a press)
       const bool up = PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_DPAD_UP);
       const bool down = PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
-      if (up)
+      if (s_ps5TestMenu && !paused && up && !s_upWas)
       {
-        if (!s_upSince)
-          s_upSince = now ? now : 1;
-        if (!s_upFired && now - s_upSince >= 1000)
-        {
-          s_upFired = true;
-          testFrames = 8;
-          if (!s_ps5TestControls)
-            printf("[ps5-pad] test controls on\n");
-          s_ps5TestControls = true;
-        }
+        testFrames = 8;
+        printf("[ps5-pad] D-pad up: Test\n");
       }
-      else
+      if (s_ps5TestMenu && !paused && down && !s_downWas)
       {
-        s_upSince = 0;
-        s_upFired = false;
+        serviceFrames = 8;
+        printf("[ps5-pad] D-pad down: Service\n");
       }
-      if (s_ps5TestControls)
-      {
-        // In the gun games, whose play doesn't use the D-pad, the trigger and
-        // the other buttons keep them on too: a gun calibration is aimed and
-        // shot for longer than 20 s, after which D-pad down did nothing
-        if (up || down || (gunGame && PS5AnyPadInput()))
-          s_testUsed = now;
-        if (down)
-          Inputs->service[0]->value = 1;
-        if (now - s_testUsed > 20000)
-        {
-          s_ps5TestControls = false;
-          printf("[ps5-pad] test controls off\n");
-        }
-      }
+      s_upWas = up;
+      s_downWas = down;
     }
     // "Insert coin": coin 1 held for a few frames of play
     if (coinFrames && !paused)
@@ -2010,6 +1990,12 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     {
       Inputs->test[0]->value = 1;
       testFrames--;
+    }
+    // the Service button the same way (D-pad down, Enable Test Menu)
+    if (serviceFrames && !paused)
+    {
+      Inputs->service[0]->value = 1;
+      serviceFrames--;
     }
     if (screenshotFrames && !paused && --screenshotFrames == 0)
     {
@@ -2047,7 +2033,9 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         if (!grabbed)
           printf("[ps5-menu] the game's picture wasn't kept: the menu shows over black\n");
         host.saveStates = Emu->SupportsSaveStates();
-        host.inTest = s_ps5TestControls;
+        host.inTest = false;   // (the D-pad is Test and Service with Enable Test Menu on)
+        host.testMenu = s_ps5TestMenu;
+        host.testMenuSet = [](bool on, void *user) { TestMenuSet(*((ButtonsHost *)user)->game, on); };
         const float pictureAspect = PS5VkVideo::PictureAspect();
         if (grabbed && PS5Vk::GrabPictureRect(host.gameX, host.gameY, host.gameW, host.gameH))
         {
@@ -2149,6 +2137,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           printf("[ps5-pad] %s: buttons back to the defaults\n", h->game->name.c_str());
         };
         const PS5Station::MenuResult r = PS5Station::Menu(host);
+        if (s_ps5TestMenuShown)
+          s_ps5TestMenuShown = SDL_GetTicks() ? SDL_GetTicks() : 1;   // (its hint from when the game goes on)
         {
           const PS5Station::Look look = PS5Station::GetLook();   // (its theme may have changed there)
           PS5Menu::SetLook(look.fontRegular, look.pill, look.text, look.focus);
@@ -2163,11 +2153,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           coinFrames = 8;
           break;
         case PS5Station::MenuAction::Test:
-          // in the board's test menu, or out of it again
-          s_ps5TestControls = !s_ps5TestControls;
-          if (s_ps5TestControls)
-            testFrames = 8;
-          printf("[ps5-pad] test controls %s\n", s_ps5TestControls ? "on" : "off");
+          testFrames = 8;   // the board's Test button
           break;
         case PS5Station::MenuAction::Resume:
           break;

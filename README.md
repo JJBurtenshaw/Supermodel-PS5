@@ -139,11 +139,14 @@ Each game's buttons are named in Settings > Controls, and can be remapped for ea
 |---|---|
 | Touchpad | insert a coin |
 | Options | Start |
-| D-pad up, held for a second | the board's Test button |
+| D-pad up, with **Enable Test Menu** on | the board's Test button |
+| D-pad down, with **Enable Test Menu** on | the board's Service button |
 | L3 + R3, held | the game menu |
 
-**The game menu**: save states, insert coin, buttons, screens (the two-screen games), screenshot, settings, reset and
-quit to shelf.
+**The game menu**: save states, insert coin, Enable Test Menu, buttons, screens (the two-screen games), screenshot,
+settings, reset and quit to shelf. **Enable Test Menu** is off for every game at first and kept for each game: on, a
+press of D-pad up is the board's Test button and a press of D-pad down its Service button; off, the D-pad presses
+neither.
 
 ## Settings worth knowing
 
