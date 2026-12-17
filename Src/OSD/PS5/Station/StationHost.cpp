@@ -109,7 +109,7 @@ extern "C"
   // the arcade Stations' loading screen (LindberghStation's) for a frame; weak: a shelf from before it has none, and
   // the menu's own progress screen shows instead
   void station_embedded_loading(const char *heading, float progress, const char *line, const char *warning,
-                                const char *hint) __attribute__((weak));
+                                const char *hint, bool moving) __attribute__((weak));
 }
 
 namespace
@@ -1000,7 +1000,7 @@ namespace PS5Station
             snprintf(wait, sizeof(wait), "No data from the share for %u s.", still);
           const float fraction = total ? float(double(done) / double(total)) : -1.0f;
           bool keepGoing;
-          if (PS5Station::ShowLoading("Copying from the NFS share", fraction, line, wait, "{Circle} Stop"))
+          if (PS5Station::ShowLoading("Copying from the NFS share", fraction, line, wait, "{Circle} Stop", true))
           {
             // the shelf's loading screen, as the arcade Stations' NFS copies show it: Circle stops
             SDL_PumpEvents();
@@ -1047,8 +1047,9 @@ namespace PS5Station
       }
       *rom = tempDir + "/" + file;
       printf("[station] %s copied from the share to %s (for this game only)\n", file.c_str(), rom->c_str());
-      // while Supermodel reads the ROMs: the loading screen the launch left, not the copy's last frame
-      ShowLoading("Loading", -1.0f, "Starting the game", "", "");
+      // while Supermodel reads the ROMs: the loading screen the launch left, not the copy's last frame; no spinner, as
+      // the ROMs are read on this thread and it would stand still
+      ShowLoading("Loading", -1.0f, "Starting the game", "", "", false);
     }
     return true;
   }
@@ -1057,11 +1058,11 @@ namespace PS5Station
 namespace PS5Station
 {
   bool ShowLoading(const std::string &heading, float progress, const std::string &line, const std::string &warning,
-                   const std::string &hint)
+                   const std::string &hint, bool moving)
   {
     if (!station_embedded_loading)
       return false;
-    station_embedded_loading(heading.c_str(), progress, line.c_str(), warning.c_str(), hint.c_str());
+    station_embedded_loading(heading.c_str(), progress, line.c_str(), warning.c_str(), hint.c_str(), moving);
     return true;
   }
 }
