@@ -106,6 +106,10 @@ extern "C"
     uint32_t pill, text, focus;
   } EmbedLook;
   void station_embedded_look(EmbedLook *out);
+  // the arcade Stations' loading screen (LindberghStation's) for a frame; weak: a shelf from before it has none, and
+  // the menu's own progress screen shows instead
+  void station_embedded_loading(const char *heading, float progress, const char *line, const char *warning,
+                                const char *hint) __attribute__((weak));
 }
 
 namespace
@@ -991,10 +995,25 @@ namespace PS5Station
                      double(total) / 1048576.0);
           else
             snprintf(line, sizeof(line), "%s: starting", files[i].c_str());
-          std::string text = line;
+          char wait[96] = "";
           if (still >= 5)
-            text += "\nNo data from the share for " + std::to_string(still) + " s. Hold Circle to give up.";
-          if (!PS5Menu::ShowProgress("Copying from the NFS share", text, total ? float(double(done) / double(total)) : -1.0f))
+            snprintf(wait, sizeof(wait), "No data from the share for %u s.", still);
+          const float fraction = total ? float(double(done) / double(total)) : -1.0f;
+          bool keepGoing;
+          if (PS5Station::ShowLoading("Copying from the NFS share", fraction, line, wait, "{Circle} Stop"))
+          {
+            // the shelf's loading screen, as the arcade Stations' NFS copies show it: Circle stops
+            SDL_PumpEvents();
+            keepGoing = !PS5Menu::PadButton(SDL_CONTROLLER_BUTTON_B);
+          }
+          else
+          {
+            std::string text = line;
+            if (still >= 5)
+              text += std::string("\n") + wait + " Hold Circle to give up.";
+            keepGoing = PS5Menu::ShowProgress("Copying from the NFS share", text, fraction);
+          }
+          if (!keepGoing)
           {
             cancelled = true;
             copy->stop = true;
@@ -1028,7 +1047,21 @@ namespace PS5Station
       }
       *rom = tempDir + "/" + file;
       printf("[station] %s copied from the share to %s (for this game only)\n", file.c_str(), rom->c_str());
+      // while Supermodel reads the ROMs: the loading screen the launch left, not the copy's last frame
+      ShowLoading("Loading", -1.0f, "Starting the game", "", "");
     }
+    return true;
+  }
+}
+
+namespace PS5Station
+{
+  bool ShowLoading(const std::string &heading, float progress, const std::string &line, const std::string &warning,
+                   const std::string &hint)
+  {
+    if (!station_embedded_loading)
+      return false;
+    station_embedded_loading(heading.c_str(), progress, line.c_str(), warning.c_str(), hint.c_str());
     return true;
   }
 }
