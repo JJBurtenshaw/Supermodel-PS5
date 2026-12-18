@@ -42,10 +42,11 @@ namespace PS5GameButtons
     { "hpyagu98", "Punch=Swing / Pitch / Throw;Kick=Advance Runners;Guard=Retreat Runners;Escape=" },
     { "airwlkrs", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=" },
     { "rascot2", "Punch=Button 1;Kick=Button 2;Guard=Button 3;Escape=Button 4" },
-    { "motoraid motoraiddx", "Guard=;Escape=" },
-    { "powsled powsledr powsledm", "Punch=Entry;Kick=Call;Guard=;Escape=Cancel Error" },
-    { "segawski", "Punch=Pitch Left;Kick=Pitch Right;Guard=Set;Escape=" },
-    { "topskatr topskatru topskatruo topskatrj", "Punch=Jump Front;Kick=Jump Tail;Guard=;Escape=" },
+    { "motoraid motoraiddx", "Guard=;Escape=;GearShiftUp=;GearShiftDown=" },
+    { "powsled powsledr powsledm", "Punch=Entry;Kick=Call;Guard=;Escape=Cancel Error;GearShiftUp=;GearShiftDown=" },
+    { "segawski", "Punch=Pitch Left;Kick=Pitch Right;Guard=Set;Escape=;AnalogJoyTrigger=;AnalogJoyTrigger2=;AnalogJoyEvent=;AnalogJoyEvent2=" },
+    { "topskatr topskatru topskatruo topskatrj", "Punch=Jump Front;Kick=Jump Tail;Guard=;Escape=;AnalogJoyTrigger=;AnalogJoyTrigger2=;"
+                "AnalogJoyEvent=;AnalogJoyEvent2=" },
     { "daytona daytonase daytona93 daytonas daytonat daytonata daytonam daytonagtx",
       "VR1=View 1 (Red);VR2=View 2 (Blue);VR3=View 3 (Yellow);VR4=View 4 (Green)" },
     { "srallyc srallycb srallycc srallycdx srallycdxa", "VR1=View Change;VR2=;VR3=;VR4=" },
@@ -53,8 +54,8 @@ namespace PS5GameButtons
       "VR1=View 1;VR2=View 2;VR3=;VR4=" },
     { "desert", "VR1=View 1 (Blue);VR2=View 2 (Green);VR3=View 3 (Red);VR4=;GearShiftUp=Shift;GearShiftDown=;"
                 "AnalogJoyTrigger=Machine Gun;AnalogJoyTrigger2=Cannon;AnalogJoyEvent=;AnalogJoyEvent2=" },
-    { "skytargt", "AnalogJoyTrigger=Machine Gun;AnalogJoyTrigger2=Missile;AnalogJoyEvent=;AnalogJoyEvent2=" },
-    { "waverunr", "ViewChange=View;AnalogJoyTrigger=;AnalogJoyTrigger2=;AnalogJoyEvent=;AnalogJoyEvent2=" },
+    { "skytargt", "AnalogJoyTrigger=Machine Gun;AnalogJoyTrigger2=Missile;AnalogJoyEvent=;AnalogJoyEvent2=;ViewChange=View Change" },
+    { "waverunr", "ViewChange=View;AnalogJoyTrigger=;AnalogJoyTrigger2=;AnalogJoyEvent=;AnalogJoyEvent2=;GearShiftUp=;GearShiftDown=" },
 
     // ---- Model 3
     { "fvipers2 fvipers2o", "Escape=" },
@@ -71,8 +72,8 @@ namespace PS5GameButtons
     { "sonic sonicp", "Punch=Button;Kick=;Guard=;Escape=;AnalogJoyTrigger=;AnalogJoyTrigger2=;AnalogJoyEvent=;AnalogJoyEvent2=;"
                       "AnalogJoy2Trigger=;AnalogJoy2Trigger2=" },
     { "arescue arescueu arescuej", "AnalogJoyTrigger=Missile;AnalogJoyTrigger2=Rescue;AnalogJoyEvent=;AnalogJoyEvent2=" },
-    { "radm radmu", "VR1=Light;VR2=Wiper;VR3=;VR4=" },
-    { "scross scrossa scrossu", "VR1=Attack;VR2=Wheelie;VR3=;VR4=" },
+    { "radm radmu", "VR1=Light;VR2=Wiper;VR3=;VR4=;GearShiftUp=;GearShiftDown=" },
+    { "scross scrossa scrossu", "VR1=Attack;VR2=Wheelie;VR3=;VR4=;GearShiftUp=;GearShiftDown=" },
     { "f1lap f1lapt f1lapj", "VR1=Overtake;VR2=;VR3=;VR4=" },
     { "orunners orunnersu orunnersj", "VR1=Music;VR2=Music <<;VR3=Music >>;VR4=" },
   };
