@@ -1,3 +1,20 @@
+## 1.1.0
+
+- **Logitech G29 racing wheel** (its switch on PS4) as player 1's controller in the games driven with a wheel or
+  handlebars: steering, pedals and buttons, the paddles shifting as R1 and L1 do. `Wheel = 0` in
+  `config/Supermodel.ini` turns it off, `WheelRange` sets the lock to lock
+- **Player 2's light gun** on the second DualSense, aimed with its motion sensor as player 1's
+- **Enable Test Menu** in the game menu, off for every game at first: D-pad up presses the board's Test button and
+  D-pad down its Service button
+- **Insert coin** left out of the game menu: the touchpad puts a coin in
+- **Loading screen** while a game is copied from an NFS share and its ROMs load
+- **Players** shown for each game on the shelf
+- **Clear all local covers** also clears the covers and screenshots you picked yourself
+- **Buttons fixed**: Sky Target's view change is on Square (Cross fired a missile and changed the view); Harley-Davidson's
+  music on Triangle and rear brake on Square; Wing War's smoke on L1 and its four views on Square, Triangle, Circle and
+  R1; Star Wars Arcade's button 3 on L1 (L2 is the throttle). The Buttons screen no longer lists buttons a game doesn't
+  read
+
 ## 1.0.0
 
 The first release of Supermodel for jailbroken PS5 consoles, drawn with Vulkan and opening on a shelf of the games'
