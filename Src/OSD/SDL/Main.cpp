@@ -149,6 +149,7 @@ extern "C" { bool g_ps5PerfLog = false; }
 #include "OSD/PS5/Vulkan/VkPresenter.h"
 #include "OSD/PS5/Station/StationHost.h"
 #include "OSD/PS5/PS5Gyro.h"
+#include "OSD/PS5/PS5Wheel.h"
 #endif
 #include "Gui.h"
 
@@ -4067,6 +4068,11 @@ int main(int argc, char **argv)
     exitCode = 1;
     goto Exit;
   }
+
+#ifdef SUPERMODEL_PS5_VULKAN
+  // a Logitech G29, when one is connected, as player 1's pad (PS5Wheel.h)
+  PS5Wheel::Start(s_configFilePath);
+#endif
 
   // Create inputs from input system (configuring them if required)
   PS5_CRUMB("Supermodel main: inputs");

@@ -40,6 +40,7 @@
 #include "Supermodel.h"
 #ifdef SUPERMODEL_PS5_VULKAN
 #include "OSD/PS5/PS5Gyro.h"
+#include "OSD/PS5/PS5Wheel.h"
 #endif
 #include "Inputs/Input.h"
 
@@ -544,6 +545,35 @@ int CSDLInputSystem::GetJoyAxisValue(int joyNum, int axisNum) const
   if (m_useGameController)
   {
     SDL_GameController *gamepad = m_gamepads[joyNum];
+#ifdef SUPERMODEL_PS5_VULKAN
+    // A G29 (PS5Wheel.h) is player 1's pad too: its steering on the left
+    // stick's X while the stick is near the centre, its pedals on L2 and R2
+    // when pressed further than the triggers
+    PS5Wheel::State wheel;
+    if (joyNum == 0 && PS5Wheel::Get(&wheel))
+    {
+      switch (axisNum)
+      {
+        case AXIS_X:
+        {
+          int stick = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTX);
+          return (stick > 8000 || stick < -8000) ? stick : wheel.steer;
+        }
+        case AXIS_Z:
+        {
+          int trigger = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+          return trigger > wheel.brake ? trigger : wheel.brake;
+        }
+        case AXIS_RZ:
+        {
+          int trigger = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+          return trigger > wheel.gas ? trigger : wheel.gas;
+        }
+        default:
+          break;
+      }
+    }
+#endif
     switch (axisNum) {
       case AXIS_X:  return SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTX);
       case AXIS_Y:  return SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTY);
@@ -565,6 +595,13 @@ bool CSDLInputSystem::IsJoyPOVInDir(int joyNum, int povNum, int povDir) const
   if (m_useGameController)
   {
     SDL_GameController *gamepad = m_gamepads[joyNum];
+#ifdef SUPERMODEL_PS5_VULKAN
+    PS5Wheel::State wheel;   // the G29's D-pad, as player 1's
+    if (joyNum == 0 && PS5Wheel::Get(&wheel) &&
+        ((povDir == POV_UP && wheel.up) || (povDir == POV_DOWN && wheel.down) ||
+         (povDir == POV_LEFT && wheel.left) || (povDir == POV_RIGHT && wheel.right)))
+      return true;
+#endif
     switch (povDir)
     {
       case POV_UP:    return SDL_GameControllerGetButton(gamepad, SDL_CONTROLLER_BUTTON_DPAD_UP);
@@ -595,6 +632,11 @@ bool CSDLInputSystem::IsJoyButPressed(int joyNum, int butNum) const
   if (m_useGameController)
   {
     SDL_GameController *gamepad = m_gamepads[joyNum];
+#ifdef SUPERMODEL_PS5_VULKAN
+    PS5Wheel::State wheel;   // the G29's buttons, as player 1's (PS5Wheel.h)
+    if (joyNum == 0 && butNum >= 0 && butNum < 32 && PS5Wheel::Get(&wheel) && (wheel.buttons & (1u << butNum)))
+      return true;
+#endif
     switch (butNum)
     {
       case 0:  return SDL_GameControllerGetButton(gamepad, SDL_CONTROLLER_BUTTON_A);
