@@ -150,9 +150,10 @@ neither.
 
 ### Racing wheel
 
-A **Logitech G29** (its switch on **PS4**) is player 1's controller as well as the DualSense: the steering, the pedals
-and its buttons, the paddles shifting gears as R1 and L1 do. Plug it in and let it finish its calibration spin
-before starting a game. The steering turns 270 degrees lock to lock; change `WheelRange` in `config/Supermodel.ini`
+A **Logitech G29** (its switch on **PS4**) is found by itself in the games driven with a wheel or handlebars, and is
+player 1's controller there as well as the DualSense: the steering, the pedals and its buttons, the paddles shifting
+gears as R1 and L1 do. Other games leave it alone. Plug it in and let it finish its calibration spin before starting a
+game. The steering turns 270 degrees lock to lock; change `WheelRange` in `config/Supermodel.ini`
 for more or less, or set `Wheel = 0` to leave the wheel alone. There is no force feedback on the wheel yet. Don't run
 the WheelPad payload at the same time: it takes the wheel over and shows it as a DualSense instead.
 

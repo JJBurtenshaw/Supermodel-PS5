@@ -7,6 +7,7 @@
 #include "OSD/PS5/PS5Wheel.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -61,7 +62,9 @@ namespace
   constexpr uint32_t BitUp = 0x0010, BitRight = 0x0020, BitDown = 0x0040, BitLeft = 0x0080;
 
   std::mutex s_lock;
+  std::condition_variable s_wake;   // SetActive's changes
   bool s_started = false;
+  bool s_active = false;            // a game that uses the wheel is running
   bool s_connected = false;
   PS5Wheel::State s_state;
 
@@ -135,17 +138,34 @@ namespace
     }
   };
 
+  // Waits until a game uses the wheel (or for the time given, when one
+  // does): false while none does
+  bool WaitActive(std::chrono::milliseconds wait)
+  {
+    std::unique_lock<std::mutex> lock(s_lock);
+    s_wake.wait(lock, [] { return s_active; });
+    s_wake.wait_for(lock, wait, [] { return !s_active; });
+    return s_active;
+  }
+
+  bool Active()
+  {
+    std::lock_guard<std::mutex> guard(s_lock);
+    return s_active;
+  }
+
   void Run()
   {
     bool logged = false;
     for (;;)
     {
-      // looked for every 2 s while there is none
+      WaitActive(std::chrono::milliseconds(0));   // nothing done until a wheel game starts
+      // looked for every 5 s, while such a game runs and there is none
       int h = Open(!logged);
       logged = true;
       if (h < 0)
       {
-        std::this_thread::sleep_for(std::chrono::seconds(2));
+        WaitActive(std::chrono::seconds(5));
         continue;
       }
       Pedal gas, brake;
@@ -156,6 +176,11 @@ namespace
         alignas(16) uint8_t parsed[0x40];
         memset(data, 0, sizeof(data));
         memset(parsed, 0, sizeof(parsed));
+        if (!Active())
+        {
+          printf("[ps5-wheel] the game doesn't use the wheel: let go of\n");
+          break;
+        }
         const int err = scePadReadState(h, data);
         if (err != 0)
         {
@@ -202,7 +227,7 @@ namespace
       }
       Publish(false, PS5Wheel::State {});
       scePadClose(h);
-      std::this_thread::sleep_for(std::chrono::seconds(2));
+      WaitActive(std::chrono::seconds(2));
     }
   }
 }
@@ -229,10 +254,19 @@ void PS5Wheel::Start(const std::string &iniPath)
   std::thread(Run).detach();
 }
 
+void PS5Wheel::SetActive(bool active)
+{
+  {
+    std::lock_guard<std::mutex> guard(s_lock);
+    s_active = active;
+  }
+  s_wake.notify_all();
+}
+
 bool PS5Wheel::Get(State *state)
 {
   std::lock_guard<std::mutex> guard(s_lock);
-  if (!s_connected)
+  if (!s_active || !s_connected)
     return false;
   *state = s_state;
   return true;

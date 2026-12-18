@@ -17,13 +17,19 @@
 
 namespace PS5Wheel
 {
-  // Starts looking for the wheel, on a thread of its own (once; later calls
-  // do nothing). Supermodel.ini's [ Global ] section: Wheel = 0 turns it off;
-  // WheelRange is the steering's lock to lock in degrees (270 by default).
+  // Makes the thread that reads the wheel (once; later calls do nothing). It
+  // waits, doing nothing, until SetActive(true). Supermodel.ini's [ Global ]
+  // section: Wheel = 0 turns it off; WheelRange is the steering's lock to
+  // lock in degrees (270 by default).
   void Start(const std::string &iniPath);
 
+  // true while a game driven with a wheel or handlebars runs: the wheel is
+  // looked for (every 5 s until one is found) and read; false: it is let go
+  // of, and nothing more is done until the next such game.
+  void SetActive(bool active);
+
   // The wheel's latest state, as SDL's game controller gives a pad's: false
-  // while no wheel is connected.
+  // while no wheel is connected, or the game doesn't use one.
   struct State
   {
     int steer;          // -32768 (full left) to 32767
