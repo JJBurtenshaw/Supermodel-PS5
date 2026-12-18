@@ -66,6 +66,7 @@ extern "C"
     char about[240];
     char controls[48];   // its cabinet's controls, English, maybe with a %d (buttons)
     int buttons;
+    int players;         // how many play at once on one cabinet (0 unknown)
   } EmbedGame;
   typedef struct
   {
