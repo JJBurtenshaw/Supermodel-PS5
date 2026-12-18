@@ -3245,6 +3245,16 @@ Util::Config::Node DefaultConfig()
   config.Set<std::string>("InputOffscreen", "KEY_S,JOY1_BUTTON2,MOUSE_RIGHT_BUTTON", "Input", "", "");
 #endif
   config.Set<std::string>("InputAutoTrigger", "0", "Input", "", "");
+#ifdef SUPERMODEL_PS5   // player 2's gun on the second DualSense, as player 1's: R2 or Cross fires, L2 or Circle reloads, the D-pad nudges the aim
+  config.Set<std::string>("InputGunLeft2", "JOY2_POV1_LEFT", "Input", "", "");
+  config.Set<std::string>("InputGunRight2", "JOY2_POV1_RIGHT", "Input", "", "");
+  config.Set<std::string>("InputGunUp2", "JOY2_POV1_UP", "Input", "", "");
+  config.Set<std::string>("InputGunDown2", "JOY2_POV1_DOWN", "Input", "", "");
+  config.Set<std::string>("InputGunX2", "JOY2_XAXIS", "Input", "", "");
+  config.Set<std::string>("InputGunY2", "JOY2_YAXIS", "Input", "", "");
+  config.Set<std::string>("InputTrigger2", "JOY2_RZAXIS_POS,JOY2_BUTTON1", "Input", "", "");
+  config.Set<std::string>("InputOffscreen2", "JOY2_ZAXIS_POS,JOY2_BUTTON2", "Input", "", "");
+#else
   config.Set<std::string>("InputGunLeft2", "NONE", "Input", "", "");
   config.Set<std::string>("InputGunRight2", "NONE", "Input", "", "");
   config.Set<std::string>("InputGunUp2", "NONE", "Input", "", "");
@@ -3253,6 +3263,7 @@ Util::Config::Node DefaultConfig()
   config.Set<std::string>("InputGunY2", "JOY2_YAXIS", "Input", "", "");
   config.Set<std::string>("InputTrigger2", "JOY2_BUTTON1", "Input", "", "");
   config.Set<std::string>("InputOffscreen2", "JOY2_BUTTON2", "Input", "", "");
+#endif
   config.Set<std::string>("InputAutoTrigger2", "0", "Input", "", "");
 
   // Analog guns (Ocean Hunter, LA Machineguns)
@@ -3296,6 +3307,16 @@ Util::Config::Node DefaultConfig()
 #else
   config.Set<std::string>("InputAnalogTriggerRight", "KEY_S,JOY1_BUTTON2,MOUSE_RIGHT_BUTTON", "Input", "", "");
 #endif
+#ifdef SUPERMODEL_PS5   // player 2's gun on the second DualSense, as player 1's (it had no trigger: player 2 couldn't fire)
+  config.Set<std::string>("InputAnalogGunLeft2", "JOY2_POV1_LEFT", "Input", "", "");
+  config.Set<std::string>("InputAnalogGunRight2", "JOY2_POV1_RIGHT", "Input", "", "");
+  config.Set<std::string>("InputAnalogGunUp2", "JOY2_POV1_UP", "Input", "", "");
+  config.Set<std::string>("InputAnalogGunDown2", "JOY2_POV1_DOWN", "Input", "", "");
+  config.Set<std::string>("InputAnalogGunX2", "JOY2_XAXIS", "Input", "", "");
+  config.Set<std::string>("InputAnalogGunY2", "JOY2_YAXIS", "Input", "", "");
+  config.Set<std::string>("InputAnalogTriggerLeft2", "JOY2_RZAXIS_POS,JOY2_BUTTON1", "Input", "", "");
+  config.Set<std::string>("InputAnalogTriggerRight2", "JOY2_ZAXIS_POS,JOY2_BUTTON2", "Input", "", "");
+#else
   config.Set<std::string>("InputAnalogGunLeft2", "NONE", "Input", "", "");
   config.Set<std::string>("InputAnalogGunRight2", "NONE", "Input", "", "");
   config.Set<std::string>("InputAnalogGunUp2", "NONE", "Input", "", "");
@@ -3304,6 +3325,7 @@ Util::Config::Node DefaultConfig()
   config.Set<std::string>("InputAnalogGunY2", "NONE", "Input", "", "");
   config.Set<std::string>("InputAnalogTriggerLeft2", "NONE", "Input", "", "");
   config.Set<std::string>("InputAnalogTriggerRight2", "NONE", "Input", "", "");
+#endif
 
   // Ski Champ controls
   config.Set<std::string>("InputSkiLeft", "KEY_LEFT", "Input", "", "");
