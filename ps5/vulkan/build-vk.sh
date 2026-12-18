@@ -56,7 +56,7 @@ else
   sources+=(Src/OSD/PS5/Vulkan/VkPresenter.cpp Src/OSD/PS5/Vulkan/PS5VkShims.c Src/OSD/PS5/Vulkan/Display.cpp Src/Pkgs/volk_impl.cpp \
     Src/Graphics/Vulkan3D/VulkanContext.cpp Src/Graphics/Vulkan3D/VulkanMemory.cpp Src/Graphics/Vulkan3D/VulkanRingBuffer.cpp \
     Src/Graphics/Vulkan3D/VulkanTextureCache.cpp Src/Graphics/Vulkan3D/R3DSceneBuilder.cpp Src/Graphics/Vulkan3D/Vulkan2D.cpp \
-    Src/Graphics/Vulkan3D/Vulkan3D.cpp Src/Graphics/Vulkan/VkModel1Render.cpp Src/OSD/PS5/Station/StationHost.cpp Src/OSD/PS5/PS5Gyro.cpp)
+    Src/Graphics/Vulkan3D/Vulkan3D.cpp Src/Graphics/Vulkan/VkModel1Render.cpp Src/OSD/PS5/Station/StationHost.cpp Src/OSD/PS5/PS5Gyro.cpp Src/OSD/PS5/PS5Wheel.cpp)
   packages=$repo/ps5/vulkan/packages.txt
   # The 68K core's opcode tables, made by Musashi's generator on this machine.
   musashi=$repo/Src/CPU/68K/Musashi

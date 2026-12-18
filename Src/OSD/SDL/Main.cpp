@@ -149,6 +149,7 @@ extern "C" { bool g_ps5PerfLog = false; }
 #include "OSD/PS5/Vulkan/VkPresenter.h"
 #include "OSD/PS5/Station/StationHost.h"
 #include "OSD/PS5/PS5Gyro.h"
+#include "OSD/PS5/PS5Wheel.h"
 #endif
 #include "Gui.h"
 
@@ -1585,6 +1586,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Inputs, COutputs *Outputs)
 {
 #endif // SUPERMODEL_DEBUGGER
+#ifdef SUPERMODEL_PS5_VULKAN
+  // the G29 (PS5Wheel.h): looked for and used only in the games driven with a
+  // wheel or handlebars
+  PS5Wheel::SetActive((game.inputs & (Game::INPUT_VEHICLE | Game::INPUT_HARLEY)) != 0);
+#endif
 #ifdef SUPERMODEL_PS5
   // System 32 is 2D at 224 lines: supersampling only multiplies the work of
   // its sprite and mixer shaders (at 2x, Rad Mobile ran at 18 fps), so it is
@@ -2744,6 +2750,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 
 #ifdef SUPERMODEL_PS5_VULKAN
   PS5Gyro::FlushRumble(true);   // the motors stopped as the game ends
+  PS5Wheel::SetActive(false);   // the wheel let go of until a game that uses it
 #endif
 
   // Save NVRAM
@@ -4067,6 +4074,11 @@ int main(int argc, char **argv)
     exitCode = 1;
     goto Exit;
   }
+
+#ifdef SUPERMODEL_PS5_VULKAN
+  // a Logitech G29, when one is connected, as player 1's pad (PS5Wheel.h)
+  PS5Wheel::Start(s_configFilePath);
+#endif
 
   // Create inputs from input system (configuring them if required)
   PS5_CRUMB("Supermodel main: inputs");

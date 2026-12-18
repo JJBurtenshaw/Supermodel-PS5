@@ -148,6 +148,15 @@ settings, reset and quit to shelf. **Enable Test Menu** is off for every game at
 press of D-pad up is the board's Test button and a press of D-pad down its Service button; off, the D-pad presses
 neither.
 
+### Racing wheel
+
+A **Logitech G29** (its switch on **PS4**) is found by itself in the games driven with a wheel or handlebars, and is
+player 1's controller there as well as the DualSense: the steering, the pedals and its buttons, the paddles shifting
+gears as R1 and L1 do. Other games leave it alone. Plug it in and let it finish its calibration spin before starting a
+game. The steering turns 270 degrees lock to lock; change `WheelRange` in `config/Supermodel.ini`
+for more or less, or set `Wheel = 0` to leave the wheel alone. There is no force feedback on the wheel yet. Don't run
+the WheelPad payload at the same time: it takes the wheel over and shows it as a DualSense instead.
+
 ## Settings worth knowing
 
 - **Settings > Controls > Region**: the country stored in Model 3 games' NVRAM (USA by default). Apply region to saved
@@ -197,6 +206,9 @@ To publish a release, put the version in `ps5/VERSION` and its notes at the top 
 - **Vulkan**: tattoohanz's Vulkan renderer for Supermodel, and RADV (Mesa) ported to the PS5 by Mihawk-99.
 - **The shelf**: [StubStation-PS5](https://github.com/JJBurtenshaw/StubStation-PS5)'s interface, after
   [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex.
+- **Racing wheel**: how the console reports a G29 was found by Shadow1363's
+  [WheelSupport](https://github.com/Shadow1363/WheelSupport) (GPL-3.0) and thenayr's
+  [VIVR](https://github.com/thenayr/vivr) (GPL-3.0).
 - The Lapy helper (MIT), for unlocking storage.
 
 **Made with AI.** The PS5 port was written with Anthropic's Claude, directed and tested on a PS5 by JJBurtenshaw.
