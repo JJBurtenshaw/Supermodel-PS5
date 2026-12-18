@@ -66,6 +66,7 @@ extern "C"
     char about[240];
     char controls[48];   // its cabinet's controls, English, maybe with a %d (buttons)
     int buttons;
+    int players;         // how many play at once on one cabinet (0 unknown)
   } EmbedGame;
   typedef struct
   {
@@ -127,6 +128,7 @@ namespace
     int year = 0, rank = 0;
     const char *controls = "";
     int buttons = 0;
+    int players = 0;   // how many play at once on one cabinet, as Supermodel's inputs for the game have them
   };
   std::map<std::string, ShelfGame> s_titles;     // zip name (no .zip) -> its game
   std::mutex s_titlesLock;                        // the shelf scans on a thread of its own
@@ -293,6 +295,15 @@ namespace
     return 0;
   }
 
+  // How many play at once on one cabinet, for the shelf's "Players" pill: two when the game has a second player's
+  // controls in Games.xml (a joystick, a gun or the Star Wars Arcade gunner's stick), else one (the racing games'
+  // cabinets link for more)
+  int Players(const Game &g)
+  {
+    const uint32_t second = Game::INPUT_JOYSTICK2 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN2 | Game::INPUT_ANALOG_JOYSTICK2;
+    return (g.inputs & second) ? 2 : 1;
+  }
+
   // The cabinet's controls, for the shelf's line under the title: from the
   // game's inputs in Games.xml (and GameButtons.h's buttons the game reads),
   // English (the shelf translates it); "%d" is the number of buttons
@@ -427,6 +438,7 @@ namespace
       else if (s.board == "Unknown")
         s.board.clear();
       s.controls = Controls(g.second, &s.buttons);
+      s.players = Players(g.second);
       s.about = PS5Station::GameAbout(g.second.title);
       if (s.about.empty())
         s.about = PS5Station::GameAbout(title);
@@ -859,6 +871,7 @@ extern "C"
     snprintf(out->about, sizeof(out->about), "%s", g.about.c_str());
     snprintf(out->controls, sizeof(out->controls), "%s", g.controls);
     out->buttons = g.buttons;
+    out->players = g.players;
     out->year = g.year;
     out->rank = g.rank;
     return true;
