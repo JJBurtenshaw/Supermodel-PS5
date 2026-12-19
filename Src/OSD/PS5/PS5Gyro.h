@@ -25,6 +25,17 @@ namespace PS5Gyro
   // where player 1's controller points up and down.
   void Apply(CInputs *inputs, uint32_t gameInputs, const std::string &iniPath, bool turret = false);
 
+  // The games whose flight stick follows the controller's motion as the guns
+  // do (Star Wars Trilogy): by the game's name or its parent's
+  bool MotionStick(const std::string &name, const std::string &parent);
+
+  // After the inputs are polled, in those games: player 1's analog joystick
+  // (X and Y) where the controller points, for Aim with set to motion. The
+  // left stick still works: pushed, it takes over until it is let go. Up and
+  // down follow the stick's mapping, turned over with it (Invert up/down).
+  // L3 centres, as for the guns.
+  void ApplyStick(CInputs *inputs, const std::string &iniPath);
+
   // Force feedback on the DualSense's motors: the strengths (0 to 1) wanted
   // for a pad (0 player 1), set from any thread (the drive board's), and
   // sent to the pads by FlushRumble on the main thread, after Apply; stop:

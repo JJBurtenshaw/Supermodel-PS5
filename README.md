@@ -45,9 +45,9 @@ supported games, configuration, network play and its community), see
 - **A shelf instead of a ROM list**: one entry per game, its ROM sets in a version menu, with title screens, details,
   settings and translations.
 - **DualSense controls**: every game's buttons named, per-game remapping, Invert left/right and up/down. Light guns are
-  aimed with the motion sensor, with crosshairs and calibration tips. Force feedback uses the controller's motors, and
-  R1/L1 shift 4-speed gearboxes in sequence. Twin-stick games such as Virtual-On have stick macros, and up to 4 players
-  are supported.
+  aimed with the motion sensor, with crosshairs and calibration tips, and Star Wars Trilogy's flight stick follows it
+  too. Force feedback uses the controller's motors, and R1/L1 shift 4-speed gearboxes in sequence. Twin-stick games
+  such as Virtual-On have stick macros, and up to 4 players are supported.
 - **Screenshots**: the game menu's Screenshot keeps the game's picture as its title screen on the shelf, as its picture
   in Details, or as a file.
 - **NVRAM settings**: Region (USA by default), Standalone cabinet and Uncensored mode, applied right away or as each
