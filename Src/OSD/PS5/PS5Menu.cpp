@@ -580,7 +580,8 @@ namespace
       }
     }
 
-    if (ctx.game && (ctx.game->inputs & (Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2)))
+    const bool guns = ctx.game && (ctx.game->inputs & (Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2));
+    if (guns)
     {
       // live: read every frame
       static const char *names[] = { "Off", "Player 1", "Player 2", "Players 1 and 2" };
@@ -591,16 +592,20 @@ namespace
         cfg.Get("Crosshairs").SetValue(v);
         Save(ctx, "Crosshairs", std::to_string(v));
       }
+    }
 #ifdef SUPERMODEL_PS5_VULKAN
-      // live: the motion sensor (R1 centres the aim) or the left stick
+    // live: the motion sensor (L3 centres the aim) or the left stick, for the
+    // guns and Star Wars Trilogy's flight stick
+    if (guns || (ctx.game && PS5Gyro::MotionStick(ctx.game->name, ctx.game->parent)))
+    {
       bool motion = PS5Gyro::Motion(ctx.iniPath);
       if (ValueRow("Aim with", motion ? "Motion (L3: centre)" : "Left stick"))
       {
         PS5Gyro::SetMotion(!motion);
         Save(ctx, "GunAim", motion ? "stick" : "motion");
       }
-#endif
     }
+#endif
 
     struct Volume { const char *label, *key; };
     static const Volume volumes[] = {

@@ -1855,6 +1855,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 #ifdef SUPERMODEL_PS5_VULKAN
     // the light guns: aimed with the DualSense's motion sensor (PS5Gyro.h)
     PS5Gyro::Apply(Inputs, game.inputs, s_configFilePath);   // (Desert Tank: the sticks, as mapped)
+    if (PS5Gyro::MotionStick(game.name, game.parent))   // Star Wars Trilogy's flight stick, too
+      PS5Gyro::ApplyStick(Inputs, s_configFilePath);
     // force feedback to the pads (stopped while paused or in the menu)
     PS5Gyro::FlushRumble(paused || PS5Menu::IsOpen());
 #endif

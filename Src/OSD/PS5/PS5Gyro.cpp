@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 
@@ -180,6 +181,22 @@ namespace
   {
     return v < -1.0f ? -1.0f : v > 1.0f ? 1.0f : v;
   }
+
+  // The time since the last frame's aim, in seconds; after a pause or a new
+  // game (over 1 s), 0, and the aim centred again where the controllers point
+  float FrameTime()
+  {
+    uint64_t now = SDL_GetPerformanceCounter();
+    float dt = s_last ? float(double(now - s_last) / double(SDL_GetPerformanceFrequency())) : 0.0f;
+    s_last = now;
+    if (dt > 1.0f)
+    {
+      for (Aim &a : s_aim)
+        a.centred = false;
+      dt = 0.0f;
+    }
+    return dt;
+  }
 }
 
 bool PS5Gyro::Motion(const std::string &iniPath)
@@ -201,15 +218,7 @@ void PS5Gyro::Apply(CInputs *inputs, uint32_t gameInputs, const std::string &ini
   const uint32_t guns = Game::INPUT_GUN1 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN1 | Game::INPUT_ANALOG_GUN2;
   if (!inputs || !((gameInputs & guns) || turret) || !Motion(iniPath))
     return;
-  uint64_t now = SDL_GetPerformanceCounter();
-  float dt = s_last ? float(double(now - s_last) / double(SDL_GetPerformanceFrequency())) : 0.0f;
-  s_last = now;
-  if (dt > 1.0f)   // a pause or a new game: centre again where the controller points
-  {
-    for (Aim &a : s_aim)
-      a.centred = false;
-    dt = 0.0f;
-  }
+  const float dt = FrameTime();
   // Desert Tank: the gun's height (the yoke pushed and pulled, the analog
   // joystick's Y: 0 raises it) from where player 1's controller points
   if (turret && inputs->analogJoyY)
@@ -244,6 +253,43 @@ void PS5Gyro::Apply(CInputs *inputs, uint32_t gameInputs, const std::string &ini
       inputs->analogGunY[i]->value = (UINT16)lroundf(127.5f - y * 127.5f);   // 255 at the top
     }
   }
+}
+
+bool PS5Gyro::MotionStick(const std::string &name, const std::string &parent)
+{
+  return name == "swtrilgy" || parent == "swtrilgy";
+}
+
+void PS5Gyro::ApplyStick(CInputs *inputs, const std::string &iniPath)
+{
+  if (!inputs || !inputs->analogJoyX || !inputs->analogJoyY || !Motion(iniPath))
+    return;
+  const float dt = FrameTime();
+  float x, y;
+  if (!Read(0, dt, &x, &y))
+    return;   // no motion sensor: the stick, as mapped
+  // the left stick pushed (a quarter of the way or more): the stick, as polled
+  auto pushed = [](const std::shared_ptr<CAxisInput> &a) { return abs(int(a->value) - 0x80) >= 0x20; };
+  if (pushed(inputs->analogJoyX) || pushed(inputs->analogJoyY))
+    return;
+  // a little dead zone in the middle, so that a controller held still flies straight
+  auto dead = [](float v) {
+    const float d = 0.05f;
+    v = Clamp1(v);
+    return fabsf(v) <= d ? 0.0f : (v - (v > 0 ? d : -d)) / (1.0f - d);
+  };
+  x = dead(x);
+  y = dead(y);
+  // pointed up is the stick pushed up (its Y axis negative, low values),
+  // unless up and down are turned over (_INV in the stick's mapping)
+  const char *my = inputs->analogJoyY->GetMapping();
+  if (my && strstr(my, "_INV"))
+    y = -y;
+  const char *mx = inputs->analogJoyX->GetMapping();
+  if (mx && strstr(mx, "_INV"))
+    x = -x;
+  inputs->analogJoyX->value = (UINT16)lroundf(127.5f + x * 127.5f);   // 0 (left) to 255
+  inputs->analogJoyY->value = (UINT16)lroundf(127.5f + y * 127.5f);   // 0 (up) to 255
 }
 
 namespace

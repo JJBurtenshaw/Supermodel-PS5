@@ -1,3 +1,9 @@
+## 1.2.0
+
+- **Motion controls in Star Wars Trilogy**: the flight stick follows where the controller points, as the light guns'
+  aim does. L3 centres it, the left stick still works (pushed, it takes over), and Aim with (in the game menu and
+  Settings > Controls) switches between motion and the left stick. Invert up/down turns the motion over too
+
 ## 1.1.0
 
 - **Logitech G29 racing wheel** (its switch on PS4) as player 1's controller in the games driven with a wheel or
