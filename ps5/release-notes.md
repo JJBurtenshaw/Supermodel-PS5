@@ -3,6 +3,10 @@
 - **Motion controls in Star Wars Trilogy**: the flight stick follows where the controller points, as the light guns'
   aim does. L3 centres it, the left stick still works (pushed, it takes over), and Aim with (in the game menu and
   Settings > Controls) switches between motion and the left stick. Invert up/down turns the motion over too
+- **Per-game settings**: the shelf's Settings > This game now changes Supermodel's picture, sound and controls settings
+  for one game (all its versions): Widescreen, Wide background, Stretch, Supersampling, 2D upscaling, CRT colours, Frame
+  rate, Show frame rate, Invert stick up and down, Vibration, Crosshairs, Aim with and both volumes. They're kept in
+  `config/GameSettings.ini`, and Square (Use all-games settings) takes them away
 
 ## 1.1.0
 

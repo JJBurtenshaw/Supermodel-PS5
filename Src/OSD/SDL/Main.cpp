@@ -3865,6 +3865,9 @@ static bool PS5ResolveGame(const std::string &rom, const Util::Config::Node &cmd
     return false;
   Util::Config::MergeINISections(&config4, config3, fc[game->name]);
   Util::Config::MergeINISections(&s_runtime_config, config4, cmdConfig);
+#ifdef SUPERMODEL_PS5_VULKAN
+  PS5Station::ApplyGameSettings(*game, &s_runtime_config, s_configFilePath);   // the game's own (the shelf's This game)
+#endif
   *fileConfig = fc;
   return true;
 }
