@@ -27,6 +27,11 @@ namespace PS5Station
   // shelf comes back as it was left at the next call.
   // Its Settings show Supermodel's own too (but the 3D test and debug rows),
   // changed in *config and saved to src.iniPath as the main menu does.
+  // As a game starts, once its configuration is built: the game's own
+  // settings (the shelf's "This game", kept in Config/GameSettings.ini under
+  // its parent set's name) laid over those for all games in *config
+  void ApplyGameSettings(const Game &game, Util::Config::Node *config, const std::string &iniPath);
+
   bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
            std::string *rom, std::string *error);
 

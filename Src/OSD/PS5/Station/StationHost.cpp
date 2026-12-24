@@ -9,6 +9,9 @@
 #include "GameAbout.h"
 
 #include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <strings.h>
 #include <functional>
 #include <cstring>
 #include <mutex>
@@ -665,6 +668,118 @@ namespace
     if (!PS5Ini::SetGlobal(s_iniPath, { { key, value } }))
       printf("[station] could not save %s to Supermodel.ini\n", key);
   }
+
+  // Per-game settings: the picture, sound and controls settings a game can
+  // have its own of (the shelf's "This game"), kept in Config/GameSettings.ini
+  // under the game's section (its parent set's, for all its versions): a file
+  // of its own, so that a new Supermodel.ini keeps them. Laid over the
+  // settings for all games as the game starts (ApplyGameSettings).
+  const char *const PER_GAME[] = { "WideScreen", "WideBackground", "Stretch", "Supersampling", "UpscaleMode", "CRTcolors",
+                                   "RefreshRate", "ShowFrameRate", "InvertStickY", "ForceFeedback", "Crosshairs", "GunAim",
+                                   "SoundVolume", "MusicVolume" };
+
+  bool PerGame(const HostSetting &h)
+  {
+    for (const char *k : PER_GAME)
+      if (!strcmp(h.key, k))
+        return true;
+    return false;
+  }
+
+  std::string GameSettingsPath()
+  {
+    return FileSystemPath::GetPath(FileSystemPath::Config) + "GameSettings.ini";
+  }
+
+  // A game's section: its parent set's (one for all its versions, as the
+  // shelf's entry), from a zip's path or a set's name
+  std::string FamilyOf(const std::string &set, const std::string &parent)
+  {
+    return parent.empty() ? set : parent;
+  }
+
+  std::string FamilyOfPath(const char *path)
+  {
+    const char *name = strrchr(path, '/');
+    std::string set(name ? name + 1 : path);
+    if (set.size() > 4 && strcasecmp(set.c_str() + set.size() - 4, ".zip") == 0)
+      set.resize(set.size() - 4);
+    for (char &c : set)
+      c = (char)tolower((unsigned char)c);
+    if (s_games)
+    {
+      auto it = s_games->find(set);
+      if (it != s_games->end())
+        return FamilyOf(it->second.name, it->second.parent);
+    }
+    return set;
+  }
+
+  // A setting's value (its label's index) as Supermodel.ini keeps it, and back
+  std::string SettingText(const HostSetting &h, int value)
+  {
+    switch (h.kind)
+    {
+    case Kind::Bool: return value ? "1" : "0";
+    case Kind::Choice: return std::to_string(value + h.first);
+    case Kind::FrameRate: return value ? "60" : "57.524";
+    case Kind::Volume: return std::to_string(value * 10);
+    case Kind::Crosshairs: return std::to_string(value);
+    case Kind::Aim: return value == 0 ? "motion" : "stick";
+    default: return std::string();
+    }
+  }
+
+  int SettingValue(const HostSetting &h, const std::string &text)
+  {
+    int v = 0;
+    switch (h.kind)
+    {
+    case Kind::Bool: v = (text == "1" || !strcasecmp(text.c_str(), "true")) ? 1 : 0; break;
+    case Kind::Choice: v = atoi(text.c_str()) - h.first; break;
+    case Kind::FrameRate: v = atof(text.c_str()) < 59.0 ? 0 : 1; break;
+    case Kind::Volume: v = (atoi(text.c_str()) + 5) / 10; break;
+    case Kind::Crosshairs: v = atoi(text.c_str()) & 3; break;
+    case Kind::Aim: v = text == "stick" ? 1 : 0; break;
+    default: break;
+    }
+    return v < 0 ? 0 : v >= h.count ? h.count - 1 : v;
+  }
+
+  // A per-game setting's value in the running configuration, and set there
+  int LiveValue(Util::Config::Node &cfg, const HostSetting &h, const std::string &iniPath)
+  {
+    switch (h.kind)
+    {
+    case Kind::Bool: return cfg[h.key].ValueAs<bool>() ? 1 : 0;
+    case Kind::Choice: return cfg[h.key].ValueAs<int>() - h.first;
+    case Kind::FrameRate: return cfg[h.key].ValueAs<float>() < 59.0f ? 0 : 1;
+    case Kind::Volume: return (cfg[h.key].ValueAs<int>() + 5) / 10;
+    case Kind::Crosshairs: return cfg[h.key].ValueAs<int>() & 3;
+    case Kind::Aim: return PS5Gyro::Motion(iniPath) ? 0 : 1;
+    default: return 0;
+    }
+  }
+
+  void SetLive(Util::Config::Node &cfg, const HostSetting &h, int value)
+  {
+    switch (h.kind)
+    {
+    case Kind::Bool: cfg.Get(h.key).SetValue(value != 0); break;
+    case Kind::Choice: cfg.Get(h.key).SetValue(value + h.first); break;
+    case Kind::FrameRate: cfg.Get(h.key).SetValue(value ? 60.0f : 57.524f); break;
+    case Kind::Volume: cfg.Get(h.key).SetValue(value * 10); break;
+    case Kind::Crosshairs: cfg.Get(h.key).SetValue(value); break;
+    case Kind::Aim: PS5Gyro::SetMotion(value == 0); break;
+    default: break;
+    }
+  }
+
+  // The game playing (its section; "" before the first), and the settings
+  // for all games of those it has its own of (index in SETTINGS: value),
+  // which "All games" shows and changes while the game's own are in force
+  std::string s_runFamily;
+  std::map<int, int> s_allGames;
 }
 
 extern "C"
@@ -749,6 +864,9 @@ extern "C"
       return 0;
     const HostSetting &h = SETTINGS[index];
     Util::Config::Node &cfg = *s_config;
+    auto all = s_allGames.find(index);
+    if (all != s_allGames.end())
+      return all->second;   // the running game has its own: the one for all games
     switch (h.kind)
     {
     case Kind::Bool: return cfg[h.key].ValueAs<bool>() ? 1 : 0;
@@ -795,6 +913,16 @@ extern "C"
       return "Gun calibration tips: shown again at each game's next start";
     }
     s_settingsChanged = true;
+    auto all = s_allGames.find(index);
+    if (all != s_allGames.end() && PerGame(h))
+    {
+      // the running game has its own: only the setting for all games changes
+      all->second = value;
+      SaveSetting(h.key, SettingText(h, value));
+      if (!strcmp(h.key, "Supersampling"))
+        SaveSetting("SupersamplingChosen", "1");
+      return nullptr;
+    }
     switch (h.kind)
     {
     case Kind::Bool:
@@ -851,6 +979,62 @@ extern "C"
     return s_romDir.c_str();
   }
 
+  // Per-game settings (the shelf's "This game"): which settings a game can
+  // have its own of, a game's own (or the one for all games when it has
+  // none), changing it, and taking all of them away
+  bool embed_setting_per_game(int index)
+  {
+    return index >= 0 && index < N(SETTINGS) && PerGame(SETTINGS[index]);
+  }
+
+  int embed_setting_get_game(int index, const char *path)
+  {
+    if (!embed_setting_per_game(index) || !path || !path[0])
+      return embed_setting_get(index);
+    const HostSetting &h = SETTINGS[index];
+    for (auto &kv : PS5Ini::GetSection(GameSettingsPath(), FamilyOfPath(path)))
+      if (kv.first == h.key)
+        return SettingValue(h, kv.second);
+    return embed_setting_get(index);
+  }
+
+  const char *embed_setting_set_game(int index, const char *path, int value)
+  {
+    if (!embed_setting_per_game(index) || !path || !path[0])
+      return embed_setting_set(index, value);
+    if (value < 0 || value >= SETTINGS[index].count || !s_config)
+      return nullptr;
+    const HostSetting &h = SETTINGS[index];
+    const std::string family = FamilyOfPath(path);
+    if (!PS5Ini::SetSection(GameSettingsPath(), family, { { h.key, SettingText(h, value) } }))
+      printf("[station] could not save %s for %s to GameSettings.ini\n", h.key, family.c_str());
+    s_settingsChanged = true;
+    if (family == s_runFamily)
+    {
+      // the game playing: its own in force from now on
+      if (!s_allGames.count(index))
+        s_allGames[index] = LiveValue(*s_config, h, s_iniPath);
+      SetLive(*s_config, h, value);
+    }
+    return nullptr;
+  }
+
+  void embed_settings_clear_game(const char *path)
+  {
+    if (!path || !path[0])
+      return;
+    const std::string family = FamilyOfPath(path);
+    PS5Ini::RemoveSection(GameSettingsPath(), family);
+    if (family == s_runFamily && s_config)
+    {
+      // the game playing: the settings for all games again
+      for (auto &kv : s_allGames)
+        SetLive(*s_config, SETTINGS[kv.first], kv.second);
+      s_allGames.clear();
+    }
+    printf("[station] %s: its own settings taken away\n", family.c_str());
+  }
+
   bool embed_game_info(const char *path, EmbedGame *out)
   {
     const char *name = strrchr(path, '/');
@@ -894,6 +1078,24 @@ extern "C"
 
 namespace PS5Station
 {
+  void ApplyGameSettings(const Game &game, Util::Config::Node *config, const std::string &iniPath)
+  {
+    // the last game's own taken away first (Aim with is kept outside the configuration)
+    for (auto &kv : s_allGames)
+      SetLive(*config, SETTINGS[kv.first], kv.second);
+    s_allGames.clear();
+    s_runFamily = FamilyOf(game.name, game.parent);
+    for (auto &kv : PS5Ini::GetSection(GameSettingsPath(), s_runFamily))
+      for (int i = 0; i < N(SETTINGS); i++)
+        if (kv.first == SETTINGS[i].key && PerGame(SETTINGS[i]))
+        {
+          const HostSetting &h = SETTINGS[i];
+          s_allGames[i] = LiveValue(*config, h, iniPath);
+          SetLive(*config, h, SettingValue(h, kv.second));
+          printf("[station] %s: its own %s = %s\n", s_runFamily.c_str(), h.key, kv.second.c_str());
+        }
+  }
+
   bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
            std::string *rom, std::string *error)
   {

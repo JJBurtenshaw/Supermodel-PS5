@@ -143,7 +143,7 @@ mapfile -t objects < "$out/build.ninja.objects"
 # StubStation's shelf ("Launch SS", Src/OSD/PS5/Station/): the checkout's interface as one object, every symbol of it
 # local but station_embedded_run (its tools/build-embedded.sh, on its supermodel-embed branch).
 if [[ $target == emulator ]]; then
-  bash "$station/tools/build-embedded.sh"
+  STATION_HOST_VERSION="$version" bash "$station/tools/build-embedded.sh"   # the shelf shows this version
   objects+=("$station/build/embedded/station.o")
 fi
 for name in app_crt app_cpp_runtime; do
