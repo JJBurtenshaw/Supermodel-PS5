@@ -6,6 +6,7 @@
  */
 #include "OSD/PS5/PS5Wheel.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cmath>
@@ -16,6 +17,7 @@
 #include <thread>
 
 #include "OSD/PS5/PS5IniEdit.h"
+#include "OSD/PS5/PS5WheelUsb.h"
 
 extern "C"
 {
@@ -70,10 +72,150 @@ namespace
 
   float s_range = 270.0f;   // lock to lock, in degrees
 
+  // Force feedback: what the game's drive board asks for (any thread), and
+  // the settings
+  std::atomic<float> s_ffConstant { 0.0f };   // -1 to 1
+  std::atomic<float> s_ffSpring { -1.0f };    // 0 to 1; -1: the game hasn't set one
+  std::atomic<float> s_ffVibrate { 0.0f };    // 0 to 1
+  std::atomic<bool> s_ffPaused { false };
+  int s_forcePct = 70;          // WheelForce: 0 (off) to 100
+  bool s_forceInvert = false;   // WheelForceInvert
+  constexpr unsigned RestSpring = 20;   // the spring outside the game and while paused (VIVR's 20 %)
+
   int Clamp(int v, int lo, int hi)
   {
     return v < lo ? lo : v > hi ? hi : v;
   }
+
+  uint64_t NowMs()
+  {
+    return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now().time_since_epoch()).count();
+  }
+
+  // The wheel's motor, over USB (PS5WheelUsb.h), driven from the wheel's
+  // thread: opened once the wheel is found, let go of with the wheel
+  class Feedback
+  {
+  public:
+    void Connected()
+    {
+      if (m_tried || s_forcePct <= 0)
+        return;
+      m_tried = true;
+      m_ok = PS5WheelUsb_Open() == 0;
+      if (!m_ok)
+      {
+        printf("[ps5-wheel] force feedback: off (the wheel can't be written to)\n");
+        return;
+      }
+      // the RPM lights for a second: the wheel takes what is sent
+      const int r = PS5WheelUsb_Leds(5);
+      printf("[ps5-wheel] force feedback: ready, %d %%%s; lights test %s (%d)\n", s_forcePct,
+             s_forceInvert ? ", inverted" : "", r ? "failed" : "sent", r);
+      m_ledsOff = NowMs() + 1000;
+      m_played = 0;
+      m_spring = 1000;
+    }
+
+    void Update()
+    {
+      if (!m_ok)
+        return;
+      const uint64_t now = NowMs();
+      if (m_ledsOff && now >= m_ledsOff)
+      {
+        Check(PS5WheelUsb_Leds(0), "lights");
+        m_ledsOff = 0;
+      }
+      const bool paused = s_ffPaused.load();
+      const float k = s_forcePct / 100.0f;
+      // the spring, in 5 % steps (the wheel's own are coarser)
+      const float game = s_ffSpring.load();
+      unsigned spring = paused || game < 0.0f ? RestSpring : (unsigned)lroundf(game * k * 20.0f) * 5u;
+      if (spring != m_spring)
+      {
+        if (Check(PS5WheelUsb_Spring(spring), "spring") && m_springLogs < 10)
+        {
+          printf("[ps5-wheel] force feedback: spring %u %%\n", spring);
+          m_springLogs++;
+        }
+        m_spring = spring;
+      }
+      // the constant force (the game's pull on the wheel), and the vibration
+      // as a force that flips side every 15 ms (VIVR's buzz)
+      float force = paused ? 0.0f : -s_ffConstant.load();   // (as Supermodel's SDL force feedback: positive pulls left)
+      const float vibrate = paused ? 0.0f : s_ffVibrate.load();
+      if (vibrate > 0.02f)
+      {
+        if (now >= m_flipAt)
+        {
+          m_flipAt = now + 15;
+          m_dir = -m_dir;
+        }
+        force += m_dir * vibrate * 0.5f;
+      }
+      if (s_forceInvert)
+        force = -force;
+      int level = Clamp((int)lroundf(force * k * 127.0f), -127, 127);
+      if (level > -3 && level < 3)
+        level = 0;
+      if (level != m_played)
+      {
+        if (Check(PS5WheelUsb_Force(level), "force"))
+          m_played = level;
+        m_sends++;
+      }
+      if (now - m_statsAt >= 10000)
+      {
+        if (m_sends)
+          printf("[ps5-wheel] force feedback: %u commands in 10 s, %u errors\n", m_sends, m_errors);
+        m_statsAt = now;
+        m_sends = 0;
+      }
+    }
+
+    // the wheel let go of: no force, the resting spring, the lights off
+    void Release()
+    {
+      if (m_ok)
+      {
+        PS5WheelUsb_Force(0);
+        PS5WheelUsb_Spring(RestSpring);
+        PS5WheelUsb_Leds(0);
+        PS5WheelUsb_Close();
+        printf("[ps5-wheel] force feedback: let go of (%u errors)\n", m_errors);
+      }
+      *this = Feedback();
+    }
+
+  private:
+    // false on an error; after 20 in a row the motor is left alone
+    bool Check(int r, const char *what)
+    {
+      if (r == 0)
+      {
+        m_inARow = 0;
+        return true;
+      }
+      m_errors++;
+      if (m_errors <= 5)
+        printf("[ps5-wheel] force feedback: %s error %d\n", what, r);
+      if (++m_inARow >= 20)
+      {
+        printf("[ps5-wheel] force feedback: 20 errors in a row, off until the next game\n");
+        PS5WheelUsb_Close();
+        m_ok = false;
+      }
+      return false;
+    }
+
+    bool m_tried = false, m_ok = false;
+    int m_played = 0, m_dir = 1;
+    unsigned m_spring = 1000, m_springLogs = 0;
+    unsigned m_errors = 0, m_inARow = 0, m_sends = 0;
+    uint64_t m_flipAt = 0, m_ledsOff = 0, m_statsAt = 0;
+  };
 
   void Publish(bool connected, const PS5Wheel::State &state)
   {
@@ -169,6 +311,7 @@ namespace
         continue;
       }
       Pedal gas, brake;
+      Feedback feedback;
       bool wasConnected = false;
       for (;;)
       {
@@ -223,9 +366,15 @@ namespace
         else
           gas.live = brake.live = false;   // reconnected: the pedals read 65535 again until a report
         Publish(connected, st);
+        if (connected)
+        {
+          feedback.Connected();
+          feedback.Update();
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
       }
       Publish(false, PS5Wheel::State {});
+      feedback.Release();
       scePadClose(h);
       WaitActive(std::chrono::seconds(2));
     }
@@ -249,6 +398,10 @@ void PS5Wheel::Start(const std::string &iniPath)
     if (r >= 40 && r <= 900)
       s_range = (float)r;
   }
+  const std::string force = PS5Ini::GetGlobal(iniPath, "WheelForce");
+  if (!force.empty())
+    s_forcePct = Clamp(atoi(force.c_str()), 0, 100);
+  s_forceInvert = PS5Ini::GetGlobal(iniPath, "WheelForceInvert") == "1";
   // its own thread: a libScePad call that hangs (as one can on the special
   // port) holds up only the wheel, not the game
   std::thread(Run).detach();
@@ -256,6 +409,11 @@ void PS5Wheel::Start(const std::string &iniPath)
 
 void PS5Wheel::SetActive(bool active)
 {
+  // each game starts with no force and its own spring
+  s_ffConstant = 0.0f;
+  s_ffVibrate = 0.0f;
+  s_ffSpring = -1.0f;
+  s_ffPaused = false;
   {
     std::lock_guard<std::mutex> guard(s_lock);
     s_active = active;
@@ -270,4 +428,30 @@ bool PS5Wheel::Get(State *state)
     return false;
   *state = s_state;
   return true;
+}
+
+void PS5Wheel::ForceStop()
+{
+  s_ffConstant = 0.0f;
+  s_ffVibrate = 0.0f;
+}
+
+void PS5Wheel::ForceConstant(float force)
+{
+  s_ffConstant = force < -1.0f ? -1.0f : force > 1.0f ? 1.0f : force;
+}
+
+void PS5Wheel::ForceSpring(float strength)
+{
+  s_ffSpring = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
+}
+
+void PS5Wheel::ForceVibrate(float strength)
+{
+  s_ffVibrate = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
+}
+
+void PS5Wheel::SetPaused(bool paused)
+{
+  s_ffPaused = paused;
 }

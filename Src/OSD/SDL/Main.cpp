@@ -1859,6 +1859,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       PS5Gyro::ApplyStick(Inputs, s_configFilePath);
     // force feedback to the pads (stopped while paused or in the menu)
     PS5Gyro::FlushRumble(paused || PS5Menu::IsOpen());
+    PS5Wheel::SetPaused(paused || PS5Menu::IsOpen());   // and none on the wheel
 #endif
 
 #ifdef SUPERMODEL_PS5_MENU

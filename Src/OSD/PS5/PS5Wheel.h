@@ -38,4 +38,16 @@ namespace PS5Wheel
     bool up, down, left, right;   // the D-pad
   };
   bool Get(State *state);
+
+  // Force feedback on the wheel's motor, from the game's drive board (any
+  // thread): the pull (-1 to 1, as Supermodel's FFConstantForce), the
+  // centring spring and the vibration (0 to 1). Sent straight to the wheel
+  // over USB (PS5WheelUsb.h). Supermodel.ini: WheelForce, 0 (off) to 100
+  // (70 by default), and WheelForceInvert = 1 if the wheel pulls the wrong
+  // way. SetPaused: no force while the game is paused or in the menu.
+  void ForceStop();
+  void ForceConstant(float force);
+  void ForceSpring(float strength);
+  void ForceVibrate(float strength);
+  void SetPaused(bool paused);
 }
