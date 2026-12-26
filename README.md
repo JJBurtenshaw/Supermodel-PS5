@@ -159,7 +159,11 @@ for more or less, or set `Wheel = 0` to leave the wheel alone.
 **Force feedback**: the game's own drive board turns the wheel, as on the cabinet: its pull, its centring spring and
 its vibration, sent straight to the wheel over USB. As each game finds the wheel its RPM lights flash for a second,
 which shows the wheel is taking the commands. `WheelForce` (0 to 100, 70 by default) sets the strength, 0 turns it
-off, and `WheelForceInvert = 1` is for a wheel that pulls the wrong way. Don't run
+off, and `WheelForceInvert = 1` is for a wheel that pulls the wrong way. Turning the red dial during a game changes the
+strength by 5 % a click: it shows on screen and on the RPM lights, and is kept for next time.
+
+**On the wheel**: pressing the red dial (Enter) inserts a coin, and the wheel's D-pad and buttons work the game menu
+(L3 + R3 held opens it; Cross confirms, Circle goes back). Don't run
 the WheelPad payload at the same time: it takes the wheel over and shows it as a DualSense instead.
 
 ## Settings worth knowing

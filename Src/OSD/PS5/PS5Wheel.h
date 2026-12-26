@@ -36,6 +36,7 @@ namespace PS5Wheel
     int gas, brake;     // 0 to 32767
     uint32_t buttons;   // bit n: SDL game controller button n (A = Cross, ...)
     bool up, down, left, right;   // the D-pad
+    bool enter;                   // the press of the red dial (Enter): a coin
   };
   bool Get(State *state);
 
@@ -50,4 +51,11 @@ namespace PS5Wheel
   void ForceSpring(float strength);
   void ForceVibrate(float strength);
   void SetPaused(bool paused);
+
+  // The red dial's clicks since the last call (+ clockwise), and the force's
+  // strength (WheelForce, 0 to 100): set, and saved to Supermodel.ini when
+  // save is true. A new strength shows on the RPM lights for 2 s.
+  int TakeDialSteps();
+  int ForceStrength();
+  void SetForceStrength(int pct, bool save);
 }

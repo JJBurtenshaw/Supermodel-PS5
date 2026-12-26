@@ -160,7 +160,7 @@ static void describe(void)
   }
   printf("[ps5-wheel] force feedback: %s, interrupt OUT %#04x, output report %d of %d bytes (%s)\n", g_wusb.path,
          g_wusb.ep_out, out_id, g_wusb.out_bytes,
-         out_id == 5 ? "switch on PS4" : out_id == 2 ? "switch on PS5: untested, set it to PS4" : "?");
+         out_id == 5 ? "switch on PS4" : out_id == 2 ? "switch on PS5" : "?");
 }
 
 /* usbfs on the node, with the interrupt OUT endpoint at index 0 */

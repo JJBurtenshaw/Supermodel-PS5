@@ -1965,6 +1965,38 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         coinFrames = 8;
         coinPlayer = pad <= PS5GameButtons::Players(game.name, game.parent) ? pad - 1 : 0;
       }
+      // the G29's Enter (the red dial pressed), once let go: player 1's coin
+      static bool s_enterWas = false;
+      PS5Wheel::State wheel;
+      const bool enter = PS5Wheel::Get(&wheel) && wheel.enter;
+      if (s_enterWas && !enter)
+      {
+        coinFrames = 8;
+        coinPlayer = 0;
+        printf("[ps5-wheel] Enter: coin\n");
+      }
+      s_enterWas = enter;
+    }
+    // the G29's red dial turned: the force feedback's strength, 5 % a click,
+    // shown on screen and on the wheel's lights, saved 2 s after the last click
+    {
+      static uint32_t s_saveAt = 0;
+      const int steps = PS5Wheel::TakeDialSteps();
+      if (steps && !PS5Menu::IsOpen())
+      {
+        const int pct = std::max(0, std::min(100, PS5Wheel::ForceStrength() + steps * 5));
+        PS5Wheel::SetForceStrength(pct, false);
+        PS5Menu::Notify(pct ? "Wheel force feedback: " + std::to_string(pct) + " %" : std::string("Wheel force feedback: off"));
+        s_saveAt = SDL_GetTicks() + 2000;
+        if (!s_saveAt)
+          s_saveAt = 1;
+      }
+      if (s_saveAt && (int32_t)(SDL_GetTicks() - s_saveAt) >= 0)
+      {
+        PS5Wheel::SetForceStrength(PS5Wheel::ForceStrength(), true);
+        printf("[ps5-wheel] force feedback strength %d %%, saved\n", PS5Wheel::ForceStrength());
+        s_saveAt = 0;
+      }
     }
     // Enable Test Menu on for the game: a press of D-pad up is the board's
     // Test button and a press of D-pad down its Service button (each held for

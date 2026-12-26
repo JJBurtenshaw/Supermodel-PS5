@@ -38,6 +38,13 @@ namespace
 
   // ScePadData: the buttons first, connected at 0x4c
   constexpr int DataConnected = 0x4c;
+  // the red dial, + and -, as in the wheel's USB report (WheelSupport's
+  // g29_layout.h, byte 54): Enter (the dial pressed) 0x01; where VIVR's
+  // notes put them in ScePadData
+  constexpr int DataDial = 0x77;
+  constexpr uint8_t DialEnter = 0x01;
+  constexpr uint8_t DialClockwise = 0x02, DialAnticlockwise = 0x04;   // a short pulse a click (WheelSupport's checklist)
+  std::atomic<int> s_dialSteps { 0 };   // clicks not yet taken by TakeDialSteps: + clockwise
   // ScePadDeviceClassData for a wheel: valid at 0x04, the angle in degrees
   // (left negative) at 0x08, the pedals as u16 (0 at rest, 65535 floored)
   constexpr int ParsedValid = 0x04, ParsedAngle = 0x08, ParsedGas = 0x0e, ParsedBrake = 0x10;
@@ -78,8 +85,9 @@ namespace
   std::atomic<float> s_ffSpring { -1.0f };    // 0 to 1; -1: the game hasn't set one
   std::atomic<float> s_ffVibrate { 0.0f };    // 0 to 1
   std::atomic<bool> s_ffPaused { false };
-  int s_forcePct = 70;          // WheelForce: 0 (off) to 100
+  std::atomic<int> s_forcePct { 70 };   // WheelForce: 0 (off) to 100
   bool s_forceInvert = false;   // WheelForceInvert
+  std::string s_iniPath;
   constexpr unsigned RestSpring = 20;   // the spring outside the game and while paused (VIVR's 20 %)
 
   int Clamp(int v, int lo, int hi)
@@ -100,7 +108,7 @@ namespace
   public:
     void Connected()
     {
-      if (m_tried || s_forcePct <= 0)
+      if (m_tried)
         return;
       m_tried = true;
       m_ok = PS5WheelUsb_Open() == 0;
@@ -111,7 +119,7 @@ namespace
       }
       // the RPM lights for a second: the wheel takes what is sent
       const int r = PS5WheelUsb_Leds(5);
-      printf("[ps5-wheel] force feedback: ready, %d %%%s; lights test %s (%d)\n", s_forcePct,
+      printf("[ps5-wheel] force feedback: ready, %d %%%s; lights test %s (%d)\n", s_forcePct.load(),
              s_forceInvert ? ", inverted" : "", r ? "failed" : "sent", r);
       m_ledsOff = NowMs() + 1000;
       m_played = 0;
@@ -128,8 +136,18 @@ namespace
         Check(PS5WheelUsb_Leds(0), "lights");
         m_ledsOff = 0;
       }
+      const int pct = s_forcePct.load();
+      if (pct != m_shownPct)   // a new strength (the dial): on the RPM lights for 2 s, one a 20 %
+      {
+        if (m_shownPct >= 0)
+        {
+          Check(PS5WheelUsb_Leds((unsigned)(pct + 19) / 20), "lights");
+          m_ledsOff = now + 2000;
+        }
+        m_shownPct = pct;
+      }
       const bool paused = s_ffPaused.load();
-      const float k = s_forcePct / 100.0f;
+      const float k = pct / 100.0f;
       // the spring, in 5 % steps (the wheel's own are coarser)
       const float game = s_ffSpring.load();
       unsigned spring = paused || game < 0.0f ? RestSpring : (unsigned)lroundf(game * k * 20.0f) * 5u;
@@ -213,6 +231,7 @@ namespace
     bool m_tried = false, m_ok = false;
     int m_played = 0, m_dir = 1;
     unsigned m_spring = 1000, m_springLogs = 0;
+    int m_shownPct = -1;
     unsigned m_errors = 0, m_inARow = 0, m_sends = 0;
     uint64_t m_flipAt = 0, m_ledsOff = 0, m_statsAt = 0;
   };
@@ -313,6 +332,8 @@ namespace
       Pedal gas, brake;
       Feedback feedback;
       bool wasConnected = false;
+      uint8_t dialWas = 0;
+      int dialLogs = 0;
       for (;;)
       {
         alignas(16) uint8_t data[0x400];
@@ -362,6 +383,18 @@ namespace
           st.down = buttons & BitDown;
           st.left = buttons & BitLeft;
           st.right = buttons & BitRight;
+          const uint8_t dial = data[DataDial];
+          st.enter = dial & DialEnter;
+          if (dial != dialWas && dialLogs < 20)   // (to see the dial's bits on the console)
+          {
+            printf("[ps5-wheel] dial byte %02x\n", dial);
+            dialLogs++;
+          }
+          if ((dial & DialClockwise) && !(dialWas & DialClockwise))
+            s_dialSteps++;
+          if ((dial & DialAnticlockwise) && !(dialWas & DialAnticlockwise))
+            s_dialSteps--;
+          dialWas = dial;
         }
         else
           gas.live = brake.live = false;   // reconnected: the pedals read 65535 again until a report
@@ -401,6 +434,7 @@ void PS5Wheel::Start(const std::string &iniPath)
   const std::string force = PS5Ini::GetGlobal(iniPath, "WheelForce");
   if (!force.empty())
     s_forcePct = Clamp(atoi(force.c_str()), 0, 100);
+  s_iniPath = iniPath;
   s_forceInvert = PS5Ini::GetGlobal(iniPath, "WheelForceInvert") == "1";
   // its own thread: a libScePad call that hangs (as one can on the special
   // port) holds up only the wheel, not the game
@@ -454,4 +488,21 @@ void PS5Wheel::ForceVibrate(float strength)
 void PS5Wheel::SetPaused(bool paused)
 {
   s_ffPaused = paused;
+}
+
+int PS5Wheel::TakeDialSteps()
+{
+  return s_dialSteps.exchange(0);
+}
+
+int PS5Wheel::ForceStrength()
+{
+  return s_forcePct.load();
+}
+
+void PS5Wheel::SetForceStrength(int pct, bool save)
+{
+  s_forcePct = Clamp(pct, 0, 100);
+  if (save && !s_iniPath.empty())
+    PS5Ini::SetGlobal(s_iniPath, { { "WheelForce", std::to_string(s_forcePct.load()) } });
 }
