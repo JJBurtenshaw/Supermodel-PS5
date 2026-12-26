@@ -679,6 +679,17 @@ bool CSDLInputSystem::ProcessForceFeedbackCmd(int joyNum, int axisNum, ForceFeed
     if (joyNum < 0 || joyNum >= 4)
       return false;
     Motors &m = s_motors[joyNum];
+    if (joyNum == 0)   // the G29's motor, when one is connected (PS5Wheel.h)
+    {
+      switch (ffCmd.id)
+      {
+      case FFStop:          PS5Wheel::ForceStop(); break;
+      case FFConstantForce: PS5Wheel::ForceConstant(ffCmd.force); break;
+      case FFSelfCenter:    PS5Wheel::ForceSpring(ffCmd.force); break;
+      case FFVibrate:       PS5Wheel::ForceVibrate(ffCmd.force); break;
+      default:              break;   // (friction: no such command on the wheel yet)
+      }
+    }
     switch (ffCmd.id)
     {
     case FFStop:

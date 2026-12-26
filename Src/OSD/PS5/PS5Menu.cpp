@@ -7,6 +7,7 @@
 #include "PS5Nfs.h"
 #ifdef SUPERMODEL_PS5_VULKAN
 #include "PS5Gyro.h"
+#include "PS5Wheel.h"
 #endif
 
 #include <SDL.h>
@@ -302,12 +303,15 @@ namespace
     return s_gate ? ImGuiWindowFlags_NoNavInputs : 0;
   }
 
+  void WheelNavKeys();   // (below)
+
   void BeginFrame()
   {
     if (s_gate && PS5Menu::ButtonsReleased())
       s_gate = false;
     RendererNewFrame();
     ImGui_ImplSDL2_NewFrame();
+    WheelNavKeys();
 #ifdef SUPERMODEL_PS5_VULKAN
     // no SDL window: the screen's size
     ImGui::GetIO().DisplaySize = ImVec2(1920.0f, 1080.0f);
@@ -327,8 +331,56 @@ namespace
     return !s_gate && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false));
   }
 
+  // The G29's buttons and D-pad as an SDL game controller's (PS5Wheel.h): only
+  // while a game that uses the wheel runs
+  bool WheelButton(SDL_GameControllerButton b)
+  {
+    PS5Wheel::State w;
+    if (!PS5Wheel::Get(&w))
+      return false;
+    switch (b)
+    {
+    case SDL_CONTROLLER_BUTTON_DPAD_UP:    return w.up;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  return w.down;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  return w.left;
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return w.right;
+    default:                               return (int)b >= 0 && (int)b < 32 && (w.buttons & (1u << (int)b));
+    }
+  }
+
+  // The wheel's presses into ImGui's gamepad keys, after the SDL backend has
+  // set the DualSense's: a key the wheel holds is down, and is let go of when
+  // the wheel lets go (the pad's own state comes back with the next frame)
+  void WheelNavKeys()
+  {
+    static const struct { SDL_GameControllerButton button; ImGuiKey key; } map[] = {
+      { SDL_CONTROLLER_BUTTON_DPAD_UP, ImGuiKey_GamepadDpadUp },
+      { SDL_CONTROLLER_BUTTON_DPAD_DOWN, ImGuiKey_GamepadDpadDown },
+      { SDL_CONTROLLER_BUTTON_DPAD_LEFT, ImGuiKey_GamepadDpadLeft },
+      { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, ImGuiKey_GamepadDpadRight },
+      { SDL_CONTROLLER_BUTTON_A, ImGuiKey_GamepadFaceDown },     // Cross
+      { SDL_CONTROLLER_BUTTON_B, ImGuiKey_GamepadFaceRight },    // Circle
+      { SDL_CONTROLLER_BUTTON_X, ImGuiKey_GamepadFaceLeft },     // Square
+      { SDL_CONTROLLER_BUTTON_Y, ImGuiKey_GamepadFaceUp },       // Triangle
+      { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, ImGuiKey_GamepadL1 },
+      { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, ImGuiKey_GamepadR1 },
+      { SDL_CONTROLLER_BUTTON_START, ImGuiKey_GamepadStart },
+    };
+    static bool held[sizeof(map) / sizeof(map[0])] = {};
+    ImGuiIO &io = ImGui::GetIO();
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+    {
+      const bool down = WheelButton(map[i].button);
+      if (down || held[i])
+        io.AddKeyEvent(map[i].key, down);
+      held[i] = down;
+    }
+  }
+
   bool AnyControllerButton(SDL_GameControllerButton b)
   {
+    if (WheelButton(b))
+      return true;
     for (int j = 0; j < SDL_NumJoysticks(); j++)
     {
       SDL_GameController *gc = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));

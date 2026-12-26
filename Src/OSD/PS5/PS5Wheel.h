@@ -36,6 +36,26 @@ namespace PS5Wheel
     int gas, brake;     // 0 to 32767
     uint32_t buttons;   // bit n: SDL game controller button n (A = Cross, ...)
     bool up, down, left, right;   // the D-pad
+    bool enter;                   // the press of the red dial (Enter): a coin
   };
   bool Get(State *state);
+
+  // Force feedback on the wheel's motor, from the game's drive board (any
+  // thread): the pull (-1 to 1, as Supermodel's FFConstantForce), the
+  // centring spring and the vibration (0 to 1). Sent straight to the wheel
+  // over USB (PS5WheelUsb.h). Supermodel.ini: WheelForce, 0 (off) to 100
+  // (70 by default), and WheelForceInvert = 1 if the wheel pulls the wrong
+  // way. SetPaused: no force while the game is paused or in the menu.
+  void ForceStop();
+  void ForceConstant(float force);
+  void ForceSpring(float strength);
+  void ForceVibrate(float strength);
+  void SetPaused(bool paused);
+
+  // The red dial's clicks since the last call (+ clockwise), and the force's
+  // strength (WheelForce, 0 to 100): set, and saved to Supermodel.ini when
+  // save is true. A new strength shows on the RPM lights for 2 s.
+  int TakeDialSteps();
+  int ForceStrength();
+  void SetForceStrength(int pct, bool save);
 }

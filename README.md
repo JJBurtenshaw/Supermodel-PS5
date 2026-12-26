@@ -154,7 +154,16 @@ A **Logitech G29** (its switch on **PS4**) is found by itself in the games drive
 player 1's controller there as well as the DualSense: the steering, the pedals and its buttons, the paddles shifting
 gears as R1 and L1 do. Other games leave it alone. Plug it in and let it finish its calibration spin before starting a
 game. The steering turns 270 degrees lock to lock; change `WheelRange` in `config/Supermodel.ini`
-for more or less, or set `Wheel = 0` to leave the wheel alone. There is no force feedback on the wheel yet. Don't run
+for more or less, or set `Wheel = 0` to leave the wheel alone.
+
+**Force feedback**: the game's own drive board turns the wheel, as on the cabinet: its pull, its centring spring and
+its vibration, sent straight to the wheel over USB. As each game finds the wheel its RPM lights flash for a second,
+which shows the wheel is taking the commands. `WheelForce` (0 to 100, 70 by default) sets the strength, 0 turns it
+off, and `WheelForceInvert = 1` is for a wheel that pulls the wrong way. Turning the red dial during a game changes the
+strength by 5 % a click: it shows on screen and on the RPM lights, and is kept for next time.
+
+**On the wheel**: pressing the red dial (Enter) inserts a coin, and the wheel's D-pad and buttons work the game menu
+(L3 + R3 held opens it; Cross confirms, Circle goes back). Don't run
 the WheelPad payload at the same time: it takes the wheel over and shows it as a DualSense instead.
 
 ## Settings worth knowing
@@ -208,7 +217,8 @@ To publish a release, put the version in `ps5/VERSION` and its notes at the top 
   [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex.
 - **Racing wheel**: how the console reports a G29 was found by Shadow1363's
   [WheelSupport](https://github.com/Shadow1363/WheelSupport) (GPL-3.0) and thenayr's
-  [VIVR](https://github.com/thenayr/vivr) (GPL-3.0).
+  [VIVR](https://github.com/thenayr/vivr) (GPL-3.0). Its force feedback over USB is adapted from VIVR's, which follows
+  [OmniPad-PS5](https://github.com/diegobarbosaa/OmniPad-PS5).
 - The Lapy helper (MIT), for unlocking storage.
 
 **Made with AI.** The PS5 port was written with Anthropic's Claude, directed and tested on a PS5 by JJBurtenshaw.
