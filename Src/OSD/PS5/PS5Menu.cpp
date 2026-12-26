@@ -303,6 +303,8 @@ namespace
     return s_gate ? ImGuiWindowFlags_NoNavInputs : 0;
   }
 
+  void WheelNavKeys();   // (below)
+
   void BeginFrame()
   {
     if (s_gate && PS5Menu::ButtonsReleased())
@@ -342,7 +344,7 @@ namespace
     case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  return w.down;
     case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  return w.left;
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return w.right;
-    default:                               return b >= 0 && b < 32 && (w.buttons & (1u << b));
+    default:                               return (int)b >= 0 && (int)b < 32 && (w.buttons & (1u << (int)b));
     }
   }
 
