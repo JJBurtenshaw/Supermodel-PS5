@@ -2177,6 +2177,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           ApplyButtons(h->inputs, *h->game);   // (a preset inversion)
           printf("[ps5-pad] %s: buttons back to the defaults\n", h->game->name.c_str());
         };
+        PS5Wheel::SetPaused(true);   // no force on the wheel while the menu is up (it drives the menu)
         const PS5Station::MenuResult r = PS5Station::Menu(host);
         if (s_ps5TestMenuShown)
           s_ps5TestMenuShown = SDL_GetTicks() ? SDL_GetTicks() : 1;   // (its hint from when the game goes on)
