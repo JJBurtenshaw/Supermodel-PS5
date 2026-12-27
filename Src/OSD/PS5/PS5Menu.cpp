@@ -2367,6 +2367,15 @@ void PS5Menu::Notify(const std::string &text)
   s_toastUntil = s_toastStart + 3000;
 }
 
+void PS5Menu::NotifyLive(const std::string &text, float seconds)
+{
+  const uint32_t now = SDL_GetTicks();
+  if (s_toast.empty() || now >= s_toastUntil)
+    s_toastStart = now;   // a new toast: slides up; one still up keeps its place
+  s_toast = text;
+  s_toastUntil = now + (uint32_t)(seconds * 1000.0f);
+}
+
 void PS5Menu::ShowGameHelp(float seconds, bool testMenu)
 {
   s_helpTestMenu = testMenu;

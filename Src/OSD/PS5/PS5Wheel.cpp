@@ -43,7 +43,7 @@ namespace
   // notes put them in ScePadData
   constexpr int DataDial = 0x77;
   constexpr uint8_t DialEnter = 0x01;
-  constexpr uint8_t DialClockwise = 0x02, DialAnticlockwise = 0x04;   // a short pulse a click (WheelSupport's checklist)
+  constexpr uint8_t DialClockwise = 0x04, DialAnticlockwise = 0x02;   // a short pulse a click (as g29_layout.h has them; seen on the console)
   std::atomic<int> s_dialSteps { 0 };   // clicks not yet taken by TakeDialSteps: + clockwise
   // ScePadDeviceClassData for a wheel: valid at 0x04, the angle in degrees
   // (left negative) at 0x08, the pedals as u16 (0 at rest, 65535 floored)
@@ -85,7 +85,7 @@ namespace
   std::atomic<float> s_ffSpring { -1.0f };    // 0 to 1; -1: the game hasn't set one
   std::atomic<float> s_ffVibrate { 0.0f };    // 0 to 1
   std::atomic<bool> s_ffPaused { false };
-  std::atomic<int> s_forcePct { 70 };   // WheelForce: 0 (off) to 100
+  std::atomic<int> s_forcePct { 60 };   // WheelForce: 0 (off) to 100
   bool s_forceInvert = false;   // WheelForceInvert
   std::string s_iniPath;
   constexpr unsigned RestSpring = 20;   // the spring outside the game and while paused (VIVR's 20 %)

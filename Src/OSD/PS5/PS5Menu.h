@@ -124,6 +124,9 @@ namespace PS5Menu
   // (a pill at the bottom), in the look SetLook gives: the shelf theme's
   // font (a .ttf path) and its colours (0xAARRGGBB)
   void Notify(const std::string &text);
+  // A toast whose text changes in place (no new one sliding up), shown until
+  // the seconds pass with no change: the wheel's force strength
+  void NotifyLive(const std::string &text, float seconds);
   // The buttons' help as a game starts (Settings > Controls > Help when a game starts): its lines in a panel at the
   // bottom left for `seconds`, fading out; 0 shows none. testMenu: the
   // game's Enable Test Menu is on (D-pad up Test, D-pad down Service shown)

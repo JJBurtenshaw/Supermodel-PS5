@@ -1977,16 +1977,19 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       }
       s_enterWas = enter;
     }
-    // the G29's red dial turned: the force feedback's strength, 5 % a click,
+    // the G29's red dial turned: the force feedback's strength, 10 % a click,
     // shown on screen and on the wheel's lights, saved 2 s after the last click
     {
       static uint32_t s_saveAt = 0;
       const int steps = PS5Wheel::TakeDialSteps();
       if (steps && !PS5Menu::IsOpen())
       {
-        const int pct = std::max(0, std::min(100, PS5Wheel::ForceStrength() + steps * 5));
+        // (10 % steps from wherever it was: 65 goes to 70 or 60)
+        const int cur = PS5Wheel::ForceStrength();
+        int pct = steps > 0 ? (cur / 10 + steps) * 10 : ((cur + 9) / 10 + steps) * 10;
+        pct = std::max(0, std::min(100, pct));
         PS5Wheel::SetForceStrength(pct, false);
-        PS5Menu::Notify(pct ? "Wheel force feedback: " + std::to_string(pct) + " %" : std::string("Wheel force feedback: off"));
+        PS5Menu::NotifyLive(pct ? "Wheel force feedback: " + std::to_string(pct) + " %" : std::string("Wheel force feedback: off"), 3.0f);
         s_saveAt = SDL_GetTicks() + 2000;
         if (!s_saveAt)
           s_saveAt = 1;
