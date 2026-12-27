@@ -1,3 +1,7 @@
+## 1.2.1
+
+- Adding an NFS share starts from a plain example address, the one the help text shows
+
 ## 1.2.0
 
 - **Motion controls in Star Wars Trilogy**: the flight stick follows where the controller points, as the light guns'
