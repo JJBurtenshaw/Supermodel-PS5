@@ -1225,9 +1225,9 @@ static std::string KnownNfsFolder(const PS5Menu::Sources &src)
   return folder;
 }
 
-// The address offered when a share is first typed in (none is set by default): a Synology NAS's first volume, as the
+// The address offered when a share is first typed in (none is set by default): the example address, as the
 // shelf's (StubStation's settings_screen.c)
-static const char *const kNfsShareSuggestion = "nfs://192.168.1.171/volume1/STORAGE/";
+static const char *const kNfsShareSuggestion = "nfs://192.168.1.85/";
 
 std::string PS5Menu::NfsRomFolderURL(const Sources &src)
 {
