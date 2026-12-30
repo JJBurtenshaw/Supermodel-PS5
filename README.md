@@ -48,9 +48,10 @@ supported games, configuration, network play and its community), see
   aimed with the motion sensor, with crosshairs and calibration tips, and Star Wars Trilogy's flight stick follows it
   too. Force feedback uses the controller's motors, and R1/L1 shift 4-speed gearboxes in sequence. Twin-stick games
   such as Virtual-On have stick macros, and up to 4 players are supported.
-- **Linked cabinets on a split screen**: Daytona USA (Revision A), Daytona USA 2 (Japan, Revision A) and Scud Race
-  (Export, Twin/DX) for 2 to 4 players, one controller each, on as many linked machines (Settings > Controls > Split
-  screen).
+- **Linked cabinets on a split screen**: Daytona USA (Revision A), Daytona USA 2 (Japan, Revision A), Scud Race
+  (Export, Twin/DX), Sega Rally 2, Le Mans 24, Dirt Devils, Harley-Davidson, Ski Champ, Spikeout, Spikeout Final Edition
+  and Virtual-On Oratorio Tangram for 2 to 4 players, one controller each, on as many linked machines (Settings >
+  Controls > Split screen). Each in its main version, the parent ROM set.
 - **Screenshots**: the game menu's Screenshot keeps the game's picture as its title screen on the shelf, as its picture
   in Details, or as a file.
 - **NVRAM settings**: Region (USA by default), Standalone cabinet and Uncensored mode, applied right away or as each

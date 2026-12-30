@@ -43,7 +43,11 @@ static constexpr unsigned EEPROM_WORDS = 64;
 
 bool CLinkedModel3::Supports(const Game &game)
 {
-  return game.platform == Game::PLATFORM_MODEL3 && (game.name == "daytona2" || game.name == "scud");
+  // (the sets it has been tried with, not their other versions)
+  static const char *const names[] = { "daytona2", "scud", "srally2", "harley", "skichamp", "spikeout", "spikeofe",
+    "lemans24", "dirtdvls", "von2" };
+  return game.platform == Game::PLATFORM_MODEL3 && std::any_of(std::begin(names), std::end(names),
+    [&](const char *name) { return game.name == name; });
 }
 
 // Gives every machine the first one's settings and its own place in the link.

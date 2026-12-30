@@ -3074,7 +3074,7 @@ Util::Config::Node DefaultConfig()
   config.Set("NvramDrink", true, "Core");        // PS5: Virtua Fighter 2 and 3's DRINK set OK in NVRAM
   config.Set("NvramNude", true, "Core");         // PS5: Virtua Fighter 3's NUDE set OK in NVRAM
   config.Set("HideNotWorking", true, "Core");
-  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 1,2,3,4 });   // Daytona USA, Daytona USA 2, Scud Race: linked cabinets on a split screen (CLinkedModel2, CLinkedModel3)
+  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 1,2,3,4 });   // linked cabinets on a split screen (CLinkedModel2, CLinkedModel3)
   config.Set("InvertStickY", false, "Core");   // PS5: the flight games' stick up/down turned over (ApplyButtons)
   config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)
   config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
@@ -3520,7 +3520,8 @@ static void Help(void)
   puts("                          background layer to screen width");
   puts("  -stretch                Fit viewport to resolution, ignoring aspect ratio");
   puts("  -linked-players=<n>     Linked cabinets on a split screen, 2 to 4 (sets daytona,");
-  puts("                          daytona2 and scud only) [Default: 1, off]");
+  puts("                          daytona2, scud, srally2, lemans24, dirtdvls, harley,");
+  puts("                          skichamp, spikeout, spikeofe and von2) [Default: 1, off]");
   puts("  -upscalemode=<n>        2D layer upscaling filter mode (range 0-3)");
   puts("  -crtcolors=<n>          CRT color emulation (range 0-5)");
   puts("  -transparency=<n>       Model 1/2 translucent polygons: 0=original (1x1 pixel");
