@@ -1191,7 +1191,7 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
   }
 
   bool sliceDrawn[System32GPUFrame::NUM_LAYERS] = {};   // (GPU) the slices with a layer in them
-  static uint16_t lines[NUM_LAYERS][MAX_WIDTH];
+  uint16_t lines[NUM_LAYERS][MAX_WIDTH];
   const bool flip = BIT(r00, 9);
   for (int y = 0; y < HEIGHT; y++)
   {
@@ -1201,7 +1201,7 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
       DrawTextLine(y, width, lines[TEXT]);
       layers[TEXT] = lines[TEXT];
     }
-    static uint16_t pen0Lines[4][MAX_WIDTH];
+    uint16_t pen0Lines[4][MAX_WIDTH];
     const uint16_t *pen0[4] = {};
     for (int bg = 0; bg < 4; bg++)
       if (enable[NBG0 + bg])
@@ -1220,7 +1220,7 @@ void CSystem32Video::DrawFrame(int screen, std::vector<uint32_t> &image, int &wi
     }
     std::fill_n(lines[BACKGROUND], width, BackgroundColor(flip ? HEIGHT - 1 - y : y));
     layers[BACKGROUND] = lines[BACKGROUND];
-    static uint16_t under[MAX_WIDTH];
+    uint16_t under[MAX_WIDTH];
     OpaquePens(width, pen0, mixer, r8E, layers, under);
 
     if (!gpu)

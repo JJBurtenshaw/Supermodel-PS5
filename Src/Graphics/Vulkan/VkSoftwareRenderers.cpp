@@ -97,7 +97,7 @@ void CSystem32Render::DrawFrame(const VideoFrame &frame)
       PS5VkVideo::SubmitARGB(left.data(), int(lw), int(h), 4.0f / 3.0f, frame.flipY);
       return;
     }
-    PS5VkVideo::SubmitARGB(frame.softwareImage.data(), int(w), int(h), frame.screens == 2 ? 8.0f / 3.0f : 4.0f / 3.0f, frame.flipY);
+    PS5VkVideo::SubmitARGB(frame.softwareImage.data(), int(w), int(h), frame.aspect > 0.0f ? frame.aspect : frame.screens == 2 ? 8.0f / 3.0f : 4.0f / 3.0f, frame.flipY);
     return;
   }
   static bool warned = false;

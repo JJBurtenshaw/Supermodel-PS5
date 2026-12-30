@@ -96,6 +96,12 @@ public:
   ~CSystem32(void);
 
 private:
+  friend class CLinkedSystem32;   // (linked cabinets on a split screen)
+  template <class Machine> friend class CLinkedMachines;
+
+  // A frame of the processors and the picture, without sound and drawing
+  void RunBoardFrame();
+
   // The sound Z80's memory and I/O spaces
   class CSoundBus: public IBus
   {
@@ -171,6 +177,7 @@ private:
 
   Util::Config::Node &m_config;
   CInputs   *m_inputs;
+  CInputs   *m_inputs2 = nullptr;       // Multi 32: player 2's controls, as their own player 1 (linked cabinets)
   COutputs  *m_outputs;
   std::shared_ptr<CNetServer> m_server;   // (the network: the communication board's link)
   Game      m_game;
@@ -248,7 +255,7 @@ private:
   void UpdateStream(int stream);
   void ResetAudio();
   void GenerateAudio(int numSamples);
-  void MixAudio();
+  void MixAudio(const std::vector<CSystem32 *> &others = {}, float gain = 1.0f);   // (others: linked machines, mixed in)
   AudioStream m_streams[NUM_STREAMS];
   std::vector<float> m_outL, m_outR, m_outRL, m_outRR;
   uint64_t m_outCount = 0;              // output samples since power on (from m_z80Cycles after a state load)
@@ -338,6 +345,7 @@ private:
   // Video output: the frame drawn by m_videoChip
   CSystem32Render::VideoFrame m_video;
   CSystem32Render::GPUFrame m_gpuFrame[2];
+  std::vector<uint32_t> m_screenImage[2];   // (m_softwareRender: the Multi 32's screens)
   bool m_softwareRender = false;        // System32SoftwareRender: mixed in software (the reference)
 };
 

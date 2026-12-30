@@ -98,6 +98,7 @@ public:
     const GPUFrame       *gpu[2] = {};    // each screen drawn by the GPU, or
     std::vector<uint32_t> softwareImage;  // the complete image (System32SoftwareRender, both screens), 0xAARRGGBB
     unsigned softwareWidth = 320, softwareHeight = 224;
+    float aspect = 0.0f;                  // the software image's shape, centred in the whole display (linked cabinets' screens in one), 0: by screens
     bool flipY = false;                   // the picture upside down (MAME's ORIENTATION_FLIP_Y: Holosseum)
   };
 

@@ -105,6 +105,12 @@ public:
   ~CModel1(void);
 
 private:
+  friend class CLinkedModel1;   // (linked cabinets on a split screen)
+  template <class Machine> friend class CLinkedMachines;
+
+  // A frame of the processors and the picture, without sound and drawing
+  void RunBoardFrame(void);
+
   // The V60 I/O space: the coprocessor ports, as in program space
   class CIOBus: public IBus
   {

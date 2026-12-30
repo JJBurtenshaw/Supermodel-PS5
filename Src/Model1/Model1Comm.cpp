@@ -98,6 +98,8 @@ void CModel1Comm::Reset()
   m_linkAlive = 0;
   m_linkTimer = 0;
   m_loopback.clear();
+  std::lock_guard<std::mutex> lock(m_arrivingMutex);
+  m_arriving.clear();
 }
 
 void CModel1Comm::WriteCN(uint8_t data)
@@ -339,6 +341,12 @@ void CModel1Comm::SendData(uint8_t frameType, int frameStart, int frameSize)
 
 void CModel1Comm::SendFrame()
 {
+  if (m_next)
+  {
+    std::lock_guard<std::mutex> lock(m_next->m_arrivingMutex);
+    m_next->m_arriving.emplace_back(m_buffer0, m_buffer0 + DATA_SIZE);
+    return;
+  }
   if (!m_link)
   {
     m_loopback.emplace_back(m_buffer0, m_buffer0 + DATA_SIZE);
@@ -346,6 +354,14 @@ void CModel1Comm::SendFrame()
   }
   if (m_connected)
     m_link->Send(m_buffer0, DATA_SIZE);
+}
+
+void CModel1Comm::Deliver()
+{
+  std::lock_guard<std::mutex> lock(m_arrivingMutex);
+  for (auto &frame : m_arriving)
+    m_loopback.push_back(std::move(frame));
+  m_arriving.clear();
 }
 
 void CModel1Comm::SaveState(CBlockFile *file)

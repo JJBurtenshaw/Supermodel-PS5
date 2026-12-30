@@ -1279,6 +1279,32 @@ void CModel1::BuildVideoFrame(void)
   }
 }
 
+void CModel1::RunBoardFrame(void)
+{
+  UpdateInputs();
+
+  for (m_line = 0; m_line < TOTAL_LINES; m_line++)
+  {
+    if (m_line == VBLANK_LINE)
+    {
+      // Start of vertical blanking: the video board scans the list, and the
+      // vblank interrupt
+      m_geometry.VBlank(m_frameNumber);
+      if (!(m_irqMask & 0x02))
+        IRQRaise(1);
+      // The communication board's vblank tick (MAME's comm_tick)
+      if (m_game.netboard_present)
+        m_comm.Tick();
+    }
+    RunLine();
+  }
+
+  // The screen is drawn at the end of vertical blanking (MAME's
+  // VIDEO_UPDATE_AFTER_VBLANK)
+  BuildVideoFrame();
+  m_frameNumber++;
+}
+
 void CModel1::RunFrame(void)
 {
   // Debugging aid: stop after one frame (e.g. to compare renderers on one frame of a save state)
@@ -1307,28 +1333,7 @@ void CModel1::RunFrame(void)
     }
   }
 
-  UpdateInputs();
-
-  for (m_line = 0; m_line < TOTAL_LINES; m_line++)
-  {
-    if (m_line == VBLANK_LINE)
-    {
-      // Start of vertical blanking: the video board scans the list, and the
-      // vblank interrupt
-      m_geometry.VBlank(m_frameNumber);
-      if (!(m_irqMask & 0x02))
-        IRQRaise(1);
-      // The communication board's vblank tick (MAME's comm_tick)
-      if (m_game.netboard_present)
-        m_comm.Tick();
-    }
-    RunLine();
-  }
-
-  // The screen is drawn at the end of vertical blanking (MAME's
-  // VIDEO_UPDATE_AFTER_VBLANK)
-  BuildVideoFrame();
-  m_frameNumber++;
+  RunBoardFrame();
 
   if (m_logIO && (m_frameNumber % 60) == 0)
     DebugLog("Model 1 frame %llu: V60 PC=%06X%s TGP PC=%04X%s FIFO in=%u+%u out=%u+%u IRQ mask=%02X status=%02X listctl=%04X/%04X quads=%u\n",

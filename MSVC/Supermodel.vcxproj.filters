@@ -344,6 +344,12 @@
     <ClCompile Include="..\Src\Model2\LinkedModel2.cpp">
       <Filter>Source Files\Model2</Filter>
     </ClCompile>
+    <ClCompile Include="..\Src\Model1\LinkedModel1.cpp">
+      <Filter>Source Files\Model1</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Src\System32\LinkedSystem32.cpp">
+      <Filter>Source Files\System32</Filter>
+    </ClCompile>
     <ClCompile Include="..\Src\Model3\LinkedModel3.cpp">
       <Filter>Source Files\Model2</Filter>
     </ClCompile>
@@ -897,6 +903,15 @@
     </ClInclude>
     <ClInclude Include="..\Src\Model2\LinkedModel2.h">
       <Filter>Header Files\Model2</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Src\Model1\LinkedModel1.h">
+      <Filter>Header Files\Model1</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Src\System32\LinkedSystem32.h">
+      <Filter>Header Files\System32</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Src\Model3\LinkedMachines.h">
+      <Filter>Header Files\Model3</Filter>
     </ClInclude>
     <ClInclude Include="..\Src\Model3\LinkedModel3.h">
       <Filter>Header Files\Model2</Filter>
