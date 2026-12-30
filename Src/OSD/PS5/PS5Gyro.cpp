@@ -56,7 +56,7 @@ namespace
     float centre[4] = {};
     float x = 0, y = 0;
   };
-  Aim s_aim[2];
+  Aim s_aim[4];      // (the light guns are the first two; all four for vibration)
   int s_mode = -1;   // -1: not read yet, 0: the stick, 1: motion
   uint64_t s_last = 0;
 
@@ -313,7 +313,7 @@ void PS5Gyro::FlushRumble(bool stop)
   if (stop)   // (the game over or paused: what it wanted is not taken up again unless it sends it again)
     for (auto &w : s_rumbleWant)
       w = 0;
-  for (int pad = 0; pad < 2; pad++)   // the pads with a handle (Aim, s_aim[2])
+  for (int pad = 0; pad < 4; pad++)
   {
     if (stop && s_rumbleSent[pad] < 0)
       continue;   // never on

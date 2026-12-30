@@ -86,7 +86,7 @@ Result CSimNetBoard::Init(uint8_t* netRAMPtr, uint8_t* netBufferPtr)
 	m_state = State::start;
 
 	if (m_local)
-		return m_gameType == GameType::one ? Result::OKAY : ErrorLog("This game's net board can't be linked in memory.");
+		return Result::OKAY;
 
 	//netsocks
 	port_in = m_config["PortIn"].ValueAs<unsigned>();
@@ -126,6 +126,36 @@ void CSimNetBoard::StartLink(uint8_t numMachines, uint8_t machineIndex)
 	m_state = State::ready;
 }
 
+// Type 2 games: the same, with the other machines counted with and without the
+// relays and satellites, which can't be played
+void CSimNetBoard::StartLink2(Count numMachines, Count machineIndex)
+{
+	m_numMachines = numMachines.total + 1;
+
+	m_status0 = 5;			// probably not necessary
+	if (IsGame("dirtdvls"))
+		m_status1 = (numMachines.playable << 4) | machineIndex.playable | 0x7400;
+	else
+		m_status1 = (numMachines.playable << 8) | machineIndex.playable;
+
+	CommRAM16[0x0] = RAM16[0x200];	// master/slave/relay status
+	CommRAM16[0x2] = (numMachines.playable << 8) | numMachines.total;
+	CommRAM16[0x4] = (machineIndex.playable << 8) | machineIndex.total;
+
+	m_counter = 0;
+	CommRAM16[0x6] = 0;
+
+	m_segmentSize = RAM16[0x204];
+
+	// don't know if these are actually required, but it never hurts to include them
+	CommRAM16[0x8] = FLIPENDIAN16(0x100 + m_segmentSize);
+	CommRAM16[0xa] = FLIPENDIAN16(RAM16[0x206]);
+	CommRAM16[0xc] = FLIPENDIAN16(0x100);
+	CommRAM16[0xe] = FLIPENDIAN16(RAM16[0x206] + 0x80);
+
+	m_state = State::ready;
+}
+
 void CSimNetBoard::SwapBanks(void)
 {
 	// swap CommRAM banks
@@ -155,9 +185,12 @@ void CSimNetBoard::RunLocalFrame(const std::vector<CSimNetBoard *> &boards)
 			continue;
 		if (board.m_state == State::testing)
 		{
-			testing++;
 			const uint8_t *RAM = board.RAM;
-			if (RAM16[0x400] == 0)
+			const bool two = board.m_gameType == GameType::two;
+			if (two && RAM16[0x204] == 0)
+				continue;	// (the game hasn't written its part of the link yet)
+			testing++;
+			if ((two ? RAM16[0x200] : RAM16[0x400]) == 0)
 			{
 				masters++;
 				master = i;
@@ -172,7 +205,13 @@ void CSimNetBoard::RunLocalFrame(const std::vector<CSimNetBoard *> &boards)
 	{
 		// every machine waits for the link: they are numbered from the master on
 		for (size_t i = 0; i < count; i++)
-			boards[i]->StartLink(uint8_t(count - 1), uint8_t((i + count - master) % count));
+		{
+			const uint8_t others = uint8_t(count - 1), index = uint8_t((i + count - master) % count);
+			if (boards[i]->m_gameType == GameType::one)
+				boards[i]->StartLink(others, index);
+			else
+				boards[i]->StartLink2({ others, others }, { index, index });
+		}
 	}
 	else if (ready == count)
 	{
@@ -195,7 +234,8 @@ void CSimNetBoard::RunLocalFrame(const std::vector<CSimNetBoard *> &boards)
 			if (board->m_state == State::ready)
 			{
 				board->m_state = State::error;
-				board->m_status1 = 0x40;	// send "link broken" message to mainboard
+				if (board->m_gameType == GameType::one)
+					board->m_status1 = 0x40;	// send "link broken" message to mainboard
 			}
 	}
 }
@@ -358,11 +398,7 @@ void CSimNetBoard::RunFrame(void)
 				break;
 
 			// we have to track both playable and non-playable machines for type 2
-			struct
-			{
-				uint8_t total;
-				uint8_t playable;
-			} numMachines, machineIndex;
+			Count numMachines, machineIndex;
 
 			if (RAM16[0x200] == 0)	// master
 			{
@@ -518,30 +554,7 @@ void CSimNetBoard::RunFrame(void)
 				break;
 			}
 
-			m_numMachines = numMachines.total + 1;
-
-			m_status0 = 5;			// probably not necessary
-			if (IsGame("dirtdvls"))
-				m_status1 = (numMachines.playable << 4) | machineIndex.playable | 0x7400;
-			else
-				m_status1 = (numMachines.playable << 8) | machineIndex.playable;
-
-			CommRAM16[0x0] = RAM16[0x200];	// master/slave/relay status
-			CommRAM16[0x2] = (numMachines.playable << 8) | numMachines.total;
-			CommRAM16[0x4] = (machineIndex.playable << 8) | machineIndex.total;
-
-			m_counter = 0;
-			CommRAM16[0x6] = 0;
-
-			m_segmentSize = RAM16[0x204];
-
-			// don't know if these are actually required, but it never hurts to include them
-			CommRAM16[0x8] = FLIPENDIAN16(0x100 + m_segmentSize);
-			CommRAM16[0xa] = FLIPENDIAN16(RAM16[0x206]);
-			CommRAM16[0xc] = FLIPENDIAN16(0x100);
-			CommRAM16[0xe] = FLIPENDIAN16(RAM16[0x206] + 0x80);
-
-			m_state = State::ready;
+			StartLink2(numMachines, machineIndex);
 		}
 		break;
 

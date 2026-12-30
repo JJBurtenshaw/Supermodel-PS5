@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <initializer_list>
 #include <system_error>
 
 static constexpr size_t BACKUP_SIZE = 0x20000;
@@ -54,10 +55,23 @@ bool CLinkedModel3::SetLinkSettings(void)
   for (size_t i = 0; i < m_machines.size(); i++)
   {
     CModel3 &m = *m_machines[i];
-    const std::string car = std::to_string(i + 1);
+    // Most games have a link mode and a car or cabinet number; Virtual On 2 has
+    // seats, Sega Rally 2 one setting for both, and Spikeout no number
+    const std::string number = std::to_string(i + 1);
+    const std::string rally = (i == 0 ? "master_car_" : "slave_car_") + number;
+    const std::string seat = std::string("seat_") + char('a' + i);
+    auto supported = [&m](NvramSettings::Setting setting, std::initializer_list<const char *> keys) -> const char *
+    {
+      for (const char *key : keys)
+        if (NvramSettings::IsValueSupported(&m.GetGame(), setting, key))
+          return key;
+      return nullptr;
+    };
     NvramSettings::Selection selection;
-    selection.values[unsigned(NvramSettings::Setting::LinkMode)] = i == 0 ? "master" : "slave";
-    selection.values[unsigned(NvramSettings::Setting::LinkId)] = car.c_str();
+    selection.values[unsigned(NvramSettings::Setting::LinkMode)] =
+      supported(NvramSettings::Setting::LinkMode, { i == 0 ? "master" : "slave", rally.c_str() });
+    selection.values[unsigned(NvramSettings::Setting::LinkId)] =
+      supported(NvramSettings::Setting::LinkId, { number.c_str(), seat.c_str() });
     uint16_t words[EEPROM_WORDS];
     std::copy(std::begin(settings), std::end(settings), words);
     const NvramSettings::ApplyResult result = NvramSettings::Apply(m.GetGame(), words, m.backupRAM, BACKUP_SIZE, selection);

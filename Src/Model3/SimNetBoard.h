@@ -124,6 +124,12 @@ private:
 	inline bool IsGame(const char* gameName);
 	void ConnectProc(void);
 	void StartLink(uint8_t numMachines, uint8_t machineIndex);
+	struct Count
+	{
+		uint8_t total;
+		uint8_t playable;
+	};
+	void StartLink2(Count numMachines, Count machineIndex);
 	void SwapBanks(void);
 };
 
