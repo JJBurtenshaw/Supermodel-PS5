@@ -103,6 +103,7 @@ private:
   CInputs *m_inputs;                                    // player 1's
   std::vector<std::unique_ptr<CInputs>> m_moreInputs;   // players 2 to 4's (before the machines, which use them)
   std::vector<std::unique_ptr<CModel2>> m_machines;
+  std::vector<std::vector<uint8_t>> m_absentNVRAM;      // of the machines not playing, kept in the file
   CSplitRender *m_render = nullptr;
   SuperAA      *m_superAA = nullptr;
   CModel2::Timings m_timings;

@@ -124,6 +124,11 @@ void CLinkedModel2::SaveNVRAM(CBlockFile *NVRAM)
     NVRAM->Write(m.m_backupRAM.data(), m.m_backupRAM.size());
     NVRAM->Write(&m.m_dpram[0x100], RECORD_SIZE);
   }
+  for (size_t i = 0; i < m_absentNVRAM.size(); i++)
+  {
+    NVRAM->NewBlock(NVRAMBlock(m_machines.size() + i), __FILE__);
+    NVRAM->Write(m_absentNVRAM[i].data(), m_absentNVRAM[i].size());
+  }
 }
 
 void CLinkedModel2::LoadNVRAM(CBlockFile *NVRAM)
@@ -144,11 +149,18 @@ void CLinkedModel2::LoadNVRAM(CBlockFile *NVRAM)
     else   // saved with fewer players
       m.m_backupRAM = m_machines[0]->m_backupRAM;
   }
+  m_absentNVRAM.clear();
+  for (size_t i = m_machines.size(); i < MAX_PLAYERS && Result::OKAY == NVRAM->FindBlock(NVRAMBlock(i)); i++)
+  {
+    m_absentNVRAM.emplace_back(m_machines[0]->m_backupRAM.size() + RECORD_SIZE);
+    NVRAM->Read(m_absentNVRAM.back().data(), m_absentNVRAM.back().size());
+  }
   SetLinkSettings();
 }
 
 void CLinkedModel2::ClearNVRAM(void)
 {
+  m_absentNVRAM.clear();
   for (auto &m : m_machines)
     m->ClearNVRAM();
   SetLinkSettings();
