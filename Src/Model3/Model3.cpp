@@ -991,7 +991,7 @@ UINT8 CModel3::Read8(UINT32 addr)
 
   // Reads over the bus wait for posted tile generator writes (tile generator reads are timed by TileGen itself)
   if ((addr - 0xF1000000) >= 0x00200000)
-    ppc_add_cycles(TileGen.BusReadCycles(ppc_total_cycles()));
+    m_ppc.add_cycles(TileGen.BusReadCycles(m_ppc.total_cycles()));
 
   // Other
   switch ((addr >> 24))
@@ -1055,7 +1055,7 @@ UINT8 CModel3::Read8(UINT32 addr)
     if (addr < 0xF1120000)
     {
       // Tile generator accesses its RAM as little endian, no adjustment needed here
-      ppc_add_cycles(TileGen.BusAccessCycles(ppc_total_cycles(), false, addr < 0xF1100000));
+      m_ppc.add_cycles(TileGen.BusAccessCycles(m_ppc.total_cycles(), false, addr < 0xF1100000));
       return TileGen.ReadRAM8(addr & 0x1FFFFF);
     }
     break;
@@ -1119,7 +1119,7 @@ UINT16 CModel3::Read16(UINT32 addr)
 
   // Reads over the bus wait for posted tile generator writes (tile generator reads are timed by TileGen itself)
   if ((addr - 0xF1000000) >= 0x00200000)
-    ppc_add_cycles(TileGen.BusReadCycles(ppc_total_cycles()));
+    m_ppc.add_cycles(TileGen.BusReadCycles(m_ppc.total_cycles()));
 
   // Other
   switch ((addr>>24))
@@ -1187,7 +1187,7 @@ UINT16 CModel3::Read16(UINT32 addr)
     if (addr < 0xF1120000)
     {
       // Tile generator accesses its RAM as little endian, no adjustment needed here
-      ppc_add_cycles(TileGen.BusAccessCycles(ppc_total_cycles(), false, addr < 0xF1100000));
+      m_ppc.add_cycles(TileGen.BusAccessCycles(m_ppc.total_cycles(), false, addr < 0xF1100000));
       data = TileGen.ReadRAM16(addr&0x1FFFFF);
       return FLIPENDIAN16(data);
     }
@@ -1237,7 +1237,7 @@ UINT32 CModel3::Read32(UINT32 addr)
 
   // Reads over the bus wait for posted tile generator writes (tile generator reads are timed by TileGen itself)
   if ((addr - 0xF1000000) >= 0x00200000)
-    ppc_add_cycles(TileGen.BusReadCycles(ppc_total_cycles()));
+    m_ppc.add_cycles(TileGen.BusReadCycles(m_ppc.total_cycles()));
 
   // Other
   switch ((addr>>24))
@@ -1346,7 +1346,7 @@ UINT32 CModel3::Read32(UINT32 addr)
     // Tile generator accesses its RAM as little endian, must flip for big endian PowerPC
     if (addr < 0xF1120000)
     {
-      ppc_add_cycles(TileGen.BusAccessCycles(ppc_total_cycles(), false, addr < 0xF1100000));
+      m_ppc.add_cycles(TileGen.BusAccessCycles(m_ppc.total_cycles(), false, addr < 0xF1100000));
       data = TileGen.ReadRAM32(addr&0x1FFFFF);
       return FLIPENDIAN32(data);
     }
@@ -1475,7 +1475,7 @@ void CModel3::Write8(UINT32 addr, UINT8 data)
         // games' handlers poll until IRQ 0x40 is clear after writing a byte
         // (Scud Race at 1E18, Ski Champ at 99A84), so it stays clear for that
         m_holdSoundIRQ = true;
-        m_soundWriteCycle = ppc_total_cycles();
+        m_soundWriteCycle = m_ppc.total_cycles();
         m_uart.WriteData(data);   // only for TxRDY's timing: its output is discarded (OnTransmit)
         IRQ.Deassert(0x40);
       }
@@ -1517,7 +1517,7 @@ void CModel3::Write8(UINT32 addr, UINT8 data)
     if (addr < 0xF1120000)
     {
       // Tile generator accesses its RAM as little endian, no adjustment needed here
-      ppc_add_cycles(TileGen.BusAccessCycles(ppc_total_cycles(), true, addr < 0xF1100000));
+      m_ppc.add_cycles(TileGen.BusAccessCycles(m_ppc.total_cycles(), true, addr < 0xF1100000));
       TileGen.WriteRAM8(addr&0x1FFFFF, data);
       break;
     }
@@ -1633,7 +1633,7 @@ void CModel3::Write16(UINT32 addr, UINT16 data)
     if (addr < 0xF1120000)
     {
       // Tile generator accesses its RAM as little endian, no adjustment needed here
-      ppc_add_cycles(TileGen.BusAccessCycles(ppc_total_cycles(), true, addr < 0xF1100000));
+      m_ppc.add_cycles(TileGen.BusAccessCycles(m_ppc.total_cycles(), true, addr < 0xF1100000));
       TileGen.WriteRAM16(addr&0x1FFFFF, FLIPENDIAN16(data));
     }
     goto Unknown16;
@@ -1826,7 +1826,7 @@ void CModel3::Write32(UINT32 addr, UINT32 data)
     {
       // Tile generator accesses its RAM as little endian, must flip for big endian PowerPC
       data = FLIPENDIAN32(data);
-      ppc_add_cycles(TileGen.BusAccessCycles(ppc_total_cycles(), true, addr < 0xF1100000));
+      m_ppc.add_cycles(TileGen.BusAccessCycles(m_ppc.total_cycles(), true, addr < 0xF1100000));
       TileGen.WriteRAM32(addr&0x1FFFFF,data);
       break;
     }
@@ -1959,7 +1959,7 @@ void CModel3::SaveState(CBlockFile *SaveState)
   SaveState->Write(&securityFirstRead, sizeof(securityFirstRead));
 
   // All devices...
-  ppc_save_state(SaveState);
+  m_ppc.save_state(SaveState);
   IRQ.SaveState(SaveState);
   PCIBridge.SaveState(SaveState);
   SCSI.SaveState(SaveState);
@@ -2008,7 +2008,7 @@ void CModel3::LoadState(CBlockFile *SaveState)
   SCSI.LoadState(SaveState);
   PCIBridge.LoadState(SaveState);
   IRQ.LoadState(SaveState);
-  ppc_load_state(SaveState);
+  m_ppc.load_state(SaveState);
   SoundBoard.LoadState(SaveState);
   DriveBoard->LoadState(SaveState);
   BillBoard->LoadState(SaveState);
@@ -2036,7 +2036,7 @@ void CModel3::LoadState(CBlockFile *SaveState)
   // byte was written, its handler polling for the IRQ to clear, carries on
   // (the hold isn't saved); otherwise the IRQ just comes a moment later
   m_holdSoundIRQ = true;
-  m_soundWriteCycle = ppc_total_cycles();
+  m_soundWriteCycle = m_ppc.total_cycles();
   UpdateSoundIRQ();
 }
 
@@ -2188,7 +2188,7 @@ static unsigned GetCPUClockFrequencyInHz(const Game &game, Util::Config::Node &c
 
 void CModel3::RunPPC(unsigned cycles)
 {
-  ppc_execute(cycles);
+  m_ppc.execute(cycles);
 
   // The MIDI port USART's clock: 16 x 31.25 kbaud (the games set the 8251's x16
   // mode, 4E), as MAME's Model 2 (the same uPD71051 to the SCSP)
@@ -2207,7 +2207,7 @@ void CModel3::RunPPC(unsigned cycles)
   // PowerPC cycles the sound IRQ stays clear after a byte is written (see Write8)
   static constexpr UINT64 SOUND_IRQ_HOLD_CYCLES = 1000;
 
-  if (m_holdSoundIRQ && ppc_total_cycles() - m_soundWriteCycle >= SOUND_IRQ_HOLD_CYCLES) {
+  if (m_holdSoundIRQ && m_ppc.total_cycles() - m_soundWriteCycle >= SOUND_IRQ_HOLD_CYCLES) {
     m_holdSoundIRQ = false;
     UpdateSoundIRQ();
   }
@@ -2259,7 +2259,7 @@ void CModel3::RunMainBoardFrame(void)
 	// registers is more or less correct.  This is needed to get the Virtua Striker 2 series of games running at the right speed (they are
 	// too slow otherwise).  Other games appear to not be affected by this ratio so much as their running speed depends more on the timing of
 	// the Real3D status bit below.
-	ppc_set_timer_ratio(ppc_get_bus_freq_multipler() * 2 * ppcCycles / ppc_get_cycles_per_sec());
+	m_ppc.set_timer_ratio(m_ppc.get_bus_freq_multipler() * 2 * ppcCycles / m_ppc.get_cycles_per_sec());
 
 	// VBlank
 	if (gpusReady)
@@ -2303,7 +2303,7 @@ void CModel3::RunMainBoardFrame(void)
         }
 
         TileGen.DrawLine(i);
-        TileGen.BeginBusLine(ppc_total_cycles());
+        TileGen.BeginBusLine(m_ppc.total_cycles());
         RunPPC(lineCycles);
     }
 
@@ -2337,21 +2337,34 @@ void CModel3::RenderFrame(void)
   // Call OSD video callbacks
   if (BeginFrameVideo() && gpusReady)
   {
-    // Render frame
-    PS5_SECTION(0, TileGen.BeginFrame());
-    PS5_SECTION(1, GPU.BeginFrame());
-    PS5_SECTION(2, TileGen.PreRenderFrame());
-    PS5_SECTION(3, TileGen.RenderFrameBottom());
-    PS5_SECTION(4, GPU.RenderFrame());
-    PS5_SECTION(5, TileGen.RenderFrameTop());
-    PS5_SECTION(6, GPU.EndFrame());
-    PS5_SECTION(7, TileGen.EndFrame());
+    DrawFrame();
     PS5_SECTION(8, m_superAA->Draw());
   }
 
   PS5_SECTION(9, EndFrameVideo());
 
   timings.renderTicks = GetTicks() - start;
+}
+
+void CModel3::DrawFrame(void)
+{
+  if (!gpusReady)
+    return;
+  PS5_SECTION(0, TileGen.BeginFrame());
+  PS5_SECTION(1, GPU.BeginFrame());
+  PS5_SECTION(2, TileGen.PreRenderFrame());
+  PS5_SECTION(3, TileGen.RenderFrameBottom());
+  PS5_SECTION(4, GPU.RenderFrame());
+  PS5_SECTION(5, TileGen.RenderFrameTop());
+  PS5_SECTION(6, GPU.EndFrame());
+  PS5_SECTION(7, TileGen.EndFrame());
+}
+
+void CModel3::RunLinkedBoards(void)
+{
+  RunMainBoardFrame();
+  if (DriveBoard->IsAttached())
+    RunDriveBoardFrame();
 }
 
 bool CModel3::RunSoundBoardFrame(void)
@@ -2764,7 +2777,7 @@ void CModel3::Reset(void)
   midiCtrlPort = 0;
 
   // Reset all devices
-  ppc_reset();
+  m_ppc.reset();
   IRQ.Reset();
   m_uart.Reset();
   m_uart.WriteCTS(0);   // CTS active: the transmitter runs when enabled
@@ -2845,78 +2858,24 @@ constexpr static int MEM_POOL_SIZE		= RAM_SIZE + CROM_SIZE +
                                         DRIVEROM_SIZE + NETBUFFER_SIZE +
                                         NETRAM_SIZE;
 
+// The RAM comes first, and is all that a machine using another's ROMs has
 constexpr static int RAM_OFFSET			= 0;
-constexpr static int CROM_OFFSET		= RAM_OFFSET + RAM_SIZE;
+constexpr static int BACKUPRAM_OFFSET	= RAM_OFFSET + RAM_SIZE;
+constexpr static int SECURITYRAM_OFFSET	= BACKUPRAM_OFFSET + BACKUPRAM_SIZE;
+constexpr static int NETBUFFER_OFFSET	= SECURITYRAM_OFFSET + SECURITYRAM_SIZE;
+constexpr static int NETRAM_OFFSET		= NETBUFFER_OFFSET + NETBUFFER_SIZE;
+constexpr static int RAM_POOL_SIZE		= NETRAM_OFFSET + NETRAM_SIZE;
+constexpr static int CROM_OFFSET		= RAM_POOL_SIZE;
 constexpr static int CROMxx_OFFSET		= CROM_OFFSET + CROM_SIZE;
 constexpr static int VROM_OFFSET		= CROMxx_OFFSET + CROMxx_SIZE;
-constexpr static int BACKUPRAM_OFFSET	= VROM_OFFSET + VROM_SIZE;
-constexpr static int SECURITYRAM_OFFSET	= BACKUPRAM_OFFSET + BACKUPRAM_SIZE;
-constexpr static int SOUNDROM_OFFSET	= SECURITYRAM_OFFSET + SECURITYRAM_SIZE;
+constexpr static int SOUNDROM_OFFSET	= VROM_OFFSET + VROM_SIZE;
 constexpr static int SAMPLEROM_OFFSET	= SOUNDROM_OFFSET + SOUNDROM_SIZE;
 constexpr static int DSBPROGROM_OFFSET	= SAMPLEROM_OFFSET + SAMPLEROM_SIZE;
 constexpr static int DSBMPEGROM_OFFSET	= DSBPROGROM_OFFSET + DSBPROGROM_SIZE;
 constexpr static int DRIVEROM_OFFSET	= DSBMPEGROM_OFFSET + DSBMPEGROM_SIZE;
-constexpr static int NETBUFFER_OFFSET	= DRIVEROM_OFFSET + DRIVEROM_SIZE;
-constexpr static int NETRAM_OFFSET		= NETBUFFER_OFFSET + NETBUFFER_SIZE;
 
-// Model 3 initialization: memory, devices, ROMs, and the stepping-dependent
-// parameters (MPC10x type, etc.)
-Result CModel3::Init(const Game &game, const ROMSet &rom_set)
+void CModel3::CopyROMs(const ROMSet &rom_set)
 {
-  constexpr float memSizeMB = (float)MEM_POOL_SIZE / (float)0x100000;
-
-  // Allocate all memory for ROMs and PPC RAM
-  memoryPool = new(std::nothrow) UINT8[MEM_POOL_SIZE];
-  if (NULL == memoryPool)
-    return ErrorLog("Insufficient memory for Model 3 object (needs %1.1f MB).", memSizeMB);
-  memset(memoryPool, 0, MEM_POOL_SIZE);
-
-  // Set up pointers
-  ram = &memoryPool[RAM_OFFSET];
-  crom = &memoryPool[CROM_OFFSET];
-  vrom = &memoryPool[VROM_OFFSET];
-  soundROM = &memoryPool[SOUNDROM_OFFSET];
-  sampleROM = &memoryPool[SAMPLEROM_OFFSET];
-  dsbROM = &memoryPool[DSBPROGROM_OFFSET];
-  mpegROM = &memoryPool[DSBMPEGROM_OFFSET];
-  backupRAM = &memoryPool[BACKUPRAM_OFFSET];
-  securityRAM = &memoryPool[SECURITYRAM_OFFSET];
-  driveROM = &memoryPool[DRIVEROM_OFFSET];
-  netRAM = &memoryPool[NETRAM_OFFSET];
-  netBuffer = &memoryPool[NETBUFFER_OFFSET];
-
-  SetCROMBank(0xFF);
-
-  // Initialize devices (the PowerPC, DSB, drive board, and security board are
-  // initialized after the ROMs are loaded)
-  IRQ.Init();
-  PCIBridge.Init();
-  PCIBus.Init();
-  SCSI.Init(this,&IRQ,CIRQ::NMI); // SCSI is actually a non-maskable interrupt
-  RTC.Init();
-  EEPROM.Init();
-  if (Result::OKAY != TileGen.Init(&IRQ))
-    return Result::FAIL;
-  if (Result::OKAY != GPU.Init(vrom,this,&IRQ,CIRQ::NMI,Real3DConfig::Model3(game.stepping))) // same for Real3D DMA interrupt
-    return Result::FAIL;
-  m_uart.OnTransmit = [](uint8_t) {};   // the bytes go to the sound board when written (Write8)
-  m_uart.OnTxRdy = [this](bool) { UpdateSoundIRQ(); };
-  m_uart.OnRxRdy = [this](bool) { UpdateSoundIRQ(); };
-  if (Result::OKAY != SoundBoard.Init(soundROM,sampleROM))
-    return Result::FAIL;
-
-  PCIBridge.AttachPCIBus(&PCIBus);
-  PCIBus.AttachDevice(13,&GPU);
-  PCIBus.AttachDevice(14,&SCSI);
-  PCIBus.AttachDevice(16,this);
-
-  if (m_config["SimulateNet"].ValueAs<bool>())
-      NetBoard = new CSimNetBoard(m_config, m_server);
-  else
-      NetBoard = new CNetBoard(m_config, m_server);
-
-  DebugLog("Initialized Model 3 (allocated %1.1f MB)\n", memSizeMB);
-
   /*
    * Copy in ROM data with mirroring as necessary for the following cases:
    *
@@ -2960,6 +2919,72 @@ Result CModel3::Init(const Game &game, const ROMSet &rom_set)
   Util::FlipEndian32(crom, 8*0x100000 + 128*0x100000);
   Util::FlipEndian16(soundROM, 512*1024);
   Util::FlipEndian16(sampleROM, 16*0x100000);
+}
+
+// Model 3 initialization: memory, devices, ROMs, and the stepping-dependent
+// parameters (MPC10x type, etc.)
+Result CModel3::Init(const Game &game, const ROMSet &rom_set)
+{
+  const size_t poolSize = m_romOwner ? RAM_POOL_SIZE : MEM_POOL_SIZE;
+  const float memSizeMB = (float)poolSize / (float)0x100000;
+
+  // Allocate all memory for ROMs and PPC RAM
+  memoryPool = new(std::nothrow) UINT8[poolSize];
+  if (NULL == memoryPool)
+    return ErrorLog("Insufficient memory for Model 3 object (needs %1.1f MB).", memSizeMB);
+  memset(memoryPool, 0, poolSize);
+
+  // Set up pointers
+  UINT8 *romPool = m_romOwner ? m_romOwner->memoryPool : memoryPool;
+  ram = &memoryPool[RAM_OFFSET];
+  crom = &romPool[CROM_OFFSET];
+  vrom = &romPool[VROM_OFFSET];
+  soundROM = &romPool[SOUNDROM_OFFSET];
+  sampleROM = &romPool[SAMPLEROM_OFFSET];
+  dsbROM = &romPool[DSBPROGROM_OFFSET];
+  mpegROM = &romPool[DSBMPEGROM_OFFSET];
+  backupRAM = &memoryPool[BACKUPRAM_OFFSET];
+  securityRAM = &memoryPool[SECURITYRAM_OFFSET];
+  driveROM = &romPool[DRIVEROM_OFFSET];
+  netRAM = &memoryPool[NETRAM_OFFSET];
+  netBuffer = &memoryPool[NETBUFFER_OFFSET];
+
+  SetCROMBank(0xFF);
+
+  // Initialize devices (the PowerPC, DSB, drive board, and security board are
+  // initialized after the ROMs are loaded)
+  IRQ.Init(m_ppc);
+  PCIBridge.Init();
+  PCIBus.Init();
+  SCSI.Init(this,&IRQ,CIRQ::NMI); // SCSI is actually a non-maskable interrupt
+  RTC.Init();
+  EEPROM.Init();
+  if (Result::OKAY != TileGen.Init(&IRQ))
+    return Result::FAIL;
+  if (Result::OKAY != GPU.Init(vrom,this,&IRQ,CIRQ::NMI,Real3DConfig::Model3(game.stepping))) // same for Real3D DMA interrupt
+    return Result::FAIL;
+  m_uart.OnTransmit = [](uint8_t) {};   // the bytes go to the sound board when written (Write8)
+  m_uart.OnTxRdy = [this](bool) { UpdateSoundIRQ(); };
+  m_uart.OnRxRdy = [this](bool) { UpdateSoundIRQ(); };
+  if (Result::OKAY != SoundBoard.Init(soundROM,sampleROM))
+    return Result::FAIL;
+
+  PCIBridge.AttachPCIBus(&PCIBus);
+  PCIBus.AttachDevice(13,&GPU);
+  PCIBus.AttachDevice(14,&SCSI);
+  PCIBus.AttachDevice(16,this);
+
+  if (m_linked)
+      NetBoard = new CSimNetBoard(m_config, nullptr, true);
+  else if (m_config["SimulateNet"].ValueAs<bool>())
+      NetBoard = new CSimNetBoard(m_config, m_server);
+  else
+      NetBoard = new CNetBoard(m_config, m_server);
+
+  DebugLog("Initialized Model 3 (allocated %1.1f MB)\n", memSizeMB);
+
+  if (!m_romOwner)
+    CopyROMs(rom_set);
 
   // Configure CPU and PCI bridge
   PPC_CONFIG  ppc_config;
@@ -2991,9 +3016,9 @@ Result CModel3::Init(const Game &game, const ROMSet &rom_set)
   }
 
   // Initialize CPU
-  ppc_init(&ppc_config);
-  ppc_attach_bus(this);
-  ppc_set_idle_skip(m_config["IdleSkip"].ValueAs<bool>() ? 0x800000 : 0);  // main RAM: nothing else writes it while the PowerPC runs
+  m_ppc.init(&ppc_config);
+  m_ppc.attach_bus(this);
+  m_ppc.set_idle_skip(m_config["IdleSkip"].ValueAs<bool>() ? 0x800000 : 0);  // main RAM: nothing else writes it while the PowerPC runs
   PPCFetchRegions[0].start = 0;
   PPCFetchRegions[0].end = 0x007FFFFF;
   PPCFetchRegions[0].ptr = (UINT32 *) ram;
@@ -3003,7 +3028,7 @@ Result CModel3::Init(const Game &game, const ROMSet &rom_set)
   PPCFetchRegions[2].start = 0;
   PPCFetchRegions[2].end = 0;
   PPCFetchRegions[2].ptr = NULL;
-  ppc_set_fetch(PPCFetchRegions);
+  m_ppc.set_fetch(PPCFetchRegions);
 
   // JTAG scan chain of the stepping
   m_stepping = game.stepping;
@@ -3155,12 +3180,13 @@ INetBoard *CModel3::GetNetBoard(void)
   return NetBoard;
 }
 
-CModel3::CModel3(Util::Config::Node &config, CInputs *inputs, COutputs *outputs, std::shared_ptr<CNetServer> server)
+CModel3::CModel3(Util::Config::Node &config, CInputs *inputs, COutputs *outputs, std::shared_ptr<CNetServer> server, unsigned machine)
   : m_config(config),
     m_multiThreaded(config["MultiThreaded"].ValueAs<bool>()),
     m_gpuMultiThreaded(config["GPUMultiThreaded"].ValueAs<bool>()),
     Inputs(inputs),
     Outputs(outputs),
+    m_ppc(PPCCore::Get(machine)),
     sndBrdWakeNotify(false),
     TileGen(config),
     GPU(config),

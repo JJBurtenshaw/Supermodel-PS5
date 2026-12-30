@@ -24,14 +24,16 @@
 #include "Graphics/Vulkan3D/VulkanContext.h"
 #include "Graphics/Vulkan3D/Vulkan2D.h"
 #include "Graphics/Vulkan3D/Vulkan3D.h"
+#include "Graphics/Model3Split.h"
 #include "OSD/Logger.h"
+#include <memory>
 
 extern void PS5Crumb(const char *msg);   // PS5Main.cpp
 
 namespace PS5VkModel3
 {
 
-static Vulkan3D::CVulkan2D *s_render2D = nullptr;
+static IRender2D *s_render2D = nullptr;
 static bool s_inFrame = false;
 static double s_frameStart = 0;
 static unsigned s_frames = 0;
@@ -48,8 +50,9 @@ IRender2D *CreateRender2D(const Util::Config::Node &config)
   auto *context = (Vulkan3D::CVulkanContext *)PS5Vk::Context();
   if (!context)
     return nullptr;
-  s_render2D = new Vulkan3D::CVulkan2D(config, *context);
-  s_render2D->SetOverlayPass(Overlay);
+  auto *render2D = new Vulkan3D::CVulkan2D(config, *context);
+  render2D->SetOverlayPass(Overlay);
+  s_render2D = render2D;
   s_frames = 0;
   PS5Crumb("Model 3: Vulkan2D made");
   return s_render2D;
@@ -58,11 +61,78 @@ IRender2D *CreateRender2D(const Util::Config::Node &config)
 IRender3D *CreateRender3D(const Util::Config::Node &config, const std::string &gameName, IRender2D *render2D)
 {
   auto *context = (Vulkan3D::CVulkanContext *)PS5Vk::Context();
-  auto *output = render2D ? dynamic_cast<Vulkan3D::CVulkan2D *>(render2D) : s_render2D;
+  auto *output = render2D ? dynamic_cast<Vulkan3D::CVulkan2D *>(render2D) : dynamic_cast<Vulkan3D::CVulkan2D *>(s_render2D);
   if (!context || !output)
     return nullptr;
   PS5Crumb("Model 3: Vulkan3D made");
   return new Vulkan3D::CVulkan3D(config, gameName, *context, *output);
+}
+
+namespace
+{
+
+class CVkModel3Split final: public CModel3Split
+{
+public:
+  CVkModel3Split(const Util::Config::Node &config, const std::string &gameName, Vulkan3D::CVulkanContext &context, unsigned players, bool stretch)
+    : m_cells(players), m_stretch(stretch)
+  {
+    std::vector<Vulkan3D::CVulkan2D *> others;
+    for (Cell &cell : m_cells)
+    {
+      cell.render2D = std::make_unique<Vulkan3D::CVulkan2D>(config, context);
+      cell.render3D = std::make_unique<Vulkan3D::CVulkan3D>(config, gameName, context, *cell.render2D);
+      if (&cell != &m_cells.back())
+        others.push_back(cell.render2D.get());
+    }
+    m_cells.back().render2D->SetOthers(others);
+    m_cells.back().render2D->SetOverlayPass(Overlay);
+  }
+
+  unsigned Players() const override { return unsigned(m_cells.size()); }
+  IRender2D *Cell2D(unsigned i) override { return m_cells[i].render2D.get(); }
+  IRender3D *Cell3D(unsigned i) override { return m_cells[i].render3D.get(); }
+  void BeginCell(unsigned) override {}
+  void EndCell(unsigned) override {}
+
+  Result Init(unsigned, unsigned, unsigned, unsigned, unsigned totalXRes, unsigned totalYRes, unsigned aaTarget, UpscaleMode upscaleMode) override
+  {
+    const std::vector<SplitCell> layout = SplitCell::Layout(Players(), totalXRes, totalYRes, m_stretch);
+    const unsigned single = std::min(totalYRes, totalXRes * 384 / 496);
+    for (size_t i = 0; i < m_cells.size(); i++)
+    {
+      const SplitCell &at = layout[i];
+      m_cells[i].render2D->SetCell(int(at.x), int(totalYRes - at.y - at.h), at.w, at.h);
+      m_cells[i].render3D->SetCell(Players(), single);
+      if (Result::OKAY != m_cells[i].render2D->Init(at.picX, at.picY, at.picW, at.picH, at.w, at.h, aaTarget, upscaleMode) ||
+          Result::OKAY != m_cells[i].render3D->Init(at.picX, at.picY, at.picW, at.picH, at.w, at.h, aaTarget))
+        return Result::FAIL;
+    }
+    return Result::OKAY;
+  }
+
+private:
+  struct Cell
+  {
+    std::unique_ptr<Vulkan3D::CVulkan2D> render2D;
+    std::unique_ptr<Vulkan3D::CVulkan3D> render3D;   // (deleted first: it draws through the 2D one)
+  };
+  std::vector<Cell> m_cells;
+  bool m_stretch;
+};
+
+} // namespace
+
+CModel3Split *CreateSplit(const Util::Config::Node &config, const std::string &gameName, unsigned players, bool stretch)
+{
+  auto *context = (Vulkan3D::CVulkanContext *)PS5Vk::Context();
+  if (!context)
+    return nullptr;
+  auto *split = new CVkModel3Split(config, gameName, *context, players, stretch);
+  s_render2D = split;
+  s_frames = 0;
+  PS5Crumb("Model 3: split screen renderers made");
+  return split;
 }
 
 void RenderersGone()

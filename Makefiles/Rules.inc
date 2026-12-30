@@ -142,6 +142,7 @@ SRC_FILES = \
 	Src/Graphics/Model1Render.cpp \
 	Src/Graphics/System32Render.cpp \
 	Src/Graphics/SplitRender.cpp \
+	Src/Graphics/GLModel3Split.cpp \
 	Src/Pkgs/ymfm/ymfm_opn.cpp \
 	Src/Pkgs/ymfm/ymfm_adpcm.cpp \
 	Src/Pkgs/ymfm/ymfm_ssg.cpp \
@@ -154,6 +155,7 @@ SRC_FILES = \
 	Src/CPU/MB86235/MB86235Disasm.cpp \
 	Src/Model2/Model2Comm.cpp \
 	Src/Model2/LinkedModel2.cpp \
+	Src/Model3/LinkedModel3.cpp \
 	Src/Model2/Model2DriveBoard.cpp \
 	Src/Model2/Model2Video.cpp \
 	Src/Model2/Sega315_5838.cpp \
@@ -165,6 +167,7 @@ SRC_FILES = \
 	Src/Pro1000/SCSIHostAdapter.cpp \
 	Src/Pro1000/SyntheticSCSIROM.cpp \
 	Src/CPU/PowerPC/ppc.cpp \
+	Src/CPU/PowerPC/PPCCores.cpp \
 	Src/OSD/SDL/Main.cpp \
 	Src/OSD/SDL/Audio.cpp \
 	Src/OSD/SDL/Gui.cpp \

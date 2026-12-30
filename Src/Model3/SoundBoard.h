@@ -31,7 +31,10 @@
 #include "Types.h"
 #include "CPU/Bus.h"
 #include "Model3/DSB.h"
+#include "Sound/SCSP.h"
+#include "Sound/MPEG/MpegAudio.h"
 #include <functional>
+#include <vector>
 
 /*
  * CSoundBoard:
@@ -121,6 +124,15 @@ public:
 	bool RunFrame(void);
 
 	/*
+	 * RunFrameWith(others, gain):
+	 *
+	 * Runs this sound board and those of other machines for one frame, one
+	 * after the other, and outputs the sum of their sound times gain. Only
+	 * this one's OutputAudio call is made. For linked cabinets.
+	 */
+	bool RunFrameWith(const std::vector<CSoundBoard *> &others, float gain);
+
+	/*
 	 * Reset(void):
 	 *
 	 * Resets the sound board.
@@ -190,6 +202,8 @@ public:
 private:
 	// Private helper functions
 	void		UpdateROMBanks(void);
+	void		SelectSound(void);		// makes this board's SCSPs and MPEG decoder the ones in use
+	void		RunFrameAudio(int numSamples);
 	int			NextFrameSamples(void);	// length of the next frame in samples (44.1 KHz, 1/refresh rate of a second)
 	
 	// Config
@@ -215,6 +229,9 @@ private:
 	float* audioFL, * audioFR;	// left and right front audio channels (one frame, 44.1 KHz)
 	float* audioRL, * audioRR;	// left and right rear audio channels (one frame, 44.1 KHz)
 	double	m_sampleRemainder;	// fraction of a sample carried from one frame to the next
+
+	SCSPState			*m_scsp;
+	MpegDec::Decoder	*m_mpeg;
 
 	// The SCSP's MIDI output's receiver (none: discarded)
 	std::function<void(UINT8)> m_midiOutCallback;

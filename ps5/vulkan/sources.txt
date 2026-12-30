@@ -46,6 +46,7 @@ Src/CPU/MB86235/MB86235.cpp
 Src/CPU/MB86235/MB86235Disasm.cpp
 Src/Model2/Model2Comm.cpp
 Src/Model2/LinkedModel2.cpp
+Src/Model3/LinkedModel3.cpp
 Src/Graphics/SplitRender.cpp
 Src/Model2/Model2DriveBoard.cpp
 Src/Model2/Model2Video.cpp
@@ -58,6 +59,7 @@ Src/Pro1000/SCSITCPBridge.cpp
 Src/Pro1000/SCSIHostAdapter.cpp
 Src/Pro1000/SyntheticSCSIROM.cpp
 Src/CPU/PowerPC/ppc.cpp
+Src/CPU/PowerPC/PPCCores.cpp
 Src/OSD/SDL/Main.cpp
 Src/OSD/SDL/Audio.cpp
 Src/Model3/SoundBoard.cpp

@@ -59,6 +59,14 @@ public:
 	 */
 	uint32_t SampleCount() const { return m_sampleBits; }
 
+	/*
+	 * Split screen: the renderer draws one machine's cell of the display (CVulkan2D::SetCell) of
+	 * `players`. Before Init(), whose sizes are then the cell's; displayPicture is the height the
+	 * picture would have with the display to itself. The machines share the memory for ROM geometry
+	 * that one machine gets, and RenderScale magnifies a cell no further than that single picture.
+	 */
+	void SetCell(unsigned players, unsigned displayPicture);
+
 private:
 	bool CreatePipeline(bool translucent, bool overlay, bool layered = false);
 	bool CreateFogPipeline();
@@ -87,6 +95,8 @@ private:
 	// is the display's extent times this, and the geometry above is already scaled by it. The
 	// compositor stretches the target over the display either way.
 	float m_renderScale = 1.0f;
+	unsigned m_cellPlayers = 0;      // SetCell (0: the display's renderer)
+	unsigned m_displayPicture = 0;
 	bool m_wide = false;
 	bool m_noWhiteFlash = false;
 	std::atomic<bool> m_sunClamp;

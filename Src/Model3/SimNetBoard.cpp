@@ -37,9 +37,10 @@ inline bool CSimNetBoard::IsGame(const char* gameName)
 	return (m_gameInfo.name == gameName) || (m_gameInfo.parent == gameName);
 }
 
-CSimNetBoard::CSimNetBoard(const Util::Config::Node& config, std::shared_ptr<CNetServer> server)
+CSimNetBoard::CSimNetBoard(const Util::Config::Node& config, std::shared_ptr<CNetServer> server, bool local)
 	: m_config(config),
-	  m_server(std::move(server))
+	  m_server(std::move(server)),
+	  m_local(local)
 {
 }
 
@@ -69,7 +70,7 @@ Result CSimNetBoard::Init(uint8_t* netRAMPtr, uint8_t* netBufferPtr)
 	CommRAM = Buffer;
 	externalCommRAM = Buffer + 0x10000;
 
-	m_attached = m_gameInfo.netboard_present && m_config["Network"].ValueAs<bool>();
+	m_attached = m_gameInfo.netboard_present && (m_local || m_config["Network"].ValueAs<bool>());
 
 	if (!m_attached)
 		return Result::OKAY;
@@ -84,6 +85,9 @@ Result CSimNetBoard::Init(uint8_t* netRAMPtr, uint8_t* netBufferPtr)
 
 	m_state = State::start;
 
+	if (m_local)
+		return m_gameType == GameType::one ? Result::OKAY : ErrorLog("This game's net board can't be linked in memory.");
+
 	//netsocks
 	port_in = m_config["PortIn"].ValueAs<unsigned>();
 	port_out = m_config["PortOut"].ValueAs<unsigned>();
@@ -96,6 +100,106 @@ Result CSimNetBoard::Init(uint8_t* netRAMPtr, uint8_t* netBufferPtr)
 	return Result::OKAY;
 }
 
+// Type 1 games: the link is up, with this many other machines
+void CSimNetBoard::StartLink(uint8_t numMachines, uint8_t machineIndex)
+{
+	m_numMachines = numMachines + 1;
+
+	m_status0 = 0;		// supposed to cycle between 0 and 1 (also 2 for Daytona 2); doesn't seem to matter
+	m_status1 = 0x2021 + (numMachines * 0x20) + machineIndex;
+
+	CommRAM16[0x0] = RAM16[0x400];	// 0 if master, 1 if slave
+	CommRAM16[0x2] = numMachines;
+	CommRAM16[0x4] = machineIndex;
+
+	m_counter = 0;
+	CommRAM16[0x6] = 0;
+
+	m_segmentSize = RAM16[0x404];
+
+	// don't know if these are actually required, but it never hurts to include them
+	CommRAM16[0x8] = FLIPENDIAN16(0x100 + m_segmentSize);
+	CommRAM16[0xa] = FLIPENDIAN16(RAM16[0x402] - m_segmentSize - 1);
+	CommRAM16[0xc] = FLIPENDIAN16(0x100);
+	CommRAM16[0xe] = FLIPENDIAN16(RAM16[0x402] - m_segmentSize + 0x200);
+
+	m_state = State::ready;
+}
+
+void CSimNetBoard::SwapBanks(void)
+{
+	// swap CommRAM banks
+	if (m_commbank)
+	{
+		m_commbank = false;
+		CommRAM = Buffer;
+		externalCommRAM = Buffer + 0x10000;
+	}
+	else
+	{
+		m_commbank = true;
+		CommRAM = Buffer + 0x10000;
+		externalCommRAM = Buffer;
+	}
+}
+
+void CSimNetBoard::RunLocalFrame(const std::vector<CSimNetBoard *> &boards)
+{
+	const size_t count = boards.size();
+	size_t testing = 0, ready = 0, masters = 0, master = 0;
+
+	for (size_t i = 0; i < count; i++)
+	{
+		CSimNetBoard &board = *boards[i];
+		if (!board.IsRunning())
+			continue;
+		if (board.m_state == State::testing)
+		{
+			testing++;
+			const uint8_t *RAM = board.RAM;
+			if (RAM16[0x400] == 0)
+			{
+				masters++;
+				master = i;
+			}
+		}
+		else if (board.m_state == State::ready)
+			ready++;
+		board.RunFrame();
+	}
+
+	if (testing == count && masters == 1)
+	{
+		// every machine waits for the link: they are numbered from the master on
+		for (size_t i = 0; i < count; i++)
+			boards[i]->StartLink(uint8_t(count - 1), uint8_t((i + count - master) % count));
+	}
+	else if (ready == count)
+	{
+		// Every machine's own data, at the start of its buffer, goes round the
+		// ring: each has the previous machine's next, and so on up to its own
+		for (size_t i = 0; i < count; i++)
+			for (size_t n = 1; n <= count; n++)
+			{
+				const CSimNetBoard &from = *boards[(i + count - n) % count];
+				const size_t size = boards[i]->m_segmentSize;
+				memcpy(boards[i]->CommRAM + 0x100 + n * size, from.CommRAM + 0x100, size);
+			}
+		for (CSimNetBoard *board : boards)
+			board->SwapBanks();
+	}
+	else
+	{
+		// a machine has left the link (its game has reset its board)
+		for (CSimNetBoard *board : boards)
+			if (board->m_state == State::ready)
+			{
+				board->m_state = State::error;
+				board->m_status1 = 0x40;	// send "link broken" message to mainboard
+			}
+	}
+}
+
 void CSimNetBoard::RunFrame(void)
 {
 	if (!IsRunning())
@@ -104,7 +208,7 @@ void CSimNetBoard::RunFrame(void)
 	switch (m_state)
 	{
 	case State::start:
-		if (!m_connected && !m_connectThread.joinable())
+		if (!m_local && !m_connected && !m_connectThread.joinable())
 			m_connectThread = std::thread([this]
 			{
 				Thread::SetCurrentName("SimNetBoardConnect");
@@ -146,7 +250,7 @@ void CSimNetBoard::RunFrame(void)
 		{
 			m_status0 += 1; // type 1 games require this to be incremented every frame
 
-			if (!m_connected)
+			if (!m_connected)	// (never when linked in memory: RunLocalFrame starts the link)
 				break;
 
 			uint8_t numMachines, machineIndex;
@@ -246,27 +350,7 @@ void CSimNetBoard::RunFrame(void)
 				break;
 			}
 
-			m_numMachines = numMachines + 1;
-
-			m_status0 = 0;		// supposed to cycle between 0 and 1 (also 2 for Daytona 2); doesn't seem to matter
-			m_status1 = 0x2021 + (numMachines * 0x20) + machineIndex;
-
-			CommRAM16[0x0] = RAM16[0x400];	// 0 if master, 1 if slave
-			CommRAM16[0x2] = numMachines;
-			CommRAM16[0x4] = machineIndex;
-
-			m_counter = 0;
-			CommRAM16[0x6] = 0;
-
-			m_segmentSize = RAM16[0x404];
-
-			// don't know if these are actually required, but it never hurts to include them
-			CommRAM16[0x8] = FLIPENDIAN16(0x100 + m_segmentSize);
-			CommRAM16[0xa] = FLIPENDIAN16(RAM16[0x402] - m_segmentSize - 1);
-			CommRAM16[0xc] = FLIPENDIAN16(0x100);
-			CommRAM16[0xe] = FLIPENDIAN16(RAM16[0x402] - m_segmentSize + 0x200);
-
-			m_state = State::ready;
+			StartLink(numMachines, machineIndex);
 		}
 		else
 		{
@@ -464,7 +548,10 @@ void CSimNetBoard::RunFrame(void)
 	case State::ready:
 		m_counter++;
 		CommRAM16[0x6] = FLIPENDIAN16(m_counter);
-		
+
+		if (m_local)
+			break;		// (RunLocalFrame exchanges the data)
+
 		// we only send what we need to; helps cut down on bandwidth
 		// each machine has to receive back its own data (TODO: copy this data manually?)
 		for (int i = 0; i < m_numMachines; i++)
@@ -483,19 +570,7 @@ void CSimNetBoard::RunFrame(void)
 			memcpy(CommRAM + 0x100 + (i + 1) * m_segmentSize, recv_data.data(), recv_data.size());
 		}
 
-		// swap CommRAM banks
-		if (m_commbank)
-		{
-			m_commbank = false;
-			CommRAM = Buffer;
-			externalCommRAM = Buffer + 0x10000;
-		}
-		else
-		{
-			m_commbank = true;
-			CommRAM = Buffer + 0x10000;
-			externalCommRAM = Buffer;
-		}
+		SwapBanks();
 		
 		break;
 
@@ -508,7 +583,7 @@ void CSimNetBoard::RunFrame(void)
 void CSimNetBoard::Reset(void)
 {
 	// if netboard was active, send an "empty" packet so the other machines don't get stuck waiting for data
-	if (m_state == State::ready)
+	if (m_state == State::ready && m_link)
 	{
 		m_link->Send(nullptr, 0);
 		m_link->Receive();

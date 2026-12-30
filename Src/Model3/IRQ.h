@@ -31,6 +31,7 @@
 #include "BlockFile.h"
 #include "Types.h"
 #include "CPU/IRQController.h"
+#include "CPU/PowerPC/PPCCore.h"
 
 /*
  * CIRQ:
@@ -133,12 +134,15 @@ public:
 	void Reset(void);
 
 	/*
-	 * Init(void):
+	 * Init(ppc):
 	 *
 	 * One-time initialization of the context. Must be called prior to all
 	 * other members.
+	 *
+	 * Parameters:
+	 *		ppc		The machine's PowerPC core, whose IRQ line this drives.
 	 */
-	void Init(void);
+	void Init(const PPCCore &ppc);
 
 	/*
 	 * CIRQ(void):
@@ -150,6 +154,7 @@ public:
 	~CIRQ(void);
 
 private:
+	const PPCCore	*m_ppc;
 	unsigned	irqEnable;	// 8 bits, 1=enabled, 0=disabled
 	unsigned	irqState;	// bits correspond to irqEnable, 1=pending, 0=not pending
 };

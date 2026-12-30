@@ -78,8 +78,9 @@ struct FrameTimings
  * Inherits IBus in order to pass the address space handlers to devices that
  * may need them (CPU, DMA, etc.)
  *
- * NOTE: Currently NOT re-entrant due to a non-OOP PowerPC core. Do NOT create
- * create more than one CModel3 object!
+ * Several can exist at once (linked cabinets, CLinkedModel3) if each has a
+ * PowerPC core of its own, and if their sound boards run on one thread: the 68K
+ * core, the SCSPs and the MPEG decoder have one active context.
  */
 class CModel3: public IEmulator, public IBus, public IPCIDevice
 {
@@ -191,8 +192,10 @@ public:
    *            Must stay valid for the lifetime of the emulator.
    *    server  Network server for the net board, or nullptr if there is no
    *            network.
+   *    machine Number of the machine, 0 to PPCCore::COUNT - 1, which picks its
+   *            PowerPC core. No two CModel3 objects may have the same.
    */
-  CModel3(Util::Config::Node &config, CInputs *inputs, COutputs *outputs, std::shared_ptr<CNetServer> server);
+  CModel3(Util::Config::Node &config, CInputs *inputs, COutputs *outputs, std::shared_ptr<CNetServer> server, unsigned machine = 0);
   ~CModel3(void);
 
   /*
@@ -209,6 +212,15 @@ private:
   void      SetCROMBank(unsigned idx);
   UINT8     ReadSystemRegister(unsigned reg) const;
   void      WriteSystemRegister(unsigned reg, UINT8 data);
+
+  // Linked cabinets on a split screen: CLinkedModel3 runs and draws the machine
+  friend class CLinkedModel3;
+  bool    m_linked = false;
+  const CModel3 *m_romOwner = nullptr;                // Has the ROMs that this machine uses (none: its own)
+  void RunLinkedBoards(void);                         // Runs the main and drive boards for a frame
+  void DrawFrame(void);                               // Draws the frame last synchronized, in the renderers' part of it
+
+  void CopyROMs(const ROMSet &rom_set);               // Loads the ROMs into the memory pool
 
   void RunMainBoardFrame(void);                       // Runs PPC main board for a frame
   void SyncGPUs(void);                                // Sync's up GPUs in preparation for rendering - must be called when PPC is not running
@@ -287,6 +299,7 @@ private:
   unsigned  securityPtr;  // pointer to current offset in security data
 
   // PowerPC
+  const PPCCore     &m_ppc;
   PPC_FETCH_REGION  PPCFetchRegions[3];
 
   // Multiple threading

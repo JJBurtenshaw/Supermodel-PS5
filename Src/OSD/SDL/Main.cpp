@@ -126,9 +126,11 @@ extern void PS5Crumb(const char *msg);
 #include "Model1/Model1.h"
 #include "Model2/Model2.h"
 #include "Model2/LinkedModel2.h"
+#include "Model3/LinkedModel3.h"
 #include "System32/System32.h"
 #include "Graphics/Model1Render.h"
 #include "Graphics/SplitRender.h"
+#include "Graphics/Model3Split.h"
 #include "Graphics/System32Render.h"
 #include "Graphics/IRender2D.h"
 #include "OSD/Audio.h"
@@ -1350,12 +1352,15 @@ static int PS5ApplyCountry(IEmulator *Emu, bool log)
 {
   CModel3 *m3 = dynamic_cast<CModel3 *>(Emu);
   CModel2 *m2 = dynamic_cast<CModel2 *>(Emu);
+  CLinkedModel3 *linked = dynamic_cast<CLinkedModel3 *>(Emu);
+  if (linked)
+    m3 = &linked->First();   // (the reset gives the others its settings)
   if (!m3 && !m2)
     return 1;
   NvramSettings::Choices choices;
   const int pick = s_runtime_config["NvramCountry"].ValueAs<int>();
   choices.country = pick > 0 && pick < int(sizeof(s_nvramCountries) / sizeof(s_nvramCountries[0])) ? s_nvramCountries[pick] : nullptr;
-  choices.standalone = s_runtime_config["NvramStandalone"].ValueAs<bool>();
+  choices.standalone = !linked && s_runtime_config["NvramStandalone"].ValueAs<bool>();
   choices.drink = s_runtime_config["NvramDrink"].ValueAs<bool>();
   choices.nude = s_runtime_config["NvramNude"].ValueAs<bool>();
   NvramSettings::Selection selection;
@@ -1528,18 +1533,50 @@ static void SuperSleepUntil(const uint64_t target)
  Main Program Loop
 ******************************************************************************/
 
+// The players on a split screen of linked cabinets, 1 for a single machine
+static unsigned SplitScreenPlayers(IEmulator *Emu)
+{
+  if (const CLinkedModel2 *linked = dynamic_cast<CLinkedModel2 *>(Emu))
+    return linked->Players();
+  if (const CLinkedModel3 *linked = dynamic_cast<CLinkedModel3 *>(Emu))
+    return linked->Players();
+  return 1;
+}
+
 // Whether the viewable area keeps the arcade's 4:3. On a split screen it is
 // the whole display, and each machine's picture keeps it in its own part.
 static bool KeepAspectRatio(IEmulator *Emu)
 {
-  return !s_runtime_config["Stretch"].ValueAs<bool>() && !dynamic_cast<CLinkedModel2 *>(Emu);
+  return !s_runtime_config["Stretch"].ValueAs<bool>() && SplitScreenPlayers(Emu) == 1;
 }
+
+#ifndef SUPERMODEL_PS5_VULKAN
+static IRender3D *CreateGLRender3D(const Game &game)
+{
+#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
+  if (!s_runtime_config["New3DEngine"].ValueAs<bool>())
+    return new Legacy3D::CLegacy3D(s_runtime_config);
+#endif
+  // (Legacy renderer is not supported on Mac, always use new engine)
+  return new New3D::CNew3D(s_runtime_config, game.name);
+}
+#endif
 
 // Creates the 2D layer renderer that the emulator needs
 static IRender2D *CreateRender2D(IEmulator *Emu)
 {
   if (CLinkedModel2 *linked = dynamic_cast<CLinkedModel2 *>(Emu))
     return new CSplitRender(linked->Players(), s_runtime_config["Stretch"].ValueAs<bool>());
+  if (CLinkedModel3 *linked = dynamic_cast<CLinkedModel3 *>(Emu))
+  {
+    const bool stretch = s_runtime_config["Stretch"].ValueAs<bool>();
+#ifdef SUPERMODEL_PS5_VULKAN
+    return PS5VkModel3::CreateSplit(s_runtime_config, Emu->GetGame().name, linked->Players(), stretch);
+#else
+    return CreateGLModel3Split(linked->Players(), stretch, s_runtime_config["WideScreen"].ValueAsDefault<bool>(false), []() -> IRender2D * { return new CRender2D(s_runtime_config); },
+                               [Emu]() { return CreateGLRender3D(Emu->GetGame()); });
+#endif
+  }
 #ifdef SUPERMODEL_PS5_VULKAN
   // Model 1, Model 2 and System 32, drawn on the CPU
   // (Graphics/Vulkan/VkSoftwareRenderers.cpp); Model 3 and the Pro-1000
@@ -1577,13 +1614,9 @@ static IRender3D *CreateRender3D(IEmulator *Emu)
   if (dynamic_cast<CModel3 *>(Emu))
     return PS5VkModel3::CreateRender3D(s_runtime_config, Emu->GetGame().name, nullptr);
   return nullptr;
+#else
+  return CreateGLRender3D(Emu->GetGame());
 #endif
-#if !defined(SUPERMODEL_OSX) && !defined(SUPERMODEL_NO_LEGACY3D)
-  if (!s_runtime_config["New3DEngine"].ValueAs<bool>())
-    return new Legacy3D::CLegacy3D(s_runtime_config);
-#endif
-  // (Legacy renderer is not supported on Mac, always use new engine)
-  return new New3D::CNew3D(s_runtime_config, Emu->GetGame().name);
 }
 
 #ifdef SUPERMODEL_PS5_VULKAN
@@ -1980,8 +2013,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       if (pad)
       {
         coinFrames = 8;
-        const CLinkedModel2 *linked = dynamic_cast<CLinkedModel2 *>(Emu);
-        coinPlayer = pad <= (linked ? int(linked->Players()) : PS5GameButtons::Players(game.name, game.parent)) ? pad - 1 : 0;
+        const int split = int(SplitScreenPlayers(Emu));
+        coinPlayer = pad <= (split > 1 ? split : PS5GameButtons::Players(game.name, game.parent)) ? pad - 1 : 0;
       }
       // the G29's Enter (the red dial pressed), once let go: player 1's coin
       static bool s_enterWas = false;
@@ -2656,9 +2689,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       static FrameTimings s_worstTimings;
       static uint64_t s_worstRun = 0;
       FrameTimings t = {};
-      if (CModel3 *M = dynamic_cast<CModel3 *>(Emu))
+      CModel3 *M3 = dynamic_cast<CModel3 *>(Emu);
+      CLinkedModel3 *L3 = dynamic_cast<CLinkedModel3 *>(Emu);
+      if (M3 || L3)
       {
-        t = M->GetTimings();
+        t = M3 ? M3->GetTimings() : L3->GetTimings();
         s_ppc += t.ppcTicks;
         s_render += t.renderTicks;
         s_snd += t.sndTicks;
@@ -3039,7 +3074,7 @@ Util::Config::Node DefaultConfig()
   config.Set("NvramDrink", true, "Core");        // PS5: Virtua Fighter 2 and 3's DRINK set OK in NVRAM
   config.Set("NvramNude", true, "Core");         // PS5: Virtua Fighter 3's NUDE set OK in NVRAM
   config.Set("HideNotWorking", true, "Core");
-  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 1,2,3,4 });   // Daytona USA: linked cabinets on a split screen (CLinkedModel2)
+  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 1,2,3,4 });   // Daytona USA, Daytona USA 2, Scud Race: linked cabinets on a split screen (CLinkedModel2, CLinkedModel3)
   config.Set("InvertStickY", false, "Core");   // PS5: the flight games' stick up/down turned over (ApplyButtons)
   config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)
   config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
@@ -3484,8 +3519,8 @@ static void Help(void)
   puts("  -wide-bg                When wide-screen mode is enabled, also expand the 2D");
   puts("                          background layer to screen width");
   puts("  -stretch                Fit viewport to resolution, ignoring aspect ratio");
-  puts("  -linked-players=<n>     Linked cabinets on a split screen, 2 to 4 (Daytona USA");
-  puts("                          Revision A only) [Default: 1, off]");
+  puts("  -linked-players=<n>     Linked cabinets on a split screen, 2 to 4 (sets daytona,");
+  puts("                          daytona2 and scud only) [Default: 1, off]");
   puts("  -upscalemode=<n>        2D layer upscaling filter mode (range 0-3)");
   puts("  -crtcolors=<n>          CRT color emulation (range 0-5)");
   puts("  -transparency=<n>       Model 1/2 translucent polygons: 0=original (1x1 pixel");
@@ -4427,7 +4462,13 @@ int main(int argc, char **argv)
   else if (game.platform == Game::PLATFORM_SYSTEM32)
     Emu = new CSystem32(s_runtime_config, Inputs, Outputs, netServer);
   else
-    Emu = new CModel3(s_runtime_config, Inputs, Outputs, netServer);
+  {
+    const int players = s_runtime_config["LinkedPlayers"].ValueAs<int>();
+    if (players > 1 && CLinkedModel3::Supports(game))
+      Emu = new CLinkedModel3(s_runtime_config, Inputs, Outputs, unsigned(players));
+    else
+      Emu = new CModel3(s_runtime_config, Inputs, Outputs, netServer);
+  }
 
 #ifdef SUPERMODEL_DEBUGGER
   // Create Supermodel debugger unless debugging is disabled

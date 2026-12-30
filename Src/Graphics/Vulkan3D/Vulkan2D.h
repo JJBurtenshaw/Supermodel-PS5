@@ -50,6 +50,17 @@ public:
 
 	void SetSceneColor(VkImageView view);
 
+	/*
+	 * Split screen (linked cabinets, Graphics/Model3Split.h): each machine's renderer draws in a part
+	 * of the display, its cell, as if that were all of it. The cell is in Vulkan's coordinates (y down
+	 * from the top) and is set before Init(), whose sizes are then the cell's.
+	 *
+	 * The cells share one screen image, so one of the renderers makes the whole frame in its
+	 * EndFrame(): the last to be drawn, which is given the others here. Theirs do nothing.
+	 */
+	void SetCell(int x, int y, uint32_t w, uint32_t h) { m_cell = true; m_cellX = x; m_cellY = y; m_cellExtent = { w, h }; }
+	void SetOthers(std::vector<CVulkan2D*> others) { m_others = std::move(others); }
+
 	// Re-reads the post-processing parameters so an edit applies on the next frame. Safe to call
 	// every frame; see the comment on the implementation.
 	void RefreshPostSettings();
@@ -75,6 +86,8 @@ private:
 	void UploadLayer(int index);
 	void DrawLayer(uint32_t layer, int x, int y, int w, int h);
 	void DrawCompositePass(VkCommandBuffer cmd, VkImageView targetView);
+	void DrawLayers(VkCommandBuffer cmd);
+	VkExtent2D PictureExtent() const;           // the display's size, or the cell's
 	void DrawPostPass(VkCommandBuffer cmd);
 	void DrawOverlayPass(VkCommandBuffer cmd);
 	void GenerateCompositeMips(VkCommandBuffer cmd);
@@ -91,6 +104,10 @@ private:
 	CVulkanContext& m_context;
 	unsigned m_xOff = 0, m_yOff = 0, m_xRes = 496, m_yRes = 384, m_totalX = 496, m_totalY = 384;
 	unsigned m_correction = 0;
+	bool m_cell = false;                        // SetCell
+	int m_cellX = 0, m_cellY = 0;
+	VkExtent2D m_cellExtent = {};
+	std::vector<CVulkan2D*> m_others;
 	bool m_wideBg = false;
 
 	// The widescreen option, read here because the compositor needs it as well as the 3D renderer:

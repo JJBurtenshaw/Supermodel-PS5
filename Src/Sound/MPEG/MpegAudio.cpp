@@ -202,7 +202,7 @@ void MpegDec::LoadCustomTracks(const std::string &music_filepath, const Game &ga
  MPEG Music Playback
 ***************************************************************************************************/
 
-struct Decoder
+struct MpegDec::Decoder
 {
 	mp3dec_t			mp3d;
 	mp3dec_frame_info_t	info;
@@ -223,17 +223,35 @@ struct Decoder
 	uint8_t				aligned[16384];	// several frames: minimp3 checks that frames follow each other
 };
 
-static Decoder dec{};
+// The decoder of the machine whose sound board runs
+static MpegDec::Decoder *s_dec = nullptr;
 
-// Copies up to sizeof(dec.aligned) bytes from src (avail bytes readable)
+MpegDec::Decoder *MpegDec::New()
+{
+	return new Decoder{};
+}
+
+void MpegDec::Delete(Decoder *decoder)
+{
+	if (s_dec == decoder)
+		s_dec = nullptr;
+	delete decoder;
+}
+
+void MpegDec::Select(Decoder *decoder)
+{
+	s_dec = decoder;
+}
+
+// Copies up to sizeof(s_dec->aligned) bytes from src (avail bytes readable)
 // shifted left by shift bits; returns the number of bytes copied
 static int AlignData(const uint8_t *src, int avail, int shift)
 {
-	int n = std::min<int>(avail, (int) sizeof(dec.aligned));
+	int n = std::min<int>(avail, (int) sizeof(s_dec->aligned));
 	for (int i = 0; i < n; i++)
 	{
 		uint8_t next = (i + 1 < avail) ? src[i + 1] : 0;
-		dec.aligned[i] = (uint8_t) ((src[i] << shift) | (next >> (8 - shift)));
+		s_dec->aligned[i] = (uint8_t) ((src[i] << shift) | (next >> (8 - shift)));
 	}
 	return n;
 }
@@ -246,7 +264,7 @@ static int FindBitShift(const uint8_t *src, int avail)
 	mp3dec_t probe;		// about 11 KB of stack with pcm
 	mp3dec_frame_info_t info;
 	short pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
-	int n = std::min<int>(avail, (int) sizeof(dec.aligned));
+	int n = std::min<int>(avail, (int) sizeof(s_dec->aligned));
 	if (n <= 0)
 		return 0;
 	mp3dec_init(&probe);
@@ -256,7 +274,7 @@ static int FindBitShift(const uint8_t *src, int avail)
 	{
 		n = AlignData(src, avail, shift);
 		mp3dec_init(&probe);
-		if (mp3dec_decode_frame(&probe, dec.aligned, n, pcm, &info) > 0)
+		if (mp3dec_decode_frame(&probe, s_dec->aligned, n, pcm, &info) > 0)
 			return shift;
 	}
 	return 0;
@@ -264,16 +282,16 @@ static int FindBitShift(const uint8_t *src, int avail)
 
 void MpegDec::SetMemory(const uint8_t *data, int offset, int length, bool loop)
 {
-  mp3dec_init(&dec.mp3d);
-  dec.bitShift = 0;
+  mp3dec_init(&s_dec->mp3d);
+  s_dec->bitShift = 0;
 
   auto it = s_custom_tracks_by_mpeg_rom_address.find(offset);
   if (it == s_custom_tracks_by_mpeg_rom_address.end()) {
     // MPEG ROM
-    dec.buffer            = data + offset;
-    dec.size              = length;
-    dec.custom_mpeg_data  = nullptr;
-    dec.bitShift          = FindBitShift(dec.buffer, dec.size);
+    s_dec->buffer            = data + offset;
+    s_dec->size              = length;
+    s_dec->custom_mpeg_data  = nullptr;
+    s_dec->bitShift          = FindBitShift(s_dec->buffer, s_dec->size);
   }
   else {
     // Custom track available
@@ -286,16 +304,16 @@ void MpegDec::SetMemory(const uint8_t *data, int offset, int length, bool loop)
       offset_in_file = 0;
     }
 
-    dec.buffer            = track.mpeg_data.get() + offset_in_file;
-    dec.size              = track.mpeg_data_size - offset_in_file;
-    dec.custom_mpeg_data  = track.mpeg_data;
+    s_dec->buffer            = track.mpeg_data.get() + offset_in_file;
+    s_dec->size              = track.mpeg_data_size - offset_in_file;
+    s_dec->custom_mpeg_data  = track.mpeg_data;
   }
 
-  dec.pos         = 0;
-  dec.numSamples  = 0;
-  dec.pcmPos      = 0;
-  dec.loop        = loop;
-  dec.stopped     = false;
+  s_dec->pos         = 0;
+  s_dec->numSamples  = 0;
+  s_dec->pcmPos      = 0;
+  s_dec->loop        = loop;
+  s_dec->stopped     = false;
 
 	// Uncomment this line to print out track offsets in the MPEG ROM
 	//printf("MPEG: Set memory: %08x\n", offset);
@@ -307,15 +325,15 @@ void MpegDec::UpdateMemory(const uint8_t* data, int offset, int length, bool loo
   if (it == s_custom_tracks_by_mpeg_rom_address.end()) {
     // MPEG ROM
   	int diff;
-  	if ((data + offset) > dec.buffer) {
-  		diff = (int)(data + offset - dec.buffer);
+  	if ((data + offset) > s_dec->buffer) {
+  		diff = (int)(data + offset - s_dec->buffer);
   	}
   	else {
-  		diff = -(int)(dec.buffer - data - offset);
+  		diff = -(int)(s_dec->buffer - data - offset);
   	}
-    dec.buffer  = data + offset;
-    dec.size    = length;
-    dec.pos     = dec.pos - diff; // update position relative to our new start location
+    s_dec->buffer  = data + offset;
+    s_dec->size    = length;
+    s_dec->pos     = s_dec->pos - diff; // update position relative to our new start location
   }
   else {
     // Custom track available. This is tricky. This command updates the start/end pointers (usually
@@ -323,7 +341,7 @@ void MpegDec::UpdateMemory(const uint8_t* data, int offset, int length, bool loo
     // consistent: the custom track associated with this ROM offset must be the same file as is
     // currently playing, otherwise we do nothing.
     CustomTrack &track = it->second;
-    if (track.mpeg_data == dec.custom_mpeg_data)
+    if (track.mpeg_data == s_dec->custom_mpeg_data)
     {
       size_t offset_in_file = track.file_start_offset;
       if (offset_in_file >= track.mpeg_data_size)
@@ -333,19 +351,19 @@ void MpegDec::UpdateMemory(const uint8_t* data, int offset, int length, bool loo
       }
 
       int diff;
-    	if ((track.mpeg_data.get() + offset_in_file) > dec.buffer) {
-    		diff = (int)(track.mpeg_data.get() + offset_in_file - dec.buffer);
+    	if ((track.mpeg_data.get() + offset_in_file) > s_dec->buffer) {
+    		diff = (int)(track.mpeg_data.get() + offset_in_file - s_dec->buffer);
     	}
     	else {
-    		diff = -(int)(dec.buffer - track.mpeg_data.get() - offset_in_file);
+    		diff = -(int)(s_dec->buffer - track.mpeg_data.get() - offset_in_file);
     	}
-      dec.buffer  = track.mpeg_data.get() + offset_in_file;
-      dec.size    = track.mpeg_data_size - offset_in_file;  // ignoring length specified by caller because MPEG ROM end offsets won't in general match with track, so we always have to use EOF
-      dec.pos     = dec.pos - diff; // update position relative to our new start location
+      s_dec->buffer  = track.mpeg_data.get() + offset_in_file;
+      s_dec->size    = track.mpeg_data_size - offset_in_file;  // ignoring length specified by caller because MPEG ROM end offsets won't in general match with track, so we always have to use EOF
+      s_dec->pos     = s_dec->pos - diff; // update position relative to our new start location
     }
   }
 
-	dec.loop	= loop;
+	s_dec->loop	= loop;
 
 	// Uncomment this line to print out track offsets in the MPEG ROM
 	//printf("MPEG: Update memory: %08x\n", offset);
@@ -353,23 +371,23 @@ void MpegDec::UpdateMemory(const uint8_t* data, int offset, int length, bool loo
 
 int MpegDec::GetPosition()
 {
-	return (int)dec.pos;
+	return (int)s_dec->pos;
 }
 
 void MpegDec::SetPosition(int pos)
 {
-	dec.pos = pos;
+	s_dec->pos = pos;
 }
 
 static void FlushBuffer(int16_t*& left, int16_t*& right, int& numStereoSamples)
 {
-	int numChans = dec.info.channels;
+	int numChans = s_dec->info.channels;
 
-	int &i = dec.pcmPos;
+	int &i = s_dec->pcmPos;
 
-	for (; i < (dec.numSamples * numChans) && numStereoSamples; i += numChans) {
-		*left++ = dec.pcm[i];
-		*right++ = dec.pcm[i + numChans - 1];
+	for (; i < (s_dec->numSamples * numChans) && numStereoSamples; i += numChans) {
+		*left++ = s_dec->pcm[i];
+		*right++ = s_dec->pcm[i + numChans - 1];
 		numStereoSamples--;
 	}
 }
@@ -387,23 +405,23 @@ static void EndWithSilence(int16_t*& left, int16_t*& right, int& numStereoSample
 
 static bool EndOfBuffer()
 {
-	return dec.pos >= dec.size - HDR_SIZE;
+	return s_dec->pos >= s_dec->size - HDR_SIZE;
 }
 
 void MpegDec::Stop()
 {
-	dec.stopped = true;
+	s_dec->stopped = true;
 }
 
 bool MpegDec::IsLoaded()
 {
-	return dec.buffer != nullptr;
+	return s_dec->buffer != nullptr;
 }
 
 void MpegDec::DecodeAudio(int16_t* left, int16_t* right, int numStereoSamples)
 {
 	// if we are stopped return silence
-	if (dec.stopped || !dec.buffer) {
+	if (s_dec->stopped || !s_dec->buffer) {
 		EndWithSilence(left, right, numStereoSamples);
 	}
 
@@ -412,28 +430,28 @@ void MpegDec::DecodeAudio(int16_t* left, int16_t* right, int numStereoSamples)
 
 	while (numStereoSamples) {
 
-		if (dec.bitShift)
+		if (s_dec->bitShift)
 		{
-			int n = AlignData(dec.buffer + dec.pos, dec.size - dec.pos, dec.bitShift);
-			dec.numSamples = mp3dec_decode_frame(&dec.mp3d, dec.aligned, n, dec.pcm, &dec.info);
+			int n = AlignData(s_dec->buffer + s_dec->pos, s_dec->size - s_dec->pos, s_dec->bitShift);
+			s_dec->numSamples = mp3dec_decode_frame(&s_dec->mp3d, s_dec->aligned, n, s_dec->pcm, &s_dec->info);
 		}
 		else
-			dec.numSamples = mp3dec_decode_frame(
-				&dec.mp3d,
-				dec.buffer + dec.pos,
-				dec.size - dec.pos,
-				dec.pcm,
-				&dec.info);
+			s_dec->numSamples = mp3dec_decode_frame(
+				&s_dec->mp3d,
+				s_dec->buffer + s_dec->pos,
+				s_dec->size - s_dec->pos,
+				s_dec->pcm,
+				&s_dec->info);
 
-		dec.pos += dec.info.frame_bytes;
-		dec.pcmPos = 0;	// reset pos
+		s_dec->pos += s_dec->info.frame_bytes;
+		s_dec->pcmPos = 0;	// reset pos
 
 		FlushBuffer(left, right, numStereoSamples);
 
 		// check end of buffer handling
 		if (EndOfBuffer()) {
-			if (dec.loop) {
-				dec.pos = 0;
+			if (s_dec->loop) {
+				s_dec->pos = 0;
 			}
 			else {
 				EndWithSilence(left, right, numStereoSamples);

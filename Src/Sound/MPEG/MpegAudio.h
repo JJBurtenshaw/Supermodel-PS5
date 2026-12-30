@@ -27,6 +27,13 @@
 
 namespace MpegDec
 {
+  // The decoder of one sound board. Select chooses the one that the functions
+  // below work on; one must be selected before any is called.
+  struct Decoder;
+  Decoder *New();
+  void  Delete(Decoder *decoder);
+  void  Select(Decoder *decoder);
+
   void  LoadCustomTracks(const std::string &music_filepath, const Game &game);
   void	SetMemory(const uint8_t *data, int offset, int length, bool loop);
 	void	UpdateMemory(const uint8_t *data, int offset, int length, bool loop);

@@ -88,13 +88,6 @@ Anyways credit to R. Belmont and ElSemi for the code, and for being awesome emul
 static const Util::Config::Node *s_config = 0;
 static bool s_multiThreaded = false;
 
-// These globals control the operation of the SCSP, they are no longer extern and are set through SCSP_SetBuffers(). --Bart
-static float* bufferfl;
-static float* bufferfr;
-static float* bufferrl;
-static float* bufferrr;
-static int length;	// capacity of the buffers in samples
-
 static constexpr double srate=44100;
 
 
@@ -113,23 +106,11 @@ static constexpr double srate=44100;
 #define DWORD UINT32
 #endif
 
-static std::mutex MIDILock;	// for safe access to the MIDI FIFOs
 static int (*Run68kCB)(int cycles);
 static void (*Int68kCB)(int irq);
 
 #define MIDI_STACK_SIZE			0x1000
 #define MIDI_STACK_SIZE_MASK	(MIDI_STACK_SIZE-1)
-
-static BYTE MidiOutStack[16];
-static void (*s_midiOutCallback)(void *, UINT8) = nullptr;	// the MIDI output's receiver (Model 2: the main board's UART)
-static void *s_midiOutContext = nullptr;
-static BYTE MidiOutW=0,MidiOutR=0;
-static BYTE MidiStack[MIDI_STACK_SIZE];
-static BYTE MidiOutFill;
-static UINT16 MidiW=0,MidiR=0;
-static BYTE HasSlaveSCSP=0;
-static BYTE MidiInOverflow=0;		// MIOVF: a byte arrived while the input FIFO was full
-static int MidiOutDrain=0;			// samples until the next byte leaves the MIDI output FIFO
 
 #define MIDI_OUT_FIFO_SIZE		4		// manual: 4 byte MIDI-OUT buffer
 #define MIDI_OUT_SAMPLES_PER_BYTE	14	// 10 bits at 31.25 kbaud = 320 us = ~14 samples
@@ -141,11 +122,6 @@ static INT32 EG_TABLE[0x400];
 static constexpr float SDLT[8] = { -1000000.0f,-36.0f,-30.0f,-24.0f,-18.0f,-12.0f,-6.0f,0.0f };
 static int LPANTABLE[0x10000];
 static int RPANTABLE[0x10000];
-
-static int TimCnt[3];		// timer A-C counts (8 bit)
-static int TimReload[3];	// TIMx value written, loaded on the next prescaler clock (-1: none)
-static int lastdiff = 0;	// 68K cycles run past the end of the previous sample, taken off the next one
-static UINT32 SampleCounter;	// samples since reset, clocks the envelope generators
 
 #define SHIFT	12
 #define FIX(v)	((UINT32) ((float) (1<<SHIFT)*(v)))
@@ -257,7 +233,85 @@ struct _SCSP
 	char Master;
 	UINT32 LFSR;	// noise generator (SSCTL = 1 data and the noise LFO waveform)
 	_SCSPDSP DSP;
-} SCSPs[MAX_SCSP],*SCSP=SCSPs;
+};
+
+// The state of one sound board's SCSPs. There is one for each machine (linked
+// cabinets on a split screen have several), and the functions work on the
+// selected one (SCSP_Select).
+struct SCSPState
+{
+	_SCSP chips[MAX_SCSP];
+	_SCSP *chip = chips;	// addressed by the register access functions
+	BYTE hasSlave = 0;
+
+	// Output buffers (SCSP_SetBuffers)
+	float *bufFL = nullptr;
+	float *bufFR = nullptr;
+	float *bufRL = nullptr;
+	float *bufRR = nullptr;
+	int bufLength = 0;	// capacity of the buffers in samples
+
+	// MIDI
+	std::mutex midiLock;	// for safe access to the MIDI FIFOs
+	BYTE midiStack[MIDI_STACK_SIZE];
+	UINT16 midiW = 0, midiR = 0;
+	BYTE midiInOverflow = 0;		// MIOVF: a byte arrived while the input FIFO was full
+	BYTE midiOutStack[16];
+	BYTE midiOutW = 0, midiOutR = 0;
+	BYTE midiOutFill = 0;
+	int midiOutDrain = 0;			// samples until the next byte leaves the MIDI output FIFO
+	void (*midiOutCallback)(void *, UINT8) = nullptr;	// the MIDI output's receiver (Model 2: the main board's UART)
+	void *midiOutContext = nullptr;
+
+	int timCnt[3];		// timer A-C counts (8 bit)
+	int timReload[3];	// TIMx value written, loaded on the next prescaler clock (-1: none)
+	int cycleDiff = 0;	// 68K cycles run past the end of the previous sample, taken off the next one
+	UINT32 sampleCounter = 0;	// samples since reset, clocks the envelope generators
+};
+
+static SCSPState *s_state = nullptr;
+
+#define SCSPs				(s_state->chips)
+#define SCSP				(s_state->chip)
+#define HasSlaveSCSP		(s_state->hasSlave)
+#define bufferfl			(s_state->bufFL)
+#define bufferfr			(s_state->bufFR)
+#define bufferrl			(s_state->bufRL)
+#define bufferrr			(s_state->bufRR)
+#define length				(s_state->bufLength)
+#define MIDILock			(s_state->midiLock)
+#define MidiStack			(s_state->midiStack)
+#define MidiW				(s_state->midiW)
+#define MidiR				(s_state->midiR)
+#define MidiInOverflow		(s_state->midiInOverflow)
+#define MidiOutStack		(s_state->midiOutStack)
+#define MidiOutW			(s_state->midiOutW)
+#define MidiOutR			(s_state->midiOutR)
+#define MidiOutFill			(s_state->midiOutFill)
+#define MidiOutDrain		(s_state->midiOutDrain)
+#define s_midiOutCallback	(s_state->midiOutCallback)
+#define s_midiOutContext	(s_state->midiOutContext)
+#define TimCnt				(s_state->timCnt)
+#define TimReload			(s_state->timReload)
+#define lastdiff			(s_state->cycleDiff)
+#define SampleCounter		(s_state->sampleCounter)
+
+SCSPState *SCSP_New(void)
+{
+	return new SCSPState();
+}
+
+void SCSP_Delete(SCSPState *state)
+{
+	if (s_state == state)
+		s_state = nullptr;
+	delete state;
+}
+
+void SCSP_Select(SCSPState *state)
+{
+	s_state = state;
+}
 
 
 
@@ -1301,17 +1355,19 @@ void SCSP_SetCB(int (*Run68k)(int cycles),void (*Int68k)(int irq))
 	Run68kCB=Run68k;
 }
 
-void SCSP_MidiIn(BYTE val)
+void SCSP_MidiIn(SCSPState *state, BYTE val)
 {
+	// (called by the main board's thread: the selected state may be another machine's)
+
 	/*
 	 * MIDI FIFO critical section
 	 */
 	if (s_multiThreaded)
-		MIDILock.lock();
+		state->midiLock.lock();
 
-	if (((MidiW + 1) & MIDI_STACK_SIZE_MASK) == MidiR)
+	if (((state->midiW + 1) & MIDI_STACK_SIZE_MASK) == state->midiR)
 	{
-		MidiInOverflow = 1;		// FIFO full: the byte is lost (MIOVF)
+		state->midiInOverflow = 1;		// FIFO full: the byte is lost (MIOVF)
 		static bool reported = false;
 		if (!reported)
 		{
@@ -1321,13 +1377,14 @@ void SCSP_MidiIn(BYTE val)
 	}
 	else
 	{
-		MidiStack[MidiW++]=val;
-		MidiW&=MIDI_STACK_SIZE_MASK;
+		state->midiStack[state->midiW] = val;
+		state->midiW = (state->midiW + 1) & MIDI_STACK_SIZE_MASK;
 	}
 
 	if (s_multiThreaded)
-		MIDILock.unlock();
+		state->midiLock.unlock();
 }
+
 void SCSP_MidiOutW(BYTE val)
 {
 	/*

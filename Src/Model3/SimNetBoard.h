@@ -24,6 +24,7 @@
 #define INCLUDED_SIMNETBOARD_H
 
 #include <cstdint>
+#include <vector>
 #include "NetBoardLink.h"
 #include "INetBoard.h"
 
@@ -46,13 +47,22 @@ enum class GameType
 class CSimNetBoard : public INetBoard
 {
 public:
-	CSimNetBoard(const Util::Config::Node& config, std::shared_ptr<CNetServer> server);
+	// local: linked in memory to other machines in this program (needs no server)
+	CSimNetBoard(const Util::Config::Node& config, std::shared_ptr<CNetServer> server, bool local = false);
 	~CSimNetBoard(void);
 
 	void SaveState(CBlockFile* SaveState);
 	void LoadState(CBlockFile* SaveState);
 
 	Result Init(uint8_t* netRAMPtr, uint8_t* netBufferPtr);
+
+	/*
+	 * RunLocalFrame(boards):
+	 *
+	 * One frame of the net boards of machines linked in memory, in the order of
+	 * the ring, in place of their RunFrame calls. No machine may be running.
+	 */
+	static void RunLocalFrame(const std::vector<CSimNetBoard *> &boards);
 	void RunFrame(void);
 	void Reset(void);
 
@@ -92,6 +102,8 @@ private:
 	std::shared_ptr<CNetServer> m_server;
 	std::unique_ptr<CNetBoardLink> m_link;
 
+	const bool m_local;
+
 	Game m_gameInfo;
 	GameType m_gameType = GameType::unknown;
 	State m_state = State::start;
@@ -111,6 +123,8 @@ private:
 
 	inline bool IsGame(const char* gameName);
 	void ConnectProc(void);
+	void StartLink(uint8_t numMachines, uint8_t machineIndex);
+	void SwapBanks(void);
 };
 
 #endif
