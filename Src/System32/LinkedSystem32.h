@@ -40,8 +40,8 @@
 class CLinkedSystem32: public CLinkedMachines<CSystem32>
 {
 public:
-  // The games whose link settings are known
-  static bool Supports(const Game &game);
+  // The most players of a game whose link settings are known, 0 for others
+  static unsigned MaxPlayers(const Game &game);
 
   void RenderFrame(void) override;
   void AttachRenderers(IRender2D *Render2DPtr, IRender3D *Render3DPtr, SuperAA *superAA) override;
@@ -53,7 +53,7 @@ public:
 
 private:
   struct LinkRecord;
-  static const LinkRecord *FindLinkRecord(const std::string &game);
+  static const LinkRecord *FindLinkRecord(const Game &game);
 
   std::vector<uint8_t> GetNVRAM(const CSystem32 &machine) const override;
   void SetNVRAM(CSystem32 &machine, const std::vector<uint8_t> &bytes) const override;

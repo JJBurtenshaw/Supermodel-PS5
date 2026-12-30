@@ -47,6 +47,7 @@
 
 #include "Types.h"
 #include "BlockFile.h"
+#include "Sound/LinkedVoices.h"
 #include <cstdint>
 #include <memory>
 
@@ -82,6 +83,11 @@ public:
 	void Generate(float *left, float *right, int numSamples);
 
 	double SampleRate() const { return m_rate; }
+
+	// Linked cabinets: notes that another machine also plays aren't heard
+	// (Sound/LinkedVoices.h). Updated once a frame.
+	void SetLinkedVoices(CLinkedVoices *linked, unsigned machine) { m_linked = linked; m_machine = machine; }
+	void UpdateLinkedVoices();
 
 	void SaveState(CBlockFile *StateFile, const char *name);
 	void LoadState(CBlockFile *StateFile, const char *name);
@@ -204,6 +210,10 @@ private:
 
 	uint32_t m_cur_slot;
 	uint32_t m_address;
+
+	CLinkedVoices *m_linked = nullptr;
+	unsigned m_machine = 0;
+	CLinkedVoices::Voice m_linked_voices[28];
 
 	std::unique_ptr<uint32_t[]> m_attack_step;
 	std::unique_ptr<uint32_t[]> m_decay_release_step;   // Envelope step tables

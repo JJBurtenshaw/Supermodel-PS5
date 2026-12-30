@@ -37,6 +37,7 @@
 #define INCLUDED_RF5C68_H
 
 #include "BlockFile.h"
+#include "Sound/LinkedVoices.h"
 #include <cstdint>
 #include <vector>
 
@@ -57,6 +58,11 @@ public:
   void SaveState(CBlockFile *StateFile, const char *name);
   void LoadState(CBlockFile *StateFile, const char *name);
 
+  // Linked cabinets: notes that another machine also plays aren't heard
+  // (Sound/LinkedVoices.h). Updated once a frame.
+  void SetLinkedVoices(CLinkedVoices *linked, unsigned machine) { m_linked = linked; m_machine = machine; }
+  void UpdateLinkedVoices();
+
 private:
   void WriteRegister(unsigned offset, uint8_t data);
 
@@ -75,6 +81,9 @@ private:
   static constexpr int OUTPUT_BITS = 10;   // RF5C68 (RF5C164: 16)
 
   Channel  m_chan[NUM_CHANNELS];
+  CLinkedVoices *m_linked = nullptr;
+  unsigned m_machine = 0;
+  CLinkedVoices::Voice m_voices[NUM_CHANNELS];
   uint8_t  m_cbank = 0;
   uint16_t m_wbank = 0;
   uint8_t  m_enable = 0;

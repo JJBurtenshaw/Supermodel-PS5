@@ -46,6 +46,7 @@
 #include "Model3/IEmulator.h"
 #include "Model2/Model2.h"
 #include "OSD/Thread.h"
+#include "Sound/LinkedVoices.h"
 #include <memory>
 #include <string>
 #include <thread>
@@ -60,8 +61,8 @@ public:
 
   struct LinkRecord;   // where a game keeps its link settings
 
-  // The games whose link settings are known
-  static bool Supports(const Game &game);
+  // The most players of a game whose link settings are known, 0 for others
+  static unsigned MaxPlayers(const Game &game);
 
   // IEmulator
   void SaveState(CBlockFile *) override {}
@@ -100,7 +101,7 @@ public:
 private:
   void PollInputs(void);
   bool SetLinkSettings(void);
-  static const LinkRecord *FindLinkRecord(const std::string &game);
+  static const LinkRecord *FindLinkRecord(const Game &game);
   unsigned LinkSize(size_t i) const;
   size_t LinkFirst(size_t i) const;
   void RunSoundFrame(void);
@@ -108,6 +109,7 @@ private:
 
   CInputs *m_inputs;                                    // player 1's
   std::vector<std::unique_ptr<CInputs>> m_moreInputs;   // players 2 to 4's (before the machines, which use them)
+  CLinkedVoices m_voices;   // (the music that they share, heard once)
   std::vector<std::unique_ptr<CModel2>> m_machines;
   std::vector<std::vector<uint8_t>> m_absentNVRAM;      // of the machines not playing, kept in the file
   CSplitRender *m_render = nullptr;

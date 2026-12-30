@@ -37,8 +37,8 @@ class CSplitRender;
 class CLinkedModel1: public CLinkedMachines<CModel1>
 {
 public:
-  // The games whose link settings are known
-  static bool Supports(const Game &game);
+  // The most players of a game whose link settings are known, 0 for others
+  static unsigned MaxPlayers(const Game &game);
 
   void RenderFrame(void) override;
   void AttachRenderers(IRender2D *Render2DPtr, IRender3D *Render3DPtr, SuperAA *superAA) override;

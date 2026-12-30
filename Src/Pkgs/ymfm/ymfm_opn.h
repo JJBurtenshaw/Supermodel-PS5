@@ -782,6 +782,12 @@ public:
 
 	// generate one sample of sound
 	void generate(output_data *output, uint32_t numsamples = 1);
+
+	// Supermodel: channels that run but aren't heard (bits 0-5)
+	void mute_channels(uint32_t mask) { m_muted_channels = mask; }
+
+private:
+	uint32_t m_muted_channels = 0;
 };
 
 

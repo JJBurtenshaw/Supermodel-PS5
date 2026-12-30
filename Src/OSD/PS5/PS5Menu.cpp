@@ -1829,7 +1829,7 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
     }
 
     ImGui::TextDisabled(back ? "Cross: play   Circle: main menu   Hold L3+R3 in game: menu"
-                             : "Cross: play   Hold L3+R3 in game: menu   Hold Options: quit");
+                             : "Cross: play   Hold L3+R3 in game: menu");
     ImGui::End();
     EndFrame();
     SwapScreen();
@@ -1874,18 +1874,6 @@ std::string PS5Menu::PickROM(const Sources &src, const std::map<std::string, Gam
       shownArt = nullptr;
       focusPending = 3;
     }
-
-    // Holding Options for 2 seconds quits here too
-    static uint32_t s_optionsSince = 0;
-    if (AnyControllerButton(SDL_CONTROLLER_BUTTON_START))
-    {
-      if (!s_optionsSince)
-        s_optionsSince = SDL_GetTicks() | 1;
-      else if (SDL_GetTicks() - s_optionsSince > 2000)
-        quit = true;
-    }
-    else
-      s_optionsSince = 0;
   }
 
   s_takeInput = false;

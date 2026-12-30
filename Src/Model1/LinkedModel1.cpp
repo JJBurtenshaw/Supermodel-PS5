@@ -40,9 +40,9 @@ static constexpr size_t RAM_SIZE = 0x10000, EEPROM_SIZE = 0x80;
 static constexpr size_t VR_RECORD = 0xdc80, VR_SIZE = 0x80;             // "SEGA", at 08 the checksum of 0A-7F (as Daytona USA's)
 static constexpr size_t WINGWAR_RECORD = 0xf800, WINGWAR_SIZE = 0x80;   // "S32AF0", at 08 the checksum of 0A-44, twice
 
-bool CLinkedModel1::Supports(const Game &game)
+unsigned CLinkedModel1::MaxPlayers(const Game &game)
 {
-  return game.platform == Game::PLATFORM_MODEL1 && (game.name == "vr" || game.name == "wingwar");
+  return game.platform == Game::PLATFORM_MODEL1 && (game.name == "vr" || game.name == "vformula" || game.name == "wingwar") ? MAX_PLAYERS : 0;
 }
 
 std::vector<uint8_t> CLinkedModel1::GetNVRAM(const CModel1 &machine) const
@@ -155,6 +155,9 @@ Result CLinkedModel1::Init(const Game &game, const ROMSet &rom_set)
       return Result::FAIL;
     m->m_softwareRender = false;   // (the split screen is drawn by the GPU)
   }
+  for (size_t i = 0; i < m_machines.size(); i++)
+    if (m_machines[i]->m_soundBoard)
+      m_machines[i]->m_soundBoard->SetLinkedVoices(&m_voices, unsigned(i));
   return Start(m_wingWar ? 2 : MAX_PLAYERS);
 }
 

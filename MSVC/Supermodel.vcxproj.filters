@@ -910,8 +910,14 @@
     <ClInclude Include="..\Src\System32\LinkedSystem32.h">
       <Filter>Header Files\System32</Filter>
     </ClInclude>
+    <ClInclude Include="..\Src\Model3\LinkedCabinets.h">
+      <Filter>Header Files\Model3</Filter>
+    </ClInclude>
     <ClInclude Include="..\Src\Model3\LinkedMachines.h">
       <Filter>Header Files\Model3</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Src\Sound\LinkedVoices.h">
+      <Filter>Header Files\Sound</Filter>
     </ClInclude>
     <ClInclude Include="..\Src\Model3\LinkedModel3.h">
       <Filter>Header Files\Model2</Filter>

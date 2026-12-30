@@ -46,6 +46,7 @@
 #include "Inputs/Inputs.h"
 #include "OSD/Logger.h"
 #include "OSD/Thread.h"
+#include "Sound/LinkedVoices.h"
 #include "BlockFile.h"
 #include <algorithm>
 #include <chrono>
@@ -249,10 +250,8 @@ protected:
         Machine *m = m_machines[i].get();
         Run(*m_workers.back(), "CabinetLink" + std::to_string(i + 1), [m] { m->RunBoardFrame(); });
       }
-      // Quieter with more machines: in a race they play the same music, which
-      // adds up fully, over engines that don't
-      const float gain = std::pow(float(count), -0.75f);
-      Run(m_sound, "CabinetSound", [this, gain] { RunSoundFrame(gain); });
+      const float gain = CLinkedMix::Gain(count);
+      Run(m_sound, "CabinetSound", [this, gain] { m_voices.NextFrame(); RunSoundFrame(gain); });
     }
     catch (const std::system_error &e)
     {
@@ -275,6 +274,7 @@ protected:
   unsigned m_players;
   CInputs *m_inputs;                                    // player 1's
   std::vector<std::unique_ptr<CInputs>> m_moreInputs;   // the other players' (before the machines, which use them)
+  CLinkedVoices m_voices;   // (the music that they share, heard once)
   std::vector<std::unique_ptr<Machine>> m_machines;
 
 private:

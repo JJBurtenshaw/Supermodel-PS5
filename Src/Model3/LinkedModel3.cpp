@@ -41,13 +41,14 @@
 static constexpr size_t BACKUP_SIZE = 0x20000;
 static constexpr unsigned EEPROM_WORDS = 64;
 
-bool CLinkedModel3::Supports(const Game &game)
+unsigned CLinkedModel3::MaxPlayers(const Game &game)
 {
-  // (the sets it has been tried with, not their other versions)
+  // Every version of these games whose link settings are known
   static const char *const names[] = { "daytona2", "scud", "srally2", "harley", "skichamp", "spikeout", "spikeofe",
     "lemans24", "dirtdvls", "von2" };
-  return game.platform == Game::PLATFORM_MODEL3 && std::any_of(std::begin(names), std::end(names),
-    [&](const char *name) { return game.name == name; });
+  const std::string &family = game.parent.empty() ? game.name : game.parent;
+  return game.platform == Game::PLATFORM_MODEL3 && game.netboard_present && NvramSettings::StandaloneLink(&game)
+    && std::any_of(std::begin(names), std::end(names), [&](const char *name) { return family == name; }) ? MAX_PLAYERS : 0;
 }
 
 // Gives every machine the first one's settings and its own place in the link.
@@ -244,9 +245,8 @@ void CLinkedModel3::RunSoundFrame(void)
   std::vector<CSoundBoard *> others;
   for (size_t i = 1; i < m_machines.size(); i++)
     others.push_back(&m_machines[i]->SoundBoard);
-  // Quieter with more machines: in a race they play the same music, which
-  // adds up fully, over engines that don't
-  m_machines[0]->SoundBoard.RunFrameWith(others, std::pow(float(m_machines.size()), -0.75f));
+  m_voices.NextFrame();
+  m_machines[0]->SoundBoard.RunFrameWith(others, CLinkedMix::Gain(m_machines.size()));
   m_timings.sndTicks = UINT32(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
 }
 
@@ -294,6 +294,7 @@ Result CLinkedModel3::Init(const Game &game, const ROMSet &rom_set)
   {
     if (Result::OKAY != m->Init(game, rom_set))
       return Result::FAIL;
+    m->SoundBoard.SetLinkedVoices(&m_voices, unsigned(m_netBoards.size()));
     m_netBoards.push_back(static_cast<CSimNetBoard *>(m->NetBoard));   // (a linked machine's always is one)
   }
 

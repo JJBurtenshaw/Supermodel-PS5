@@ -122,6 +122,15 @@ public:
 	 */
 	bool RunFrameWith(const std::vector<CModel1SoundBoard *> &others, float gain);
 
+	// Linked machines: notes that another one also plays are heard once
+	// (Sound/LinkedVoices.h)
+	void SetLinkedVoices(CLinkedVoices *linked, unsigned machine)
+	{
+		m_ym.SetLinkedVoices(linked, machine);
+		m_pcm1.SetLinkedVoices(linked, machine);
+		m_pcm2.SetLinkedVoices(linked, machine);
+	}
+
 	/*
 	 * Serial link to the main board (main uPD71051 TXD -> sound 8251 RXD,
 	 * sound 8251 TXD -> main RXD and the DSB).
@@ -207,6 +216,7 @@ private:
 	CI8251 m_uart;
 	CYM3438 m_ym;
 	CMultiPCM m_pcm1, m_pcm2;
+	CLinkedMix m_linkedMix;
 	CDSB *m_dsb;
 
 	std::function<void(UINT8)> m_midiOutCallback;

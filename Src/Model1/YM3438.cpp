@@ -59,6 +59,88 @@ uint8_t CYM3438::Read(uint32_t offset)
 void CYM3438::Write(uint32_t offset, uint8_t data)
 {
 	m_chip.write(offset, data);
+	if (m_linked)
+		LinkedWrite(offset, data);
+}
+
+void CYM3438::LinkedWrite(uint32_t offset, uint8_t data)
+{
+	const unsigned bank = (offset >> 1) & 1;
+	if (!(offset & 1))
+	{
+		m_address[bank] = data;
+		return;
+	}
+	m_regs[bank][m_address[bank]] = data;
+	if (bank || m_address[0] != 0x28 || (data & 3) == 3)
+		return;
+
+	// Key on or off, for one channel's operators
+	const unsigned ch = (data & 3) + (data & 4 ? 3 : 0);
+	const bool on = (data & 0xf0) != 0;
+	if (on == m_keyOn[ch])
+		return;
+	m_keyOn[ch] = on;
+	if (on)
+	{
+		uint32_t pitch;
+		int level;
+		const uint64_t sound = ChannelSound(ch, pitch, level);
+		m_linked->Start(m_voices[ch], m_machine, sound, pitch, level);
+	}
+	else
+		m_linked->Stop(m_voices[ch]);
+	MuteCopies();
+}
+
+// A channel's instrument: all but its pitch, its volume and its panning
+uint64_t CYM3438::ChannelSound(unsigned ch, uint32_t &pitch, int &level) const
+{
+	const uint8_t *regs = m_regs[ch / 3] + ch % 3;
+	const uint8_t feedbackAlgorithm = regs[0xb0] & 0x3f;
+	static const uint8_t carriers[8] = { 0x8, 0x8, 0x8, 0x8, 0xc, 0xe, 0xe, 0xf };   // operators, in register order
+	const uint8_t carrier = carriers[feedbackAlgorithm & 7];
+	uint64_t hash = 0xcbf29ce484222325;   // (FNV-1a)
+	auto add = [&hash](uint8_t b) { hash = (hash ^ b) * 0x100000001b3; };
+	add(feedbackAlgorithm);
+	level = 0x7f;
+	for (unsigned op = 0; op < 4; op++)
+	{
+		for (unsigned r = 0x30; r <= 0x90; r += 0x10)
+			if (r != 0x40)
+				add(regs[r + op * 4]);
+		const uint8_t tl = regs[0x40 + op * 4] & 0x7f;
+		if (carrier & (1 << op))
+			level = (std::min)(level, int(tl));
+		else
+			add(tl);
+	}
+	level *= 2;   // (0.75 dB steps)
+	pitch = ((regs[0xa4] & 0x3f) << 8) | regs[0xa0];
+	return hash;
+}
+
+void CYM3438::MuteCopies()
+{
+	uint32_t muted = 0;
+	for (unsigned ch = 0; ch < 6; ch++)
+		if (!m_voices[ch].Heard())
+			muted |= 1 << ch;
+	m_chip.mute_channels(muted);
+}
+
+void CYM3438::UpdateLinkedVoices()
+{
+	if (!m_linked)
+		return;
+	for (unsigned ch = 0; ch < 6; ch++)
+	{
+		uint32_t pitch;
+		int level;
+		ChannelSound(ch, pitch, level);
+		m_linked->Update(m_voices[ch], pitch, level);
+	}
+	MuteCopies();
 }
 
 void CYM3438::Generate(float *left, float *right, int numSamples)

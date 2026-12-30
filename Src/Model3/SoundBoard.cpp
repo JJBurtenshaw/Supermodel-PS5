@@ -392,23 +392,38 @@ bool CSoundBoard::RunFrameWith(const std::vector<CSoundBoard *> &others, float g
 	// in turn). At 57.524 Hz this is the same as the real hardware, so game and sound stay in step. At 60 Hz the game
 	// runs 4.3% fast while sound plays at the right speed.
 	const int numSamples = NextFrameSamples();
-	RunFrameAudio(numSamples);
 
 	// The other machines' sound, mixed in
-	if (!others.empty())
+	if (others.empty())
+		RunFrameAudio(numSamples, audioFL, audioFR);
+	else
 	{
+		auto run = [numSamples](CSoundBoard *board)
+		{
+			board->m_musicL.assign(numSamples, 0);
+			board->m_musicR.assign(numSamples, 0);
+			if (board->DSB && board->DSB->CurrentTrack() != CDSB::NO_TRACKS)
+				board->RunFrameAudio(numSamples, board->m_musicL.data(), board->m_musicR.data());
+			else
+				board->RunFrameAudio(numSamples, board->audioFL, board->audioFR);
+		};
+		run(this);
 		float *const mix[] = { audioFL, audioFR, audioRL, audioRR };
 		for (CSoundBoard *other : others)
 		{
-			other->RunFrameAudio(numSamples);
+			run(other);
 			const float *const from[] = { other->audioFL, other->audioFR, other->audioRL, other->audioRR };
 			for (int c = 0; c < 4; c++)
 				for (int i = 0; i < numSamples; i++)
 					mix[c][i] += from[c][i];
 		}
+		std::vector<CSoundBoard *> boards = { this };
+		boards.insert(boards.end(), others.begin(), others.end());
+		MixMusic(boards, numSamples);
 		for (float *channel : mix)
 			for (int i = 0; i < numSamples; i++)
 				channel[i] *= gain;
+		m_linkedMix.Limit(mix, 4, numSamples);
 	}
 
 	// Output the audio buffers
@@ -433,8 +448,43 @@ bool CSoundBoard::RunFrameWith(const std::vector<CSoundBoard *> &others, float g
 	return bufferFull;
 }
 
+// Adds the linked machines' music, each track from one of them
+void CSoundBoard::MixMusic(const std::vector<CSoundBoard *> &boards, int numSamples)
+{
+	// Those that can be heard, the ones heard in the last frame first, so that
+	// a track stays with its machine
+	std::vector<CSoundBoard *> playing;
+	for (CSoundBoard *b : boards)
+	{
+		auto sounds = [](float s) { return s != 0; };
+		if (b->DSB && (std::any_of(b->m_musicL.begin(), b->m_musicL.end(), sounds) || std::any_of(b->m_musicR.begin(), b->m_musicR.end(), sounds)))
+			playing.push_back(b);
+	}
+	std::stable_partition(playing.begin(), playing.end(), [](CSoundBoard *b) { return b->m_musicGain > 0; });
+	std::vector<CSoundBoard *> heard;
+	for (CSoundBoard *b : playing)
+		if (std::none_of(heard.begin(), heard.end(), [b](CSoundBoard *h) { return h->DSB->CurrentTrack() == b->DSB->CurrentTrack(); }))
+			heard.push_back(b);
+
+	// Changes take a frame, so that they don't click
+	for (CSoundBoard *b : boards)
+	{
+		const bool on = std::find(heard.begin(), heard.end(), b) != heard.end();
+		const float target = on ? 1.0f / std::sqrt(float(heard.size())) : 0.0f;
+		const float step = (target - b->m_musicGain) / numSamples;
+		if (b->m_musicGain > 0 || on)
+			for (int i = 0; i < numSamples; i++)
+			{
+				const float g = b->m_musicGain + step * (i + 1);
+				audioFL[i] += b->m_musicL[i] * g;
+				audioFR[i] += b->m_musicR[i] * g;
+			}
+		b->m_musicGain = target;
+	}
+}
+
 // One frame of this board and its DSB, in the audio buffers
-void CSoundBoard::RunFrameAudio(int numSamples)
+void CSoundBoard::RunFrameAudio(int numSamples, float *musicL, float *musicR)
 {
 	SelectSound();
 
@@ -466,15 +516,9 @@ void CSoundBoard::RunFrameAudio(int numSamples)
 	}
 
 	// Run DSB and mix with existing audio, apply music volume
-	if (NULL != DSB) {
-		// Will need to mix with proper front, rear channels or both (game specific)
-		constexpr bool mixDSBWithFront = true; // Everything to front channels for now
-		// Case "both" not handled for now
-		if (mixDSBWithFront)
-			DSB->RunFrame(audioFL, audioFR, numSamples);
-		else
-			DSB->RunFrame(audioRL, audioRR, numSamples);
-	}
+	// (it goes to the front channels in every game for now)
+	if (NULL != DSB)
+		DSB->RunFrame(musicL, musicR, numSamples);
 }
 
 void CSoundBoard::Reset(void)

@@ -104,7 +104,7 @@ struct CLinkedModel2::LinkRecord
   std::vector<Field> fields;
 };
 
-const CLinkedModel2::LinkRecord *CLinkedModel2::FindLinkRecord(const std::string &game)
+const CLinkedModel2::LinkRecord *CLinkedModel2::FindLinkRecord(const Game &game)
 {
   using Sum = LinkRecord::Sum;
   static const std::vector<LinkRecord> records =
@@ -134,8 +134,14 @@ const CLinkedModel2::LinkRecord *CLinkedModel2::FindLinkRecord(const std::string
     { "von", "SEGAMSB4", Sum::CRCXor, 0xdebdeb00, 0x08, 0x0c, 39, 0x00, 0x3c, true,
       { { 0x22, 0xff, { 1, 0, 1, 0 }, 0 } } },
   };
+  // The other revisions and countries of the same cabinet keep the same record
+  // (it is only changed where its checksum is right). Not the Deluxe cabinets
+  // and Virtual-On's Relay.
+  static const char *const versions[] = { "srallycb", "srallycc", "manxttc", "stccb", "stcca", "stcco", "indy500to",
+    "overrevb", "overrevba", "vonu", "vonj" };
+  const bool version = std::any_of(std::begin(versions), std::end(versions), [&](const char *name) { return game.name == name; });
   for (const LinkRecord &r : records)
-    if (game == r.game)
+    if (game.name == r.game || (version && game.parent == r.game))
       return &r;
   return nullptr;
 }
@@ -205,9 +211,11 @@ static void SetEEPROM(C93C46 &eeprom, const uint8_t *bytes)
   eeprom.SetContents(words, EEPROM_SIZE / 2);
 }
 
-bool CLinkedModel2::Supports(const Game &game)
+unsigned CLinkedModel2::MaxPlayers(const Game &game)
 {
-  return game.platform == Game::PLATFORM_MODEL2 && (game.name == "daytona" || FindLinkRecord(game.name));
+  // The 1993 version of Daytona USA has no code for the link
+  const bool daytona = game.name == "daytona" || (game.parent == "daytona" && game.name != "daytona93");
+  return game.platform == Game::PLATFORM_MODEL2 && (daytona || FindLinkRecord(game)) ? MAX_PLAYERS : 0;
 }
 
 // The number of machines in machine i's link, and the first of them
@@ -278,6 +286,15 @@ bool CLinkedModel2::SetLinkSettings()
     {
       memcpy(record, s_defaultRecord, sizeof(s_defaultRecord));
       record[0x7c] = 2;
+      if (first.GetGame().name == "daytonase")
+      {
+        // The Special Edition takes no other country than Japan
+        record[0x06] = 3;
+        record[0x0a] = 0;
+        record[0x1a] = 2;
+        record[0x1b] = 1;
+        record[0x7c] = 1;
+      }
     }
   }
   for (size_t i = 0; i < m_machines.size(); i++)
@@ -445,9 +462,8 @@ void CLinkedModel2::RunFrame(void)
 
 void CLinkedModel2::RunSoundFrame(void)
 {
-  // Quieter with more machines: in a race they play the same music, which
-  // adds up fully, over engines that don't
-  const float gain = std::pow(float(m_machines.size()), -0.75f);
+  m_voices.NextFrame();
+  const float gain = CLinkedMix::Gain(m_machines.size());
   auto run = [&](auto member)
   {
     std::vector<typename std::remove_reference_t<decltype((*m_machines[0]).*member)>::pointer> others;
@@ -506,7 +522,14 @@ Result CLinkedModel2::Init(const Game &game, const ROMSet &rom_set)
       return Result::FAIL;
     m->m_softwareRender = false;   // (the split screen is drawn by the GPU)
   }
-  m_record = FindLinkRecord(game.name);
+  for (size_t i = 0; i < m_machines.size(); i++)
+  {
+    if (m_machines[i]->m_soundBoard)
+      m_machines[i]->m_soundBoard->SetLinkedVoices(&m_voices, unsigned(i));
+    if (m_machines[i]->m_m1SoundBoard)
+      m_machines[i]->m_m1SoundBoard->SetLinkedVoices(&m_voices, unsigned(i));
+  }
+  m_record = FindLinkRecord(game);
   m_linkSet = SetLinkSettings();
   // Each sends to the one before it, the first to the last: the boards number
   // the ring from the master against that, and Super GT 24h takes the data to

@@ -31,6 +31,7 @@
 #include "BlockFile.h"
 #include "Types.h"
 #include "Util/NewConfig.h"
+#include "Sound/LinkedVoices.h"
 
 // The SCSPs of one sound board. SCSP_Select chooses the one that all functions
 // here but SCSP_MidiIn work on; one must be selected before any is called.
@@ -38,6 +39,10 @@ struct SCSPState;
 SCSPState *SCSP_New(void);
 void SCSP_Delete(SCSPState *state);
 void SCSP_Select(SCSPState *state);
+
+// Linked cabinets: notes that another machine also plays aren't heard
+// (Sound/LinkedVoices.h). nullptr: a machine on its own.
+void SCSP_SetLinkedVoices(SCSPState *state, CLinkedVoices *linked, unsigned machine);
 
 void SCSP_w8(UINT32 addr,UINT8 val);
 void SCSP_w16(UINT32 addr,UINT16 val);

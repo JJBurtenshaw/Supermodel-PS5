@@ -1307,20 +1307,15 @@ extern uint64_t g_ps5RenderSectionUs[10];  // Model3.cpp
 // time and count per site (0 batch retire, 1 frame complete, 2 flip, 3 async collect)
 extern "C" void ps5_driver_wait_sites(unsigned long long *ns, unsigned long long *n) __attribute__((weak));
 
-// Controller diagnostics and a quit that does not depend on Supermodel.ini:
-// every button press is logged to console.txt (first 300), and holding
-// Options for 2 seconds quits (saving NVRAM).
-static Uint32 s_ps5OptionsDownAt = 0;
+// Controller diagnostics: every button press is logged to console.txt (first
+// 300)
 static int SDLCALL PS5EventWatch(void *, SDL_Event *e)
 {
   static int logged = 0;
   switch (e->type)
   {
   case SDL_CONTROLLERBUTTONDOWN:
-  case SDL_CONTROLLERBUTTONUP:
-    if (e->cbutton.button == SDL_CONTROLLER_BUTTON_START)
-      s_ps5OptionsDownAt = e->type == SDL_CONTROLLERBUTTONDOWN ? (SDL_GetTicks() | 1) : 0;
-    if (g_ps5PerfLog && logged < 300 && e->type == SDL_CONTROLLERBUTTONDOWN)
+    if (g_ps5PerfLog && logged < 300)
     {
       logged++;
       printf("[ps5-pad] controller button %d (%s) down\n", e->cbutton.button,
@@ -1690,9 +1685,13 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   }
   // A game on two screens (the Multi 32's, and the dual-board F1 Exhaust Note
   // and Air Rescue): the left screen alone unless the in-game menu's Screens
-  // chose both
-  const bool twoScreens = TwoScreenGame(game);
-  PS5VkVideo::SetMulti32LeftOnly(twoScreens && PS5Ini::GetGlobal(s_configFilePath, "Multi32Screens") != "both");
+  // chose both. Those whose second screen is another player's on a split
+  // screen (OutRunners, Stadium Cross) show one screen for each player: when
+  // linked, all of them (nothing to choose), and with one player the left one,
+  // whatever was chosen before.
+  const bool twoScreens = TwoScreenGame(game) && SplitScreenPlayers(Emu) == 1;
+  const bool screenEach = CLinkedSystem32::MaxPlayers(game) > 0;
+  PS5VkVideo::SetMulti32LeftOnly(twoScreens && (screenEach || PS5Ini::GetGlobal(s_configFilePath, "Multi32Screens") != "both"));
 #endif
   // Initialize and load ROMs
   if (Result::OKAY != Emu->Init(game, *rom_set))
@@ -2165,9 +2164,12 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         if (twoScreens)
         {
           host.screens = PS5VkVideo::Multi32LeftOnly() ? 1 : 2;
+          static bool keepScreens;   // (for this game only)
+          keepScreens = screenEach;
           host.screensSet = [](bool both, void *) {
             PS5VkVideo::SetMulti32LeftOnly(!both);
-            PS5Ini::SetGlobal(s_configFilePath, { { "Multi32Screens", both ? "both" : "left" } });
+            if (!keepScreens)
+              PS5Ini::SetGlobal(s_configFilePath, { { "Multi32Screens", both ? "both" : "left" } });
             printf("[ps5] two screens: %s\n", both ? "both" : "the left one");
           };
         }
@@ -2376,37 +2378,6 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       SDL_AddEventWatch(PS5EventWatch, nullptr);
       s_ps5WatchAdded = true;
     }
-    // Poll Options on every controller (no events needed) and time the hold
-    // with the performance counter.
-    bool ps5QuitHeld = false;
-    {
-      static uint64_t s_heldSince = 0;
-      bool down = false;
-      for (int j = 0; j < SDL_NumJoysticks(); j++)
-      {
-        SDL_GameController *gc = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));
-        if (gc && SDL_GameControllerGetButton(gc, SDL_CONTROLLER_BUTTON_START))
-          down = true;
-      }
-      uint64_t now = SDL_GetPerformanceCounter();
-      if (!down)
-      {
-        if (s_heldSince)
-          printf("[ps5] Options released after %.2f s\n", double(now - s_heldSince) / double(SDL_GetPerformanceFrequency()));
-        s_heldSince = 0;
-      }
-      else if (!s_heldSince)
-        s_heldSince = now;
-      else if (now - s_heldSince > 2 * SDL_GetPerformanceFrequency())
-        ps5QuitHeld = true;
-    }
-    if (ps5QuitHeld)
-    {
-      printf("[ps5] Options held for 2 seconds: quitting\n");
-      fflush(stdout);
-      quit = true;
-    }
-    else
 #endif
 #ifdef SUPERMODEL_PS5_MENU
     if (menuPaused)
@@ -3544,7 +3515,8 @@ static void Help(void)
   puts("                          srallyc, manxtt, motoraid, indy500, stcc, overrev,");
   puts("                          sgt24h, von, daytona2, scud, srally2, lemans24,");
   puts("                          dirtdvls, harley, skichamp, spikeout, spikeofe, von2,");
-  puts("                          vr, wingwar, f1lap, radr, orunners, scross)");
+  puts("                          vr, vformula, wingwar, f1lap, radr, orunners,");
+  puts("                          scross, and most of their other versions)");
   puts("                          [Default: 1, off]");
   puts("  -upscalemode=<n>        2D layer upscaling filter mode (range 0-3)");
   puts("  -crtcolors=<n>          CRT color emulation (range 0-5)");
@@ -4346,7 +4318,7 @@ int main(int argc, char **argv)
           PS5Menu::Ask("Could not start the game", error, { "Back to the shelf" });
         error.clear();
         GameLoader loader(s_runtime_config["GameXMLFile"].ValueAs<std::string>());
-        if (!PS5Station::Run(sources(), loader.GetGames(), &s_runtime_config, &rom, &error))
+        if (!PS5Station::Run(sources(), loader, &s_runtime_config, &rom, &error))
           goto Exit;   // left the shelf: Supermodel quits
         {
           // the messages over the game in the shelf's look
@@ -4492,28 +4464,28 @@ int main(int argc, char **argv)
     Emu = new CPro1000(s_runtime_config, consoleInput ? consoleInput->CreateInput() : nullptr, netServer);
   else if (game.platform == Game::PLATFORM_MODEL1)
   {
-    if (players > 1 && CLinkedModel1::Supports(game))
+    if (players > 1 && CLinkedModel1::MaxPlayers(game))
       Emu = new CLinkedModel1(s_runtime_config, Inputs, Outputs, unsigned(players));
     else
       Emu = new CModel1(s_runtime_config, Inputs, Outputs, netServer);
   }
   else if (game.platform == Game::PLATFORM_MODEL2)
   {
-    if (players > 1 && CLinkedModel2::Supports(game))
+    if (players > 1 && CLinkedModel2::MaxPlayers(game))
       Emu = new CLinkedModel2(s_runtime_config, Inputs, Outputs, unsigned(players));
     else
       Emu = new CModel2(s_runtime_config, Inputs, Outputs, netServer);
   }
   else if (game.platform == Game::PLATFORM_SYSTEM32)
   {
-    if (players > 1 && CLinkedSystem32::Supports(game))
+    if (players > 1 && CLinkedSystem32::MaxPlayers(game))
       Emu = new CLinkedSystem32(game, s_runtime_config, Inputs, Outputs, unsigned(players));
     else
       Emu = new CSystem32(s_runtime_config, Inputs, Outputs, netServer);
   }
   else
   {
-    if (players > 1 && CLinkedModel3::Supports(game))
+    if (players > 1 && CLinkedModel3::MaxPlayers(game))
       Emu = new CLinkedModel3(s_runtime_config, Inputs, Outputs, unsigned(players));
     else
       Emu = new CModel3(s_runtime_config, Inputs, Outputs, netServer);

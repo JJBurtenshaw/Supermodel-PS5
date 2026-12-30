@@ -1059,6 +1059,13 @@ void CSystem32::ResetAudio()
 // Model 1 sound board) and mixed with MAME's gains
 void CSystem32::GenerateAudio(int numSamples)
 {
+  for (auto &ym : m_ym)
+    if (ym)
+      ym->UpdateLinkedVoices();
+  m_rf5c68.UpdateLinkedVoices();
+  if (m_multiPCM)
+    m_multiPCM->UpdateLinkedVoices();
+
   if (m_outRate != OUTPUT_RATE * FRAME_HZ / OutputRefreshHz(m_config))
     ResetAudio();   // RefreshRate changed
   std::fill(m_outL.begin(), m_outL.begin() + numSamples, 0.0f);
@@ -1096,6 +1103,16 @@ void CSystem32::GenerateAudio(int numSamples)
     s.base = last;
   }
   m_outCount += numSamples;
+}
+
+void CSystem32::SetLinkedVoices(CLinkedVoices *linked, unsigned machine)
+{
+  for (auto &ym : m_ym)
+    if (ym)
+      ym->SetLinkedVoices(linked, machine);
+  m_rf5c68.SetLinkedVoices(linked, machine);
+  if (m_multiPCM)
+    m_multiPCM->SetLinkedVoices(linked, machine);
 }
 
 void CSystem32::MixAudio(const std::vector<CSystem32 *> &others, float gain)
@@ -1136,6 +1153,14 @@ void CSystem32::MixAudio(const std::vector<CSystem32 *> &others, float gain)
   {
     m_outL[k] *= scale;
     m_outR[k] *= scale;
+  }
+  if (!others.empty())
+  {
+    float *const mix[] = { m_outL.data(), m_outR.data() };
+    m_linkedMix.Limit(mix, 2, numSamples);
+  }
+  for (int k = 0; k < numSamples; k++)
+  {
     peak[0] = std::max(peak[0], std::fabs(m_outL[k]));
     peak[1] = std::max(peak[1], std::fabs(m_outR[k]));
   }

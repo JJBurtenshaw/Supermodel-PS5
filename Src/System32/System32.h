@@ -195,6 +195,8 @@ private:
   std::unique_ptr<CYM3438> m_ym[2];     // (the Multi 32 has one)
   CRF5C68       m_rf5c68;
   std::unique_ptr<CMultiPCM> m_multiPCM;  // the Multi 32's
+  void SetLinkedVoices(CLinkedVoices *linked, unsigned machine);   // (linked cabinets: Sound/LinkedVoices.h)
+  CLinkedMix    m_linkedMix;
   CSystem32Video m_videoChip;
   Timings m_timings, m_timing;    // the last frame's, and the one running
   C93C46        m_eeprom;

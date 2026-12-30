@@ -129,8 +129,16 @@ public:
 	 * Runs this sound board and those of other machines for one frame, one
 	 * after the other, and outputs the sum of their sound times gain. Only
 	 * this one's OutputAudio call is made. For linked cabinets.
+	 *
+	 * The DSBs' music isn't summed: linked machines play the same track a
+	 * little apart, and the copies would cancel parts of each other (a hollow
+	 * sound). Each track is heard from one machine, at the same level.
 	 */
 	bool RunFrameWith(const std::vector<CSoundBoard *> &others, float gain);
+
+	// Linked machines: the SCSPs' notes that another one also plays are heard
+	// once (Sound/LinkedVoices.h)
+	void SetLinkedVoices(CLinkedVoices *linked, unsigned machine) { SCSP_SetLinkedVoices(m_scsp, linked, machine); }
 
 	/*
 	 * Reset(void):
@@ -203,7 +211,8 @@ private:
 	// Private helper functions
 	void		UpdateROMBanks(void);
 	void		SelectSound(void);		// makes this board's SCSPs and MPEG decoder the ones in use
-	void		RunFrameAudio(int numSamples);
+	void		RunFrameAudio(int numSamples, float *musicL, float *musicR);	// the DSB's music is added to musicL and musicR
+	void		MixMusic(const std::vector<CSoundBoard *> &boards, int numSamples);
 	int			NextFrameSamples(void);	// length of the next frame in samples (44.1 KHz, 1/refresh rate of a second)
 	
 	// Config
@@ -229,6 +238,11 @@ private:
 	float* audioFL, * audioFR;	// left and right front audio channels (one frame, 44.1 KHz)
 	float* audioRL, * audioRR;	// left and right rear audio channels (one frame, 44.1 KHz)
 	double	m_sampleRemainder;	// fraction of a sample carried from one frame to the next
+
+	// Linked machines: this one's music for a frame, and how much of it is heard
+	std::vector<float> m_musicL, m_musicR;
+	float	m_musicGain = 0;
+	CLinkedMix	m_linkedMix;
 
 	SCSPState			*m_scsp;
 	MpegDec::Decoder	*m_mpeg;

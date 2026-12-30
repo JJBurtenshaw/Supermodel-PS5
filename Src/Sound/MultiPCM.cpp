@@ -112,6 +112,18 @@ void CMultiPCM::retrigger_sample(slot_t &slot)
 	envelope_generator_calc(slot);
 	slot.m_envelope_gen.m_state = state_t::ATTACK;
 	slot.m_envelope_gen.m_volume = (0x3ff - 0x2a0) << EG_SHIFT;
+
+	if (m_linked)
+		m_linked->Start(m_linked_voices[&slot - m_slots.get()], m_machine, (uint64_t(slot.m_sample.m_start) << 32) | (slot.m_sample.m_loop << 16) | (slot.m_sample.m_end & 0xffff),
+			(slot.m_octave << 10) | slot.m_pitch, int(slot.m_dest_total_level));
+}
+
+void CMultiPCM::UpdateLinkedVoices()
+{
+	if (!m_linked)
+		return;
+	for (uint32_t sl = 0; sl < m_voices; sl++)
+		m_linked->Update(m_linked_voices[sl], (m_slots[sl].m_octave << 10) | m_slots[sl].m_pitch, int(m_slots[sl].m_dest_total_level));
 }
 
 void CMultiPCM::update_step(slot_t &slot)
@@ -452,6 +464,8 @@ void CMultiPCM::write_slot(slot_t &slot, int32_t reg, uint8_t data)
 			{
 				if (slot.m_playing)
 				{
+					if (m_linked)
+						m_linked->Stop(m_linked_voices[&slot - m_slots.get()]);
 					if (slot.m_sample.m_release_reg != 0xf)
 					{
 						slot.m_envelope_gen.m_state = state_t::RELEASE;
@@ -735,6 +749,8 @@ void CMultiPCM::Generate(float *left, float *right, int numSamples)
 				}
 
 				sample = (sample * envelope_generator_update(slot)) >> 10;
+				if (m_linked)
+					sample = int32_t(float(sample) * m_linked_voices[sl].NextGain());
 
 				smpl += (m_left_pan_table[vol] * sample) >> TL_SHIFT;
 				smpr += (m_right_pan_table[vol] * sample) >> TL_SHIFT;

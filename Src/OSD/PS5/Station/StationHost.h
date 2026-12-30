@@ -14,13 +14,14 @@
 #include <cstdint>
 
 #include "Game.h"
+#include "GameLoader.h"
 #include "Util/NewConfig.h"
 #include "OSD/PS5/PS5Menu.h"
 
 namespace PS5Station
 {
   // Shows the shelf of the zips in src.romDir and in the NFS share's ROM
-  // folder, named after games (Games.xml), until one is picked: true with
+  // folder, named after the loader's games (Games.xml), until one is picked: true with
   // its path in *rom (a game on the share: copied to src.romDir first).
   // False when the player left the shelf (back to the main menu), or with
   // *error when the game couldn't be copied. The screen must be open. The
@@ -32,7 +33,7 @@ namespace PS5Station
   // its parent set's name) laid over those for all games in *config
   void ApplyGameSettings(const Game &game, Util::Config::Node *config, const std::string &iniPath);
 
-  bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
+  bool Run(const PS5Menu::Sources &src, const GameLoader &loader, Util::Config::Node *config,
            std::string *rom, std::string *error);
 
   // The in-game menu (L3+R3 held): the Station's, over the paused game's
