@@ -38,6 +38,11 @@
  * network the board is linked to itself, which is what MAME does with no
  * other machine on its sockets: a master runs the link alone.
  *
+ * Machines emulated in this program (linked cabinets on a split screen) are
+ * joined with LinkTo(), with no network: a frame sent in one video frame is
+ * received in the next (Deliver()), so the machines' video frames can run in
+ * any order, or side by side on threads, with the same result.
+ *
  * Based on original work by Ariane Fugmann in MAME. Portions Copyright (c)
  * Ariane Fugmann, used under the BSD 3-Clause License: see Docs/README.txt.
  */
@@ -50,6 +55,7 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -86,6 +92,14 @@ public:
 
   bool Networked() const { return m_link != nullptr; }
 
+  // The next machine of a ring in this program (each machine must be linked,
+  // the last one to the first)
+  void LinkTo(CModel2Comm *next) { m_next = next; }
+
+  // Between video frames, with no machine running: what the previous machine
+  // sent can be received from now on
+  void Deliver();
+
   CModel2Comm();
   ~CModel2Comm();
 
@@ -113,6 +127,12 @@ private:
 
   // Linked to itself: the frames sent, received at the next read
   std::deque<std::vector<uint8_t>> m_loopback;
+
+  // Linked to a machine in this program: the frames it is sent wait in its
+  // m_arriving until Deliver() moves them to its m_loopback
+  CModel2Comm *m_next = nullptr;
+  std::mutex m_arrivingMutex;
+  std::deque<std::vector<uint8_t>> m_arriving;
 
   // Linked to other machines
   std::unique_ptr<CNetBoardLink> m_link;

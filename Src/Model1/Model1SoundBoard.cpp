@@ -50,6 +50,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <new>
 
 // Time base
@@ -585,6 +586,11 @@ void CModel1SoundBoard::MixFrameInto(float *audioL, float *audioR, int numSample
 
 void CModel1SoundBoard::RunFrameAudio(int numSamples)
 {
+	// The 68K core has one active context: with several machines (linked
+	// cabinets on a split screen) on threads, their boards take turns
+	static std::mutex s_68KMutex;
+	std::lock_guard<std::mutex> lock(s_68KMutex);
+
 	// Emulated time for this frame is exactly numSamples output periods
 	const uint64_t endTick = ((m_outCount + numSamples) * TICK_HZ) / OUTPUT_RATE;
 
