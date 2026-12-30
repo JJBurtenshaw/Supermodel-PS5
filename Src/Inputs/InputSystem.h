@@ -756,6 +756,12 @@ protected:
   virtual bool InitializeSystem() = 0;
 
   /*
+   * Opens the joysticks attached now in place of those opened before, and returns how many are switched on (see
+   * RefreshJoysticks). By default the joysticks stay as they were found by InitializeSystem.
+   */
+  virtual int ReopenJoysticks(bool connectedFirst) { return GetNumJoysticks(); }
+
+  /*
    * Returns the system-specific key index that represents the given key name.
    */
   virtual int GetKeyIndex(const char *keyName) = 0;
@@ -862,6 +868,15 @@ public:
    * Returns false if unable to initialize the system.
    */
   bool Initialize();
+
+  /*
+   * Looks for the attached joysticks again, for a host that lets the user connect one between games. The inputs' sources must be
+   * created again afterwards (CInputs::LoadFromConfig).
+   *
+   * connectedFirst puts the ones known to be switched on ahead of the others. Returns how many are switched on, or
+   * ANY_JOYSTICK if the system cannot tell joysticks apart.
+   */
+  int RefreshJoysticks(bool connectedFirst);
 
   /*
    * Sets the current display geometry so that mouse movements can be scaled properly.

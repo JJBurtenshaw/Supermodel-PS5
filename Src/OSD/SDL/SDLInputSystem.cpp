@@ -44,6 +44,7 @@
 #endif
 #include "Inputs/Input.h"
 
+#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -194,6 +195,16 @@ CSDLInputSystem::CSDLInputSystem(const Util::Config::Node& config, bool useGameC
     sdlVibrateMax(0)
 {
   memset(&eff, 0, sizeof(SDL_HapticEffect));
+}
+
+// The SDL device number of an open joystick, -1 if it is gone
+static int DeviceNumber(SDL_Joystick *joystick)
+{
+  const SDL_JoystickID id = SDL_JoystickInstanceID(joystick);
+  for (int i = 0; i < SDL_NumJoysticks(); i++)
+    if (SDL_JoystickGetDeviceInstanceID(i) == id)
+      return i;
+  return -1;
 }
 
 CSDLInputSystem::~CSDLInputSystem()
@@ -443,17 +454,13 @@ void CSDLInputSystem::CloseJoysticks()
     }
 
     if (m_useGameController)
-    {
-      SDL_GameController *gamepad = m_gamepads[i];
-      SDL_GameControllerClose(gamepad);
-      m_gamepads.clear();
-    } else {
-      SDL_Joystick *joystick = m_joysticks[i];
-      SDL_JoystickClose(joystick);
-      m_joysticks.clear();
-    }
+      SDL_GameControllerClose(m_gamepads[i]);
+    else
+      SDL_JoystickClose(m_joysticks[i]);
   }
 
+  m_gamepads.clear();
+  m_joysticks.clear();
   m_joyDetails.clear();
   m_SDLHapticDatas.clear();
 }
@@ -481,6 +488,54 @@ bool CSDLInputSystem::InitializeSystem()
   // Open attached joysticks
   OpenJoysticks();
   return true;
+}
+
+int CSDLInputSystem::ReopenJoysticks(bool connectedFirst)
+{
+  // Have SDL look for joysticks connected or removed since
+  SDL_PumpEvents();
+  SDL_JoystickUpdate();
+
+  // Those still there are opened a second time and then let go of once, so
+  // that SDL never closes them
+  std::vector<SDL_GameController*> gamepads;
+  std::vector<SDL_Joystick*> joysticks;
+  for (SDL_GameController *gamepad : m_gamepads)
+    if (SDL_GameControllerGetAttached(gamepad))
+      gamepads.push_back(SDL_GameControllerOpen(DeviceNumber(SDL_GameControllerGetJoystick(gamepad))));
+  for (SDL_Joystick *joystick : m_joysticks)
+    if (SDL_JoystickGetAttached(joystick))
+      joysticks.push_back(SDL_JoystickOpen(DeviceNumber(joystick)));
+  CloseJoysticks();
+  OpenJoysticks();
+  for (SDL_GameController *gamepad : gamepads)
+    SDL_GameControllerClose(gamepad);
+  for (SDL_Joystick *joystick : joysticks)
+    SDL_JoystickClose(joystick);
+
+#ifdef SUPERMODEL_PS5_VULKAN
+  // SDL has a gamepad for each signed-in user, switched on or not
+  std::vector<int> devices;
+  const int connected = PS5Gyro::RefreshPads(connectedFirst, &devices);
+  if (m_useGameController)
+  {
+    // the players' order: devices[n] is the SDL device of player n + 1
+    size_t next = 0;
+    for (int device : devices)
+      for (size_t i = next; i < m_gamepads.size(); i++)
+        if (DeviceNumber(SDL_GameControllerGetJoystick(m_gamepads[i])) == device)
+        {
+          std::rotate(m_gamepads.begin() + next, m_gamepads.begin() + i, m_gamepads.begin() + i + 1);
+          std::rotate(m_joyDetails.begin() + next, m_joyDetails.begin() + i, m_joyDetails.begin() + i + 1);
+          std::rotate(m_SDLHapticDatas.begin() + next, m_SDLHapticDatas.begin() + i, m_SDLHapticDatas.begin() + i + 1);
+          next++;
+          break;
+        }
+  }
+  return connected;
+#else
+  return GetNumJoysticks();   // SDL has only those that are connected
+#endif
 }
 
 int CSDLInputSystem::GetKeyIndex(const char *keyName)

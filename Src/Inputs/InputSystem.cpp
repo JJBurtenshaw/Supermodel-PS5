@@ -1710,6 +1710,16 @@ bool CInputSystem::Initialize()
   return true;
 }
 
+int CInputSystem::RefreshJoysticks(bool connectedFirst)
+{
+  // The cache is sized by the number of joysticks
+  ClearSourceCache(true);
+  const int connected = ReopenJoysticks(connectedFirst);
+  m_numJoys = GetNumJoysticks();
+  CreateSourceCache();
+  return connected;
+}
+
 void CInputSystem::SetDisplayGeom(unsigned dispX, unsigned dispY, unsigned dispW, unsigned dispH)
 {
   // Remember display geometry

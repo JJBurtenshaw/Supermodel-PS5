@@ -44,6 +44,7 @@ namespace
     uint8_t raw[512];
   };
   constexpr uint32_t ButtonL3 = 0x0002;
+  constexpr int DataConnected = 0x4c;   // (as PS5Wheel.cpp and SDL read it)
 
   struct Aim
   {
@@ -56,6 +57,7 @@ namespace
     float centre[4] = {};
     float x = 0, y = 0;
   };
+  int s_order[4] = { 0, 1, 2, 3 };   // each player's signed-in user, by the order they are signed in
   Aim s_aim[4];      // (the light guns are the first two; all four for vibration)
   int s_mode = -1;   // -1: not read yet, 0: the stick, 1: motion
   uint64_t s_last = 0;
@@ -85,6 +87,17 @@ namespace
     *ay = -pitch / pitchRange;
   }
 
+  // The signed-in users, in order; returns how many
+  int Users(int users[4])
+  {
+    int ids[4] = { -1, -1, -1, -1 }, n = 0;
+    if (sceUserServiceGetLoginUserIdList(ids) == 0)
+      for (int id : ids)
+        if (id != -1)
+          users[n++] = id;
+    return n;
+  }
+
   int Handle(int player)
   {
     Aim &a = s_aim[player];
@@ -95,16 +108,13 @@ namespace
     {
       const bool first = !a.triedAt;
       a.triedAt = now ? now : 1;
-      int ids[4] = { -1, -1, -1, -1 }, users[4], n = 0;
-      if (sceUserServiceGetLoginUserIdList(ids) == 0)
-        for (int id : ids)
-          if (id != -1)
-            users[n++] = id;
-      if (player < n)
+      int users[4];
+      const int n = Users(users), user = s_order[player];
+      if (user < n)
       {
-        a.handle = scePadGetHandle(users[player], 0, 0);
+        a.handle = scePadGetHandle(users[user], 0, 0);
         if (a.handle >= 0 || first)
-          printf("[ps5-gyro] player %d: pad handle %d (user %d of %d)\n", player + 1, a.handle, player + 1, n);
+          printf("[ps5-gyro] player %d: pad handle %d (user %d of %d)\n", player + 1, a.handle, user + 1, n);
       }
       else if (first)
         printf("[ps5-gyro] player %d: no signed-in user for it (%d signed in)\n", player + 1, n);
@@ -298,6 +308,45 @@ namespace
   // and the last sent (-1: none yet)
   std::atomic<int> s_rumbleWant[4] = { {0}, {0}, {0}, {0} };
   int s_rumbleSent[4] = { -1, -1, -1, -1 };
+}
+
+int PS5Gyro::RefreshPads(bool connectedFirst, std::vector<int> *devices)
+{
+  int users[4], on[4], off[4], nOn = 0, nOff = 0;
+  const int n = Users(users);
+  for (int i = 0; i < n; i++)
+  {
+    PadBuffer b;
+    memset(&b, 0, sizeof(b));
+    const int h = scePadGetHandle(users[i], 0, 0);
+    int err = h < 0 ? h : scePadReadState(h, &b);
+    // (one opened just now may take a moment to report)
+    for (int tries = 0; tries < 10 && err == 0 && !b.raw[DataConnected]; tries++)
+    {
+      SDL_Delay(10);
+      err = scePadReadState(h, &b);
+    }
+    const bool connected = err == 0 && b.raw[DataConnected];
+    printf("[ps5-pad] signed-in user %d: controller %s (0x%08x)\n", i + 1, connected ? "on" : "off", (unsigned)err);
+    if (connected)
+      on[nOn++] = i;
+    else
+      off[nOff++] = i;
+  }
+  for (int i = 0; i < 4; i++)
+    s_order[i] = !connectedFirst || i >= n ? i : i < nOn ? on[i] : off[i - nOn];
+  for (Aim &a : s_aim)
+    a = Aim();   // the handles looked up again, for the new order
+  devices->assign(s_order, s_order + n);
+  return nOn;
+}
+
+int PS5Gyro::PlayerOf(int device)
+{
+  for (int i = 0; i < 4; i++)
+    if (s_order[i] == device)
+      return i;
+  return 0;
 }
 
 void PS5Gyro::Rumble(int pad, float large, float small)

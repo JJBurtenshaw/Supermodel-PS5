@@ -108,6 +108,8 @@ protected:
 	 */
 	bool InitializeSystem();
 
+	int ReopenJoysticks(bool connectedFirst);
+
 	int GetKeyIndex(const char *keyName);
 
 	const char *GetKeyName(int keyIndex);

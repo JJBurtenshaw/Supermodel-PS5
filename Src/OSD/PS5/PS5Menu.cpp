@@ -2242,7 +2242,7 @@ bool PS5Menu::TogglePressed()
 int PS5Menu::TouchpadGesture()
 {
   // a press, once let go (the test menu is in the in-game menu, not on a
-  // hold): the pad's number, 1-4 (its JOYn), or 0
+  // hold): the pad's player, 1-4 (its JOYn), or 0
   static bool s_down[4] = {};
   const int pads = std::min(SDL_NumJoysticks(), 4);
   for (int j = 0; j < 4; j++)
@@ -2254,7 +2254,11 @@ int PS5Menu::TouchpadGesture()
     else if (s_down[j])
     {
       s_down[j] = false;
+      #ifdef SUPERMODEL_PS5_VULKAN
+      return PS5Gyro::PlayerOf(j) + 1;
+#else
       return j + 1;
+#endif
     }
   }
   return 0;

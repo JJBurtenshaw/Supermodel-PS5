@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 class CInputs;
 
@@ -42,4 +43,14 @@ namespace PS5Gyro
   // both motors off (the game paused, in the menu, or over)
   void Rumble(int pad, float large, float small);
   void FlushRumble(bool stop);
+
+  // Who plays with which controller, looked up as a game starts. SDL has a
+  // game controller for each signed-in user, in the order they are signed in,
+  // whether or not it is switched on. connectedFirst: the ones switched on
+  // become the first players'. devices gets the SDL device number of each
+  // player's controller. Returns how many are switched on.
+  int RefreshPads(bool connectedFirst, std::vector<int> *devices);
+
+  // The player (0 to 3) whose controller has this SDL device number
+  int PlayerOf(int device);
 }

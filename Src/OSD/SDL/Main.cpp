@@ -3074,7 +3074,7 @@ Util::Config::Node DefaultConfig()
   config.Set("NvramDrink", true, "Core");        // PS5: Virtua Fighter 2 and 3's DRINK set OK in NVRAM
   config.Set("NvramNude", true, "Core");         // PS5: Virtua Fighter 3's NUDE set OK in NVRAM
   config.Set("HideNotWorking", true, "Core");
-  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 1,2,3,4 });   // linked cabinets on a split screen (CLinkedModel2, CLinkedModel3)
+  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 0,1,2,3,4 });   // linked cabinets on a split screen (CLinkedModel2, CLinkedModel3); 0: one per controller
   config.Set("InvertStickY", false, "Core");   // PS5: the flight games' stick up/down turned over (ApplyButtons)
   config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)
   config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
@@ -3519,7 +3519,8 @@ static void Help(void)
   puts("  -wide-bg                When wide-screen mode is enabled, also expand the 2D");
   puts("                          background layer to screen width");
   puts("  -stretch                Fit viewport to resolution, ignoring aspect ratio");
-  puts("  -linked-players=<n>     Linked cabinets on a split screen, 2 to 4 (sets daytona,");
+  puts("  -linked-players=<n>     Linked cabinets on a split screen, 2 to 4, or 0 for");
+  puts("                          one per connected controller (sets daytona,");
   puts("                          srallyc, manxtt, motoraid, indy500, stcc, overrev,");
   puts("                          sgt24h, von, daytona2, scud, srally2, lemans24,");
   puts("                          dirtdvls, harley, skichamp, spikeout, spikeofe, von2)");
@@ -4203,6 +4204,8 @@ int main(int argc, char **argv)
     goto Exit;
   }
   PS5_CRUMB("Supermodel main: inputs ready");
+  int connectedPads;   // not initialised here: the gotos to Exit cross it
+  connectedPads = InputSystem->GetNumJoysticks();
 
   if (cmd_line.print_inputs)
   {
@@ -4419,6 +4422,8 @@ int main(int argc, char **argv)
   LogConfig(s_runtime_config);
   aaValue = s_runtime_config["Supersampling"].ValueAs<int>();
   CRTcolors = (CRTcolor)s_runtime_config["CRTcolors"].ValueAs<int>();
+  // (a controller connected while the menu was open plays too)
+  connectedPads = InputSystem->RefreshJoysticks(s_runtime_config["LinkedPlayers"].ValueAs<int>() == 0);
   ConfigureInputs(Inputs, &fileConfig, &s_runtime_config, game, false);
 #ifdef SUPERMODEL_PS5_VULKAN
   ApplyButtons(Inputs, game);
@@ -4444,6 +4449,16 @@ int main(int argc, char **argv)
       consoleInput = std::make_unique<CConsoleInput>();
   }
 
+  // Linked cabinets on a split screen: the number set, or one for each
+  // controller switched on as the game starts
+  int players;   // not initialised here: the gotos to Exit cross it
+  players = s_runtime_config["LinkedPlayers"].ValueAs<int>();
+  if (players == 0)
+  {
+    players = connectedPads == ANY_JOYSTICK ? 1 : std::clamp(connectedPads, 1, 4);
+    printf("Split screen: %d controller(s) connected, %d player(s)\n", connectedPads == ANY_JOYSTICK ? 1 : connectedPads, players);
+  }
+
   // Create emulator for the appropriate platform
 #ifdef DEBUG
   if (!s_gfxStatePath.empty())
@@ -4456,7 +4471,6 @@ int main(int argc, char **argv)
     Emu = new CModel1(s_runtime_config, Inputs, Outputs, netServer);
   else if (game.platform == Game::PLATFORM_MODEL2)
   {
-    const int players = s_runtime_config["LinkedPlayers"].ValueAs<int>();
     if (players > 1 && CLinkedModel2::Supports(game))
       Emu = new CLinkedModel2(s_runtime_config, Inputs, Outputs, unsigned(players));
     else
@@ -4466,7 +4480,6 @@ int main(int argc, char **argv)
     Emu = new CSystem32(s_runtime_config, Inputs, Outputs, netServer);
   else
   {
-    const int players = s_runtime_config["LinkedPlayers"].ValueAs<int>();
     if (players > 1 && CLinkedModel3::Supports(game))
       Emu = new CLinkedModel3(s_runtime_config, Inputs, Outputs, unsigned(players));
     else
