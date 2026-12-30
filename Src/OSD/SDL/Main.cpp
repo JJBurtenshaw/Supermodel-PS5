@@ -3520,8 +3520,10 @@ static void Help(void)
   puts("                          background layer to screen width");
   puts("  -stretch                Fit viewport to resolution, ignoring aspect ratio");
   puts("  -linked-players=<n>     Linked cabinets on a split screen, 2 to 4 (sets daytona,");
-  puts("                          daytona2, scud, srally2, lemans24, dirtdvls, harley,");
-  puts("                          skichamp, spikeout, spikeofe and von2) [Default: 1, off]");
+  puts("                          srallyc, manxtt, motoraid, indy500, stcc, overrev,");
+  puts("                          sgt24h, von, daytona2, scud, srally2, lemans24,");
+  puts("                          dirtdvls, harley, skichamp, spikeout, spikeofe, von2)");
+  puts("                          [Default: 1, off]");
   puts("  -upscalemode=<n>        2D layer upscaling filter mode (range 0-3)");
   puts("  -crtcolors=<n>          CRT color emulation (range 0-5)");
   puts("  -transparency=<n>       Model 1/2 translucent polygons: 0=original (1x1 pixel");

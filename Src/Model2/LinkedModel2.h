@@ -23,7 +23,8 @@
  *
  * Header file for CLinkedModel2: two to four Model 2 machines running the same
  * game, linked through their communication boards as linked cabinets are, on a
- * split screen (the LinkedPlayers option). For Daytona USA.
+ * split screen (the LinkedPlayers option). For Daytona USA and the games in
+ * FindLinkRecord.
  *
  * Each machine is a complete CModel2 with its own controls (player n's are
  * player 1's mappings on controller n), picture and settings. A frame runs all
@@ -56,6 +57,8 @@ class CLinkedModel2: public IEmulator
 {
 public:
   static constexpr unsigned MAX_PLAYERS = 4;
+
+  struct LinkRecord;   // where a game keeps its link settings
 
   // The games whose link settings are known
   static bool Supports(const Game &game);
@@ -96,7 +99,10 @@ public:
 
 private:
   void PollInputs(void);
-  void SetLinkSettings(void);
+  bool SetLinkSettings(void);
+  static const LinkRecord *FindLinkRecord(const std::string &game);
+  unsigned LinkSize(size_t i) const;
+  size_t LinkFirst(size_t i) const;
   void RunSoundFrame(void);
   void Stop(void);
 
@@ -107,6 +113,9 @@ private:
   CSplitRender *m_render = nullptr;
   SuperAA      *m_superAA = nullptr;
   CModel2::Timings m_timings;
+  const LinkRecord *m_record = nullptr;   // null: Daytona USA
+  bool m_linkSet = false;                 // the machines' settings are the link's
+  unsigned m_settingsFrames = 0;
 
   // A thread for each machine but the first (which runs on the caller's), and
   // one for the sound
