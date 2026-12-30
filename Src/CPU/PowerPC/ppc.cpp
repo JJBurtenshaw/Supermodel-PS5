@@ -29,6 +29,7 @@
 /* IBM/Motorola PowerPC 4xx/6xx Emulator */
 
 #include "ppc.h"
+#include "PPCCore.h"
 
 #include <cstring>	// memset()
 #include <climits>
@@ -1176,3 +1177,13 @@ UINT32 ppc_read_msr()
 {
 	return ppc_get_msr();
 }
+
+// This core as a machine calls it (PPCCores.cpp compiles this file again for more machines)
+extern const PPCCore ppc_core;
+const PPCCore ppc_core =
+{
+	ppc_init, ppc_attach_bus, ppc_set_idle_skip, ppc_set_fetch, ppc_reset,
+	ppc_execute, ppc_add_cycles, ppc_total_cycles, ppc_set_irq_line,
+	ppc_get_cycles_per_sec, ppc_get_bus_freq_multipler, ppc_set_timer_ratio,
+	ppc_save_state, ppc_load_state,
+};

@@ -335,6 +335,7 @@ int SCSP68KRunCallback(int numCycles)
 void CSoundBoard::SetMIDIOutCallback(std::function<void(UINT8)> callback)
 {
 	m_midiOutCallback = std::move(callback);
+	SelectSound();
 	if (m_midiOutCallback)
 		SCSP_SetMidiOutCallback([](void *context, UINT8 data) { static_cast<CSoundBoard *>(context)->m_midiOutCallback(data); }, this);
 	else
@@ -343,7 +344,7 @@ void CSoundBoard::SetMIDIOutCallback(std::function<void(UINT8)> callback)
 
 void CSoundBoard::WriteMIDIPort(UINT8 data)
 {
-	SCSP_MidiIn(data);
+	SCSP_MidiIn(m_scsp, data);
 	if (NULL != DSB)	// DSB receives all commands as well
 		DSB->SendCommand(data);
 }
@@ -374,12 +375,68 @@ int CSoundBoard::NextFrameSamples(void)
 	return numSamples;
 }
 
+void CSoundBoard::SelectSound(void)
+{
+	SCSP_Select(m_scsp);
+	MpegDec::Select(m_mpeg);
+}
+
 bool CSoundBoard::RunFrame(void)
+{
+	return RunFrameWith({}, 1.0f);
+}
+
+bool CSoundBoard::RunFrameWith(const std::vector<CSoundBoard *> &others, float gain)
 {
 	// One frame of sound lasts as long as one displayed frame: 735 samples at 60 Hz, 766.6 at 57.524 Hz (766 and 767
 	// in turn). At 57.524 Hz this is the same as the real hardware, so game and sound stay in step. At 60 Hz the game
 	// runs 4.3% fast while sound plays at the right speed.
 	const int numSamples = NextFrameSamples();
+	RunFrameAudio(numSamples);
+
+	// The other machines' sound, mixed in
+	if (!others.empty())
+	{
+		float *const mix[] = { audioFL, audioFR, audioRL, audioRR };
+		for (CSoundBoard *other : others)
+		{
+			other->RunFrameAudio(numSamples);
+			const float *const from[] = { other->audioFL, other->audioFR, other->audioRL, other->audioRR };
+			for (int c = 0; c < 4; c++)
+				for (int i = 0; i < numSamples; i++)
+					mix[c][i] += from[c][i];
+		}
+		for (float *channel : mix)
+			for (int i = 0; i < numSamples; i++)
+				channel[i] *= gain;
+	}
+
+	// Output the audio buffers
+	bool bufferFull = OutputAudio(numSamples, audioFL, audioFR, audioRL, audioRR, m_config["FlipStereo"].ValueAs<bool>());
+
+#ifdef SUPERMODEL_LOG_AUDIO
+	// Output to binary file
+	INT16	s;
+	for (int i = 0; i < numSamples; i++)
+	{	
+		s = ClampINT16(audioFL[i]);
+		fwrite(&s, sizeof(INT16), 1, soundFP);	// left channel
+		s = ClampINT16(audioFR[i]);
+		fwrite(&s, sizeof(INT16), 1, soundFP);	// right channel
+		s = ClampINT16(audioRL[i]);
+		fwrite(&s, sizeof(INT16), 1, soundFP);	// left channel
+		s = ClampINT16(audioRR[i]);
+		fwrite(&s, sizeof(INT16), 1, soundFP);	// right channel
+	}
+#endif // SUPERMODEL_LOG_AUDIO
+
+	return bufferFull;
+}
+
+// One frame of this board and its DSB, in the audio buffers
+void CSoundBoard::RunFrameAudio(int numSamples)
+{
+	SelectSound();
 
 	// Run sound board first to generate SCSP audio
 	if (m_config["EmulateSound"].ValueAs<bool>())
@@ -418,27 +475,6 @@ bool CSoundBoard::RunFrame(void)
 		else
 			DSB->RunFrame(audioRL, audioRR, numSamples);
 	}
-
-	// Output the audio buffers
-	bool bufferFull = OutputAudio(numSamples, audioFL, audioFR, audioRL, audioRR, m_config["FlipStereo"].ValueAs<bool>());
-
-#ifdef SUPERMODEL_LOG_AUDIO
-	// Output to binary file
-	INT16	s;
-	for (int i = 0; i < numSamples; i++)
-	{	
-		s = ClampINT16(audioFL[i]);
-		fwrite(&s, sizeof(INT16), 1, soundFP);	// left channel
-		s = ClampINT16(audioFR[i]);
-		fwrite(&s, sizeof(INT16), 1, soundFP);	// right channel
-		s = ClampINT16(audioRL[i]);
-		fwrite(&s, sizeof(INT16), 1, soundFP);	// left channel
-		s = ClampINT16(audioRR[i]);
-		fwrite(&s, sizeof(INT16), 1, soundFP);	// right channel
-	}
-#endif // SUPERMODEL_LOG_AUDIO
-
-	return bufferFull;
 }
 
 void CSoundBoard::Reset(void)
@@ -447,6 +483,7 @@ void CSoundBoard::Reset(void)
 	memcpy(ram1, soundROM, 16);				// copy 68K vector table
 	ctrlReg = 0;							// set default banks
 	UpdateROMBanks();
+	SelectSound();
 	M68KSetContext(&M68K);
 	M68KReset();
 	//printf("SBrd PC=%06X\n", M68KGetPC());
@@ -468,6 +505,7 @@ void CSoundBoard::SaveState(CBlockFile *SaveState)
 	SaveState->Write(&ctrlReg, sizeof(ctrlReg));
 	
 	// All other devices...
+	SelectSound();
 	M68KSetContext(&M68K);
 	M68KSaveState(SaveState, "Sound Board 68K");
 	SCSP_SaveState(SaveState);
@@ -493,6 +531,7 @@ void CSoundBoard::LoadState(CBlockFile *SaveState)
 	UpdateROMBanks();
 	
 	// All other devices
+	SelectSound();
 	M68KSetContext(&M68K);	// so we don't lose callback pointers when copying context back
 	M68KLoadState(SaveState, "Sound Board 68K");
 	M68KGetContext(&M68K);
@@ -549,6 +588,7 @@ Result CSoundBoard::Init(const UINT8 *soundROMPtr, const UINT8 *sampleROMPtr)
 	M68KGetContext(&M68K);
 		
 	// Initialize SCSPs
+	SelectSound();
 	SCSP_SetBuffers(audioFL, audioFR, audioRL, audioRR, MAX_SAMPLES_PER_FRAME);
 	SCSP_SetCB(SCSP68KRunCallback, SCSP68KIRQCallback);
 	if (Result::OKAY != SCSP_Init(m_config, 2))
@@ -577,7 +617,9 @@ CDSB *CSoundBoard::GetDSB(void)
 }
 
 CSoundBoard::CSoundBoard(const Util::Config::Node &config)
-  : m_config(config)
+  : m_config(config),
+    m_scsp(SCSP_New()),
+    m_mpeg(MpegDec::New())
 {
 	DSB = NULL;
 	memoryPool = NULL;
@@ -604,9 +646,9 @@ CSoundBoard::~CSoundBoard(void)
 	fclose(soundFP);
 #endif
 
-	if (m_midiOutCallback)
-		SCSP_SetMidiOutCallback(nullptr, nullptr);
 	SCSP_Deinit();
+	SCSP_Delete(m_scsp);
+	MpegDec::Delete(m_mpeg);
 
 	DSB = NULL;
 

@@ -518,6 +518,11 @@ void CVulkan2D::SetSceneColor(VkImageView view)
 	vkUpdateDescriptorSets(m_context.Device(), 1, &write, 0, nullptr);
 }
 
+VkExtent2D CVulkan2D::PictureExtent() const
+{
+	return m_cell ? m_cellExtent : m_context.Extent();
+}
+
 void CVulkan2D::BeginFrame(void)
 {
 	m_drawBottom = false;
@@ -582,12 +587,12 @@ void CVulkan2D::DrawLayer(uint32_t layer, int x, int y, int w, int h)
 	if (w <= 0 || h <= 0)
 		return;
 
-	VkExtent2D extent = m_context.Extent();
+	VkExtent2D extent = PictureExtent();
 
-	// Viewport: the caller's rectangle, untouched.
+	// Viewport: the caller's rectangle, untouched (but for the cell's place in the display).
 	VkViewport viewport = {};
-	viewport.x = (float)x;
-	viewport.y = (float)y;
+	viewport.x = (float)(m_cellX + x);
+	viewport.y = (float)(m_cellY + y);
 	viewport.width = (float)w;
 	viewport.height = (float)h;
 	viewport.maxDepth = 1.0f;
@@ -613,7 +618,7 @@ void CVulkan2D::DrawLayer(uint32_t layer, int x, int y, int w, int h)
 
 	VkCommandBuffer cmd = m_context.Cmd();
 	VkRect2D scissor = {};
-	scissor.offset = { cx, cy };
+	scissor.offset = { m_cellX + cx, m_cellY + cy };
 	scissor.extent = { (uint32_t)cw, (uint32_t)ch };
 	vkCmdSetViewport(cmd, 0, 1, &viewport);
 	vkCmdSetScissor(cmd, 0, 1, &scissor);
@@ -861,6 +866,8 @@ void CVulkan2D::EndFrame(void)
 {
 	if (!m_context.IsRecording() || !m_pipeline)
 		return;
+	if (m_cell && m_others.empty())
+		return;   // (the last cell's renderer makes the frame)
 	VkCommandBuffer cmd = m_context.Cmd();
 	uint32_t imageIndex = m_context.ImageIndex();
 	if (m_swapSeen.size() <= imageIndex)
@@ -879,6 +886,11 @@ void CVulkan2D::EndFrame(void)
 	 * mid-session" impossible to trigger - the one transition that actually needs work done.
 	 */
 	RefreshPostSettings();
+	for (CVulkan2D* other : m_others)
+	{
+		other->m_wide = m_wide;
+		other->m_wideBg = m_wideBg;
+	}
 
 #ifdef SUPERMODEL_PS5
 	const char* diagTag = PS5DiagDumpTag();
@@ -1032,10 +1044,24 @@ void CVulkan2D::DrawCompositePass(VkCommandBuffer cmd, VkImageView targetView)
 	rendering.colorAttachmentCount = 1;
 	rendering.pColorAttachments = &color;
 	CmdBeginRendering(cmd, &rendering);
+	for (CVulkan2D* other : m_others)
+		other->DrawLayers(cmd);
+	DrawLayers(cmd);
+	CmdEndRendering(cmd);
+}
+
+/*
+ * DrawLayers():
+ *
+ * The tile layers and the 3D scene, in the rendering that DrawCompositePass() has begun: the whole
+ * picture, or one cell of a split screen.
+ */
+void CVulkan2D::DrawLayers(VkCommandBuffer cmd)
+{
 	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline);
 	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeLayout, 0, 1, &m_set, 0, nullptr);
 
-	VkExtent2D extent = m_context.Extent();
+	VkExtent2D extent = PictureExtent();
 	int bottomX = 0, bottomY = 0, bottomW = (int)extent.width, bottomH = (int)extent.height;
 	if (!(m_wideBg && m_drawBottom))
 	{
@@ -1060,7 +1086,6 @@ void CVulkan2D::DrawCompositePass(VkCommandBuffer cmd, VkImageView targetView)
 		int topY = (int)extent.height - (glY + topH);
 		DrawLayer(2, (int)m_xOff - (int)m_correction, topY, (int)m_xRes, topH);
 	}
-	CmdEndRendering(cmd);
 }
 
 /*
@@ -1142,7 +1167,7 @@ void CVulkan2D::DrawPostPass(VkCommandBuffer cmd)
 bool CVulkan2D::LoadBezelImage(bool updateDescriptor)
 {
 	const int mode = m_config["BezelMode"].ValueAsDefault<int>(0);
-	if (mode == 0)
+	if (mode == 0 || m_cell)   // (no backdrop round a split screen)
 		return false;
 
 	/*
@@ -1308,7 +1333,7 @@ void CVulkan2D::UpdateBezelDescriptor()
  */
 void CVulkan2D::BezelGameRect(int& x, int& y, int& w, int& h) const
 {
-	ComputeBezelGameRect((int)m_context.Extent().width, (int)m_context.Extent().height,
+	ComputeBezelGameRect((int)PictureExtent().width, (int)PictureExtent().height,
 		(int)m_xOff, (int)m_yOff, (int)m_xRes, (int)m_yRes,
 		(int)m_correction, m_wideBg && m_drawBottom, m_wide,
 		x, y, w, h);
@@ -1327,7 +1352,7 @@ void CVulkan2D::BezelGameRect(int& x, int& y, int& w, int& h) const
  */
 void CVulkan2D::PictureRect(int& x, int& y, int& w, int& h) const
 {
-	ComputeBezelGameRect((int)m_context.Extent().width, (int)m_context.Extent().height,
+	ComputeBezelGameRect((int)PictureExtent().width, (int)PictureExtent().height,
 		(int)m_xOff, (int)m_yOff, (int)m_xRes, (int)m_yRes,
 		(int)m_correction, m_wideBg, m_wide,
 		x, y, w, h);
@@ -1356,7 +1381,7 @@ void CVulkan2D::DrawBezelPass(VkCommandBuffer cmd)
 	 * which is the bright line that appeared along the top edge once widescreen was switched on. The
 	 * letterbox above and below stays black, which is what this option is supposed to show.
 	 */
-	if (m_wide)
+	if (m_wide || m_cell)
 		return;
 	/*
 	 * Diagnostic, logged once and again whenever the answer changes.

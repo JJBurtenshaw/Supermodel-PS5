@@ -151,6 +151,18 @@ namespace
     const char *const *labels;
     int count;
     int first;   // Choice: the value of the first label
+    const int *values = nullptr;   // Choice: each label's value, where they don't count up from first
+
+    int Value(int label) const { return values ? values[label] : label + first; }
+    int Label(int value) const
+    {
+      if (!values)
+        return value - first;
+      for (int i = 0; i < count; i++)
+        if (values[i] == value)
+          return i;
+      return 0;
+    }
   };
 
   const char *const OFF_ON[] = { "Off", "On" };
@@ -168,6 +180,8 @@ namespace
   const char *const AIMS[] = { "Motion (L3: centre)", "Left stick" };
   const char *const SOURCES[] = { "PS5 and NFS share", "PS5 only", "NFS share only" };
   const char *const SOURCE_KEYS[] = { "both", "local", "nfs" };
+  const char *const LINKED[] = { "Off", "Auto", "2 players", "3 players", "4 players" };
+  const int LINKED_VALUES[] = { 1, 0, 2, 3, 4 };
   const char *const START_IN[] = { "Shelf", "Game list" };
   const char *const VOLUMES[] = { "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%",
                                   "110%", "120%", "130%", "140%", "150%", "160%", "170%", "180%", "190%", "200%" };
@@ -184,6 +198,7 @@ namespace
     { "Display", nullptr, "Video output", "60 Hz, or 120 Hz with VRR on a TV that has it. Used after restarting Supermodel.", "VideoOutRate", Kind::VideoOut, VIDEO_OUTS, 2, 0 },
     { "Display", nullptr, "Show frame rate", "The frame rate in a corner while a game plays.", "ShowFrameRate", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", "Game menu", "Help when a game starts", "The buttons, shown at the bottom left as each game starts: L3 + R3 held for the menu, the touchpad for a coin, Options for Start, and D-pad up and down for Test and Service when Enable Test Menu is on. How long it stays, or Off.", "GameHelpTime", Kind::HelpTime, HELP_TIMES, N(HELP_TIMES), 0 },
+    { "Controls", "Linked cabinets", "Split screen", "2 to 4 linked cabinets, one controller each: 2 side by side, 3 or 4 in the corners of the screen. Auto: as many players as controllers connected when the game starts. For Daytona USA, Sega Rally, Manx TT, Motor Raid, Indy 500, Touring Car, Over Rev, Super GT 24h, Virtual-On (3 or 4 players: two duels), Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Dirt Devils, Harley-Davidson, Ski Champ, Spikeout, Spikeout Final Edition and Virtual On 2, in each one's main version. Each player puts in a coin (the touchpad) and presses Options to join in. No save states. Used from the next game start.", "LinkedPlayers", Kind::Choice, LINKED, N(LINKED), 0, LINKED_VALUES },
     { "Controls", "NVRAM", "Region", "The country set in the games that keep it in their NVRAM (Model 3: Daytona USA 2, Scud Race, Sega Rally 2, Virtua Striker 2 and others). A game without that country keeps its own.", "NvramCountry", Kind::Choice, COUNTRIES, N(COUNTRIES), 0 },
     { "Controls", nullptr, "Standalone cabinet", "The games that keep a link setting (Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Spikeout, Harley-Davidson, Ski Champ, Dirt Devils, Virtual On 2) set to run on their own, not linked to other cabinets. Off: each game keeps its own.", "NvramStandalone", Kind::Bool, OFF_ON, 2, 0 },
     { "Controls", nullptr, "Drink", "Virtua Fighter 2 and 3's DRINK set to OK (Shun Di's drinking, NG outside Japan). Off: each game keeps its own.", "NvramDrink", Kind::Bool, OFF_ON, 2, 0 },
@@ -721,7 +736,7 @@ namespace
     switch (h.kind)
     {
     case Kind::Bool: return value ? "1" : "0";
-    case Kind::Choice: return std::to_string(value + h.first);
+    case Kind::Choice: return std::to_string(h.Value(value));
     case Kind::FrameRate: return value ? "60" : "57.524";
     case Kind::Volume: return std::to_string(value * 10);
     case Kind::Crosshairs: return std::to_string(value);
@@ -736,7 +751,7 @@ namespace
     switch (h.kind)
     {
     case Kind::Bool: v = (text == "1" || !strcasecmp(text.c_str(), "true")) ? 1 : 0; break;
-    case Kind::Choice: v = atoi(text.c_str()) - h.first; break;
+    case Kind::Choice: v = h.Label(atoi(text.c_str())); break;
     case Kind::FrameRate: v = atof(text.c_str()) < 59.0 ? 0 : 1; break;
     case Kind::Volume: v = (atoi(text.c_str()) + 5) / 10; break;
     case Kind::Crosshairs: v = atoi(text.c_str()) & 3; break;
@@ -752,7 +767,7 @@ namespace
     switch (h.kind)
     {
     case Kind::Bool: return cfg[h.key].ValueAs<bool>() ? 1 : 0;
-    case Kind::Choice: return cfg[h.key].ValueAs<int>() - h.first;
+    case Kind::Choice: return h.Label(cfg[h.key].ValueAs<int>());
     case Kind::FrameRate: return cfg[h.key].ValueAs<float>() < 59.0f ? 0 : 1;
     case Kind::Volume: return (cfg[h.key].ValueAs<int>() + 5) / 10;
     case Kind::Crosshairs: return cfg[h.key].ValueAs<int>() & 3;
@@ -766,7 +781,7 @@ namespace
     switch (h.kind)
     {
     case Kind::Bool: cfg.Get(h.key).SetValue(value != 0); break;
-    case Kind::Choice: cfg.Get(h.key).SetValue(value + h.first); break;
+    case Kind::Choice: cfg.Get(h.key).SetValue(h.Value(value)); break;
     case Kind::FrameRate: cfg.Get(h.key).SetValue(value ? 60.0f : 57.524f); break;
     case Kind::Volume: cfg.Get(h.key).SetValue(value * 10); break;
     case Kind::Crosshairs: cfg.Get(h.key).SetValue(value); break;
@@ -870,7 +885,7 @@ extern "C"
     switch (h.kind)
     {
     case Kind::Bool: return cfg[h.key].ValueAs<bool>() ? 1 : 0;
-    case Kind::Choice: return cfg[h.key].ValueAs<int>() - h.first;
+    case Kind::Choice: return h.Label(cfg[h.key].ValueAs<int>());
     case Kind::HelpTime:
     {
       const int s = cfg[h.key].ValueAs<int>();
@@ -932,8 +947,8 @@ extern "C"
         s_gamesChanged = true;
       return nullptr;
     case Kind::Choice:
-      cfg.Get(h.key).SetValue(value + h.first);
-      SaveSetting(h.key, std::to_string(value + h.first));
+      cfg.Get(h.key).SetValue(h.Value(value));
+      SaveSetting(h.key, std::to_string(h.Value(value)));
       if (!strcmp(h.key, "Supersampling"))
         SaveSetting("SupersamplingChosen", "1");   // no longer set from the TV's resolution
       return nullptr;

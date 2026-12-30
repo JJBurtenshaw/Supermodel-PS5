@@ -9458,6 +9458,13 @@
       <region name="driveboard_program" stride="1" chunk_size="1" required="false">
         <file offset="0" name="epr-18022.ic2" crc32="0x0CA70F80" size="0x10000" />
       </region>
+      <patches>
+        <!-- The start-up loader waits for a picture after each piece it unpacks.
+             Skip those waits: they are most of the "INITIALIZING" screen. -->
+        <patch region="crom" bits="32" offset="0x181C70" value="0x60000000" />
+        <patch region="crom" bits="32" offset="0x184708" value="0x38800000" />
+        <patch region="crom" bits="32" offset="0x184720" value="0x38600000" />
+      </patches>
     </roms>
   </game>
 

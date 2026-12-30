@@ -2781,19 +2781,9 @@ void CModel2::BuildVideoFrame(bool tilemapsDrawn)
     c |= 0xFF000000;
 }
 
-void CModel2::RunFrame(void)
+void CModel2::RunBoardFrame(void)
 {
-  // Behind Enemy Lines with no gun calibration (a new NVRAM): one filled in
-  // as soon as the game has written its settings, and the game started again
-  // so it reads it (FillGunCalibration)
-  if (m_game.name == "bel" && ++m_gunCalFrames % 60 == 0 && FillGunCalibration())
-  {
-    InfoLog("Behind Enemy Lines: no gun calibration in its EEPROM; the guns' stops put there, and the game reset.");
-    Reset();
-  }
   m_timings = Timings();
-  const uint64_t frameStart = NowUs();
-  const uint64_t frameStartUs = ClockUs();
   UpdateInputs();
 
   for (m_line = 0; m_line < TOTAL_LINES; m_line++)
@@ -2862,11 +2852,6 @@ void CModel2::RunFrame(void)
     RunLine();
   }
 
-  if (m_wheelBoard)
-    m_wheelBoard->RunFrame();
-  if (m_billBoard)
-    m_billBoard->RunFrame();
-
   {
     const uint64_t t0 = NowUs();
     BuildVideoFrame(true);
@@ -2879,6 +2864,30 @@ void CModel2::RunFrame(void)
       (unsigned long long) m_frameNumber, m_i960.GetIP(), m_halted[CPU_I960] ? " (halted)" : "", m_i960.IsFatalHalted() ? " (FATAL)" : "",
       m_model2c ? (unsigned) m_tgpx4.GetPC() : m_model2b ? (unsigned) m_sharc.GetPC() : (unsigned) m_tgp.GetPC(), m_halted[CPU_COPRO] ? " (halted)" : "", m_coproHeld ? " (held)" : "",
       (unsigned) m_fifoIn.values.size(), (unsigned) m_fifoOut.values.size(), m_intReq, m_intEna, m_videoControl, m_geoReadAddress, m_geoWriteAddress);
+}
+
+void CModel2::RunExtraBoards(void)
+{
+  if (m_wheelBoard)
+    m_wheelBoard->RunFrame();
+  if (m_billBoard)
+    m_billBoard->RunFrame();
+}
+
+void CModel2::RunFrame(void)
+{
+  // Behind Enemy Lines with no gun calibration (a new NVRAM): one filled in
+  // as soon as the game has written its settings, and the game started again
+  // so it reads it (FillGunCalibration)
+  if (m_game.name == "bel" && ++m_gunCalFrames % 60 == 0 && FillGunCalibration())
+  {
+    InfoLog("Behind Enemy Lines: no gun calibration in its EEPROM; the guns' stops put there, and the game reset.");
+    Reset();
+  }
+  const uint64_t frameStart = NowUs();
+  const uint64_t frameStartUs = ClockUs();
+  RunBoardFrame();
+  RunExtraBoards();
 
   // Sound: on its thread while the frame is drawn below, else here
   const bool soundThread = m_soundThread.joinable();
@@ -3613,7 +3622,11 @@ Result CModel2::Init(const Game &game, const ROMSet &rom_set)
       if (m_wheelBoardReplies)
         m_wheelBoard = std::make_unique<CModel2DirectDriveBoard>(m_config);
       else
-        m_wheelBoard = std::make_unique<CModel2DriveBoard>(m_config);
+      {
+        auto board = std::make_unique<CModel2DriveBoard>(m_config);
+        board->SetDaytonaCommands(m_layout == Layout::Daytona);
+        m_wheelBoard = std::move(board);
+      }
       if (m_wheelBoard->Init(m_wheelBoardROM.data()) != Result::OKAY)
         m_wheelBoard.reset();
       else
@@ -3887,7 +3900,7 @@ Result CModel2::Init(const Game &game, const ROMSet &rom_set)
   std::cout << "    Extra Hardware: " << Util::Format(", ").Join(extra_hw) << std::endl;
   std::cout << std::endl;
 
-  if ((m_soundBoard || m_m1SoundBoard) && m_config["MultiThreaded"].ValueAsDefault<bool>(true) && !m_soundThread.joinable())
+  if ((m_soundBoard || m_m1SoundBoard) && m_config["MultiThreaded"].ValueAsDefault<bool>(true) && !m_soundThread.joinable() && !m_linked)
   {
     try
     {

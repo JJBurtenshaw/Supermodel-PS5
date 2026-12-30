@@ -157,6 +157,8 @@ public:
   ~CModel2(void);
 
 private:
+  friend class CLinkedModel2;   // several of these machines, linked (Model2/LinkedModel2.h)
+
   // The coprocessor is the TGP, or the SHARC on 2B
   enum CPUID { CPU_I960 = 0, CPU_COPRO = 1, CPU_NONE = 2 };
 
@@ -243,6 +245,11 @@ private:
 
   void PaletteWrite(unsigned offset, uint16_t data, uint16_t mask);
   void UpdatePaletteEntry(unsigned i);
+  // The parts of RunFrame(): the processors' and video's frame (which can run
+  // beside another machine's, on another thread), then the drive board's and
+  // the billboard's
+  void RunBoardFrame(void);
+  void RunExtraBoards(void);
   void RunLine(void);
   void UpdateInputs(void);
   void UpdateIOBoard(const uint8_t (&an)[8], uint8_t in0, uint8_t in1, uint8_t in2);
@@ -371,6 +378,7 @@ private:
   std::thread m_soundThread;
   Thread::Semaphore m_soundGo, m_soundDone;
   bool m_soundThreadQuit = false;
+  bool m_linked = false;                    // one of CLinkedModel2's machines: it runs their sound
   bool      m_softwareRender = false;       // MAME's software rasterizer instead of the GPU
 
   // Interrupts and timers

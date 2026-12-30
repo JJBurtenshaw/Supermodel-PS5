@@ -692,7 +692,7 @@ void CR3DSceneBuilder::CacheModel(New3D::Model* m, const uint32_t* data)
 		}
 		else
 		{
-			if (m_polyBufferRom.size() + it.second.verts.size() >= kMaxRomVerts)
+			if (m_polyBufferRom.size() + it.second.verts.size() >= m_maxRomVerts)
 			{
 				/*
 				 * The cache has reached its ceiling, so it is emptied and rebuilt from scratch. The
@@ -707,7 +707,7 @@ void CR3DSceneBuilder::CacheModel(New3D::Model* m, const uint32_t* data)
 				 */
 				InfoLog("Vulkan: ROM geometry cache reached its %u vertex limit and was flushed after "
 					"%zu vertices; static models will be missing for this frame.",
-					(unsigned)kMaxRomVerts, m_polyBufferRom.size());
+					(unsigned)m_maxRomVerts, m_polyBufferRom.size());
 				m_polyBufferRom.clear();
 				m_romMap.clear();
 				m_romReset = true;

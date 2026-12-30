@@ -22,6 +22,7 @@
 #ifndef INCLUDED_VULKAN3D_SCENE_H
 #define INCLUDED_VULKAN3D_SCENE_H
 
+#include "VulkanCommon.h"
 #include "../New3D/Model.h"
 #include "../New3D/PolyHeader.h"
 #include "../New3D/R3DData.h"
@@ -66,6 +67,10 @@ namespace Vulkan3D {
 class CR3DSceneBuilder
 {
 public:
+	// How many ROM vertices to keep before a flush (kMaxRomVerts, or a split screen's share of it)
+	void SetMaxRomVerts(size_t verts) { m_maxRomVerts = verts; }
+	size_t MaxRomVerts() const { return m_maxRomVerts; }
+
 	void AttachMemory(const uint32_t* cullingLo, const uint32_t* cullingHi, const uint32_t* polyRam, const uint32_t* vrom);
 	void SetStepping(int stepping);
 	void SetViewport(unsigned xOff, unsigned yOff, unsigned xRes, unsigned yRes, unsigned totalX, unsigned totalY, bool wideScreen);
@@ -79,6 +84,7 @@ public:
 	void ClearRomReset() { m_romReset = false; }
 
 private:
+	size_t m_maxRomVerts = kMaxRomVerts;
 	const uint32_t* TranslateCullingAddress(uint32_t addr) const;
 	const uint32_t* TranslateModelAddress(uint32_t modelAddr) const;
 	bool DrawModel(uint32_t modelAddr);

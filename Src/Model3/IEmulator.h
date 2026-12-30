@@ -28,8 +28,10 @@
 #ifndef INCLUDED_IEMULATOR_H
 #define INCLUDED_IEMULATOR_H
 
+#include "Game.h"
+#include <string>
+
 class CBlockFile;
-struct Game;
 struct ROMSet;
 class IRender2D;
 class IRender3D;
@@ -104,6 +106,15 @@ public:
    */
   virtual void ClearNVRAM(void) = 0;
   
+  /*
+   * NVRAMName(void):
+   *
+   * Returns:
+   *    The name of the NVRAM file, without its extension: the game's, unless
+   *    the machine keeps its settings apart from it (linked cabinets).
+   */
+  virtual std::string NVRAMName(void) const { return GetGame().name; }
+
   /*
    * RunFrame(void):
    *

@@ -236,6 +236,13 @@ void CVulkan3D::UploadTextures(unsigned level, unsigned x, unsigned y, unsigned 
 	m_textures.UploadTextures(level, x, y, width, height);
 }
 
+void CVulkan3D::SetCell(unsigned players, unsigned displayPicture)
+{
+	m_cellPlayers = players;
+	m_displayPicture = displayPicture;
+	m_scene.SetMaxRomVerts(kMaxRomVerts / players);
+}
+
 Result CVulkan3D::Init(unsigned xOffset, unsigned yOffset, unsigned xRes, unsigned yRes, unsigned totalXRes, unsigned totalYRes, unsigned)
 {
 	/*
@@ -250,9 +257,11 @@ Result CVulkan3D::Init(unsigned xOffset, unsigned yOffset, unsigned xRes, unsign
 		const Util::Config::Node* node = m_config.TryGet("RenderScale");
 		const int k = node ? node->ValueAsDefault<int>(0) : 0;
 		m_renderScale = (k >= 1 && k <= 8 && yRes > 0) ? (384.0f * (float)k) / (float)yRes : 1.0f;
+		if (m_cellPlayers && m_displayPicture)
+			m_renderScale = std::min(m_renderScale, std::max(1.0f, (384.0f * (float)k) / (float)m_displayPicture));
 		if (k >= 1 && k <= 8)
 			InfoLog("Vulkan3D: render scale %dx - the picture is drawn at %ux%u (%.3f of the display's size).",
-				k, (unsigned)(496 * k), (unsigned)(384 * k), m_renderScale);
+				k, (unsigned)((float)xRes * m_renderScale + 0.5f), (unsigned)((float)yRes * m_renderScale + 0.5f), m_renderScale);
 	}
 	auto scaled = [this](unsigned v) { return (unsigned)((float)v * m_renderScale + 0.5f); };
 	m_xOff = scaled(xOffset);
@@ -295,13 +304,13 @@ Result CVulkan3D::Init(unsigned xOffset, unsigned yOffset, unsigned xRes, unsign
 	 * Deriving the size from the same constant the cache uses is what makes the two limits impossible
 	 * to disagree.
 	 */
-	const VkDeviceSize romBufferBytes = (VkDeviceSize)kMaxRomVerts * sizeof(R3DVertex);
+	const VkDeviceSize romBufferBytes = (VkDeviceSize)m_scene.MaxRomVerts() * sizeof(R3DVertex);
 	if (!m_context.Memory().CreateBuffer(romBufferBytes,
 			VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
 			VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, m_rom))
 	{
 		ErrorLog("Vulkan3D: ROM vertex buffer allocation failed (%llu MB for %u vertices).",
-			(unsigned long long)(romBufferBytes / (1024 * 1024)), (unsigned)kMaxRomVerts);
+			(unsigned long long)(romBufferBytes / (1024 * 1024)), (unsigned)m_scene.MaxRomVerts());
 		return Result::FAIL;
 	}
 	if (!m_context.Memory().CreateBuffer(sizeof(float) * 4 * kMaxFramesInFlight,
@@ -1012,8 +1021,8 @@ bool CVulkan3D::EnsureTargets()
 	VkExtent2D extent = m_context.Extent();
 	if (extent.width == 0 || extent.height == 0)
 		return false;
-	if (m_renderScale != 1.0f)
-		extent = { m_totalX, m_totalY };  // the display's, scaled in Init
+	if (m_renderScale != 1.0f || m_cellPlayers)
+		extent = { m_totalX, m_totalY };  // the display's or the cell's, scaled in Init
 	if (m_color.image && m_color.width == extent.width && m_color.height == extent.height && m_targetGeneration == m_context.SwapchainGeneration())
 		return true;
 	if (m_context.Device())

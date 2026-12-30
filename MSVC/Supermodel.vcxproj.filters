@@ -185,6 +185,9 @@
     <ClCompile Include="..\Src\CPU\PowerPC\ppc.cpp">
       <Filter>Source Files\CPU\PowerPC</Filter>
     </ClCompile>
+    <ClCompile Include="..\Src\CPU\PowerPC\PPCCores.cpp">
+      <Filter>Source Files\CPU\PowerPC</Filter>
+    </ClCompile>
     <ClCompile Include="..\Src\CPU\PowerPC\ppc603.c">
       <Filter>Source Files\CPU\PowerPC</Filter>
     </ClCompile>
@@ -337,6 +340,18 @@
     </ClCompile>
     <ClCompile Include="..\Src\Model2\Model2Comm.cpp">
       <Filter>Source Files\Model2</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Src\Model2\LinkedModel2.cpp">
+      <Filter>Source Files\Model2</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Src\Model3\LinkedModel3.cpp">
+      <Filter>Source Files\Model2</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Src\Graphics\SplitRender.cpp">
+      <Filter>Source Files\Graphics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Src\Graphics\GLModel3Split.cpp">
+      <Filter>Source Files\Graphics</Filter>
     </ClCompile>
     <ClCompile Include="..\Src\Model2\Model2DriveBoard.cpp">
       <Filter>Source Files\Model2</Filter>
@@ -715,6 +730,9 @@
     <ClInclude Include="..\Src\CPU\PowerPC\ppc.h">
       <Filter>Header Files\CPU\PowerPC</Filter>
     </ClInclude>
+    <ClInclude Include="..\Src\CPU\PowerPC\PPCCore.h">
+      <Filter>Header Files\CPU\PowerPC</Filter>
+    </ClInclude>
     <ClInclude Include="..\Src\CPU\PowerPC\ppc_ops.h">
       <Filter>Header Files\CPU\PowerPC</Filter>
     </ClInclude>
@@ -876,6 +894,18 @@
     </ClInclude>
     <ClInclude Include="..\Src\Model2\Model2Comm.h">
       <Filter>Header Files\Model2</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Src\Model2\LinkedModel2.h">
+      <Filter>Header Files\Model2</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Src\Model3\LinkedModel3.h">
+      <Filter>Header Files\Model2</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Src\Graphics\SplitRender.h">
+      <Filter>Header Files\Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Src\Graphics\Model3Split.h">
+      <Filter>Header Files\Graphics</Filter>
     </ClInclude>
     <ClInclude Include="..\Src\Model2\Model2DriveBoard.h">
       <Filter>Header Files\Model2</Filter>

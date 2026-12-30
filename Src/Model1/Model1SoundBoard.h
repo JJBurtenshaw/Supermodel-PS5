@@ -116,6 +116,13 @@ public:
 	void MixFrameInto(float *audioL, float *audioR, int numSamples);
 
 	/*
+	 * RunFrameWith(others, gain):
+	 * RunFrame() with the audio of other boards mixed in, all of it scaled by
+	 * gain: linked cabinets heard through one output.
+	 */
+	bool RunFrameWith(const std::vector<CModel1SoundBoard *> &others, float gain);
+
+	/*
 	 * Serial link to the main board (main uPD71051 TXD -> sound 8251 RXD,
 	 * sound 8251 TXD -> main RXD and the DSB).
 	 *

@@ -70,6 +70,15 @@ public:
 
   void DrawFrame(const VideoFrame &frame);
 
+  // Several machines' frames in one picture, each drawn by its own renderer in
+  // its cell (Graphics/SplitRender.h)
+  static void DrawFrames(const std::vector<CModel1Render *> &renderers, const std::vector<const VideoFrame *> &frames);
+
+  // The part of the display this renderer draws in (all of it by default; y
+  // from the bottom). Init()'s viewable area is inside it, and wide screen
+  // fills its width.
+  void SetCell(unsigned x, unsigned y, unsigned width, unsigned height) { m_cellX = x; m_cellY = y; m_cellW = width; m_cellH = height; }
+
   // How far polygons are grown outward, in native pixels, to cover like the
   // hardware's rasterizer (0 = exact shape). With crack filling, the grown
   // polygons are drawn first and the exact ones over them (see DrawBatches());
@@ -82,7 +91,7 @@ public:
   // widens the viewports at the screen's left and right edges by
   // WideExtension() native pixels, so polygons there aren't clipped away.
   void SetWideScreen(bool wideScreen, bool wideBackground) { m_wideScreen = wideScreen; m_wideBackground = wideBackground; }
-  float WideExtension() const { return (m_wideScreen && m_xPixels) ? float(m_xOffset) * float(Model1::SCREEN_WIDTH) / float(m_xPixels) : 0.0f; }
+  float WideExtension() const { return (m_wideScreen && m_xPixels) ? float(m_xOffset - CellX()) * float(Model1::SCREEN_WIDTH) / float(m_xPixels) : 0.0f; }
 
   // How the hardware's translucency (Model 1 moire quads, Model 2 checkerboard
   // polygons) is drawn (the Transparency setting): every other pixel of the
@@ -137,6 +146,11 @@ private:
 
   unsigned m_xOffset = 0, m_yOffset = 0, m_xPixels = 0, m_yPixels = 0;
   unsigned m_totalXPixels = 0, m_totalYPixels = 0;
+  unsigned m_cellX = 0, m_cellY = 0, m_cellW = 0, m_cellH = 0;   // SetCell() (0 wide: the whole display)
+  unsigned CellX() const { return m_cellW ? m_cellX : 0; }
+  unsigned CellY() const { return m_cellW ? m_cellY : 0; }
+  unsigned CellW() const { return m_cellW ? m_cellW : m_totalXPixels; }
+  unsigned CellH() const { return m_cellW ? m_cellH : m_totalYPixels; }
   GLuint m_aaTarget = 0;
 
   GLSLShader  m_quadShader;
@@ -187,6 +201,7 @@ private:
   bool VkInit();
   void VkShutdown();
   static void VkScene(void *commandBuffer, int phase, int slot, void *user);
+  static void VkScenes(void *commandBuffer, int phase, int slot, void *user);   // (DrawFrames())
   void VkPrepare(void *commandBuffer, int slot);
   void VkDraw(void *commandBuffer, int slot);
 #endif

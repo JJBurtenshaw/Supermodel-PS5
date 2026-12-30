@@ -24,6 +24,7 @@
 
 class IRender2D;
 class IRender3D;
+class CModel3Split;
 namespace Util { namespace Config { class Node; } }
 
 namespace PS5VkModel3
@@ -32,6 +33,9 @@ namespace PS5VkModel3
   // 3D renderer draws through the 2D one, which composites the frame.
   IRender2D *CreateRender2D(const Util::Config::Node &config);
   IRender3D *CreateRender3D(const Util::Config::Node &config, const std::string &gameName, IRender2D *render2D);
+  // The renderers of linked cabinets on a split screen (LinkedModel3), one pair
+  // each, in place of the two above. stretch: each picture to its cell.
+  CModel3Split *CreateSplit(const Util::Config::Node &config, const std::string &gameName, unsigned players, bool stretch);
   // Called when the renderers are deleted (the next game, or Model 3 no more).
   void RenderersGone();
 

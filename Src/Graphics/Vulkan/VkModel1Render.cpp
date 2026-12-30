@@ -993,8 +993,8 @@ void CModel1Render::VkDraw(void *commandBuffer, int s)
 
   // DrawFrame()'s layout: the 4:3 area, and with wide screen the whole width for the 3D
   const bool wide = m_wideScreen;
-  const int wideX = wide ? 0 : int(m_xOffset);
-  const int wideW = wide ? int(m_totalXPixels) : int(m_xPixels);
+  const int wideX = wide ? int(CellX()) : int(m_xOffset);
+  const int wideW = wide ? int(CellW()) : int(m_xPixels);
   m_xMap[0] = 2.0f * float(m_xPixels) / (float(SCREEN_WIDTH) * float(wideW));
   m_xMap[1] = 2.0f * float(int(m_xOffset) - wideX) / float(wideW) - 1.0f;
   auto viewport43 = [&]() { viewport(int(m_xOffset), int(m_yOffset), int(m_xPixels), int(m_yPixels)); };
@@ -1139,6 +1139,30 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
   PS5VkVideo::SubmitScene(VkScene, this);
 }
 
+// Several machines' frames as one scene: every one's data prepared, then every
+// one drawn in its cell
+static std::vector<CModel1Render *> s_sceneRenderers;
+
+void CModel1Render::VkScenes(void *commandBuffer, int phase, int slot, void *)
+{
+  for (CModel1Render *renderer : s_sceneRenderers)
+    VkScene(commandBuffer, phase, slot, renderer);
+}
+
+void CModel1Render::DrawFrames(const std::vector<CModel1Render *> &renderers, const std::vector<const VideoFrame *> &frames)
+{
+  s_sceneRenderers.clear();
+  for (size_t i = 0; i < renderers.size() && i < frames.size(); i++)
+  {
+    if (!frames[i]->valid || frames[i]->software)
+      continue;   // (the linked machines are drawn by the GPU only)
+    renderers[i]->DrawFrame(*frames[i]);
+    s_sceneRenderers.push_back(renderers[i]);
+  }
+  if (!s_sceneRenderers.empty())
+    PS5VkVideo::SubmitScene(VkScenes, nullptr);
+}
+
 void CModel1Render::BeginFrame(void) {}
 void CModel1Render::PreRenderFrame(void) {}
 void CModel1Render::RenderFrameBottom(void) {}
@@ -1147,5 +1171,6 @@ void CModel1Render::EndFrame(void) {}
 
 CModel1Render::~CModel1Render()
 {
+  s_sceneRenderers.erase(std::remove(s_sceneRenderers.begin(), s_sceneRenderers.end(), this), s_sceneRenderers.end());
   VkShutdown();
 }

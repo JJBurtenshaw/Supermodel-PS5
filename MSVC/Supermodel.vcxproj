@@ -282,6 +282,7 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="..\Src\CPU\PowerPC\ppc.cpp" />
+    <ClCompile Include="..\Src\CPU\PowerPC\PPCCores.cpp" />
     <ClCompile Include="..\Src\CPU\PowerPC\ppc603.c">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
@@ -400,6 +401,10 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClCompile Include="..\Src\CPU\MB86235\MB86235.cpp" />
     <ClCompile Include="..\Src\CPU\MB86235\MB86235Disasm.cpp" />
     <ClCompile Include="..\Src\Model2\Model2Comm.cpp" />
+    <ClCompile Include="..\Src\Model2\LinkedModel2.cpp" />
+    <ClCompile Include="..\Src\Model3\LinkedModel3.cpp" />
+    <ClCompile Include="..\Src\Graphics\SplitRender.cpp" />
+    <ClCompile Include="..\Src\Graphics\GLModel3Split.cpp" />
     <ClCompile Include="..\Src\Model2\Model2DriveBoard.cpp" />
     <ClCompile Include="..\Src\Model2\Sega315_5838.cpp" />
     <ClCompile Include="..\Src\Model2\Model2Video.cpp" />
@@ -503,6 +508,7 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClInclude Include="..\Src\CPU\Bus.h" />
     <ClInclude Include="..\Src\CPU\IRQController.h" />
     <ClInclude Include="..\Src\CPU\PowerPC\ppc.h" />
+    <ClInclude Include="..\Src\CPU\PowerPC\PPCCore.h" />
     <ClInclude Include="..\Src\CPU\PowerPC\PPCDisasm.h" />
     <ClInclude Include="..\Src\CPU\PowerPC\ppc_ops.h" />
     <ClInclude Include="..\Src\CPU\Z80\Z80.h" />
@@ -605,6 +611,8 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClInclude Include="..\Src\CPU\MB86233\MB86233Disasm.h" />
     <ClInclude Include="..\Src\Sound\MultiPCM.h" />
     <ClInclude Include="..\Src\Graphics\Model1Render.h" />
+    <ClInclude Include="..\Src\Graphics\SplitRender.h" />
+    <ClInclude Include="..\Src\Graphics\Model3Split.h" />
     <ClInclude Include="..\Src\Graphics\System32Render.h" />
     <ClInclude Include="..\Src\Pkgs\ymfm\ymfm.h" />
     <ClInclude Include="..\Src\Pkgs\ymfm\ymfm_fm.h" />
@@ -619,6 +627,8 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClInclude Include="..\Src\CPU\MB86235\MB86235.h" />
     <ClInclude Include="..\Src\CPU\MB86235\MB86235Disasm.h" />
     <ClInclude Include="..\Src\Model2\Model2Comm.h" />
+    <ClInclude Include="..\Src\Model2\LinkedModel2.h" />
+    <ClInclude Include="..\Src\Model3\LinkedModel3.h" />
     <ClInclude Include="..\Src\Model2\Model2DriveBoard.h" />
     <ClInclude Include="..\Src\Model2\Sega315_5838.h" />
     <ClInclude Include="..\Src\Model2\Model2Video.h" />

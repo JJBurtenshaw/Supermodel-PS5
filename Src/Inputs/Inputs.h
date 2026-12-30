@@ -50,6 +50,9 @@ private:
   // Vector of all created inputs
   std::vector<std::shared_ptr<CInput>> m_inputs;
 
+  // Player 1's mappings at the last FollowPlayer1(), in the order of m_inputs
+  std::vector<std::string> m_followed;
+
   /*
    * Adds a switch input (eg button) to this collection.
    */ 
@@ -311,6 +314,18 @@ public:
    * Prints to stdout the current input mapping assignments for the given game, or all inputs if game is NULL.
    */
   void PrintInputs(const Game *game);
+
+  /*
+   * For linked cabinets on a split screen: makes these the controls of player number `player`, by mapping the game's inputs as player 1's (first)
+   * are, on that player's controller (JOY1 becomes JOY2 and so on). What isn't on player 1's controller (keys, the mouse) is left out. Nothing is
+   * done while player 1's mappings stay as they were at the last call.
+   */
+  void FollowPlayer1(CInputs &first, const Game &game, unsigned player);
+
+  /*
+   * Polls the given game's inputs only, not the input system, which another CInputs has polled.
+   */
+  void PollGameInputs(const Game &game);
 
   /*
    * Polls (updates) the inputs for the given game, or all inputs if game is NULL, updating their values from their respective input sources.

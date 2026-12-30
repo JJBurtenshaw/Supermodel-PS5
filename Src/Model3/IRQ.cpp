@@ -27,14 +27,13 @@
  * To-Do List:
  * -----------
  * - When a proper OO CPU core is added, the CPU object should be hooked to the
- *   IRQ controller to assert/deassert the PowerPC IRQ line. Right now, we just
- *   call the PPC core directly, which should not happen in proper OO code.
+ *   IRQ controller to assert/deassert the PowerPC IRQ line. Right now, we call
+ *   the machine's PPC core through its function table (PPCCore).
  */
 
 #include "IRQ.h"
 
 #include "Supermodel.h"
-#include "CPU/PowerPC/ppc.h"
 
 
 /******************************************************************************
@@ -69,16 +68,16 @@ void CIRQ::Assert(uint16_t irqBits)
 {
 	irqState |= irqBits;
 	if ((irqState&irqEnable))	// low 8 bits are maskable interrupts
-		ppc_set_irq_line(1);
+		m_ppc->set_irq_line(1);
 	if ((irqState&(~0xFF)))		// any non-maskable interrupts pending?
-		ppc_set_irq_line(1);
+		m_ppc->set_irq_line(1);
 }
 
 void CIRQ::Deassert(uint16_t irqBits)
 {
 	irqState &= ~irqBits;
 	if (!(irqState & irqEnable) && !(irqState & (~0xFF)))
-		ppc_set_irq_line(0);	// if no pending IRQs, deassert CPU IRQ line
+		m_ppc->set_irq_line(0);	// if no pending IRQs, deassert CPU IRQ line
 }
 
 void CIRQ::WriteIRQEnable(UINT8 data)
@@ -90,7 +89,7 @@ void CIRQ::WriteIRQEnable(UINT8 data)
 	// line at once. Sega Rally 2 relies on this: the sound IRQ (the USART's TxRDY)
 	// is pending whenever the USART can take a byte, and the game unmasks it at
 	// 78670 when it has a sound command to send.
-	ppc_set_irq_line(((irqState & irqEnable) || (irqState & ~0xFF)) ? 1 : 0);
+	m_ppc->set_irq_line(((irqState & irqEnable) || (irqState & ~0xFF)) ? 1 : 0);
 }
 
 UINT8 CIRQ::ReadIRQEnable(void) const
@@ -114,12 +113,13 @@ void CIRQ::Reset(void)
  Configuration, Initialization, and Shutdown
 ******************************************************************************/
 
-void CIRQ::Init(void)
+void CIRQ::Init(const PPCCore &ppc)
 {
-	// this function really only exists for consistency with other device classes
+	m_ppc = &ppc;
 }
 
 CIRQ::CIRQ(void) :
+	m_ppc(&PPCCore::Get(0)),
 	irqEnable(0),
 	irqState(0)
 {	

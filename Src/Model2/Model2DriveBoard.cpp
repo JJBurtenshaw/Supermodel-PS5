@@ -29,8 +29,12 @@
 
 #include "Supermodel.h"
 #include "Inputs/Inputs.h"
+#ifdef SUPERMODEL_PS5_VULKAN
+#include "OSD/PS5/PS5Wheel.h"
+#endif
 
 #include <algorithm>
+#include <cstring>
 
 CModel2DriveBoard::CModel2DriveBoard(const Util::Config::Node &config)
   : CDriveBoard(config)
@@ -79,6 +83,7 @@ void CModel2DriveBoard::LoadState(CBlockFile *SaveState)
   SaveState->Read(m_adcBit);
   SaveState->Read(m_display, sizeof(m_display));
   SaveState->Read(m_timerCycles);
+  m_calibrating = false;
   m_lastForce = 0;
   if (!IsDisabled())
     StopForce();
@@ -92,6 +97,10 @@ void CModel2DriveBoard::Reset(void)
   m_adcBit = 0;
   m_display[0] = m_display[1] = 0xFF;
   m_timerCycles = TIMER_CYCLES;
+  m_calibrating = true;
+  m_turnedRight = false;
+  m_calibrationFrames = 0;
+  m_wheel = 128.0f;
   m_lastForce = 0;
   if (!m_config["ForceFeedback"].ValueAsDefault<bool>(false))
     Disable();
@@ -142,8 +151,39 @@ void CModel2DriveBoard::RunFrame(void)
       samples++;
     }
   }
-  if (samples)
-    SendForce((INT8) std::clamp(force * 127 / (0x3F * samples), -127, 127));
+  if (!samples)
+    return;
+  force = std::clamp(force * 127 / (0x3F * samples), -127, 127);
+  if (WheelMoves())
+    SendForce((INT8) force);
+  else if (m_calibrating)
+    MoveCalibrationWheel(force);
+  else
+    SendForce(m_daytonaCommands && (m_dataSent & 0xF0) == 0x30 ? 0 : (INT8) force);
+}
+
+bool CModel2DriveBoard::WheelMoves(void) const
+{
+#ifdef SUPERMODEL_PS5_VULKAN
+  // Only the G29, which is controller 1
+  PS5Wheel::State wheel;
+  return m_inputs && m_inputs->steering && std::strstr(m_inputs->steering->GetMapping(), "JOY1_") && PS5Wheel::Get(&wheel);
+#else
+  return true;                      // (not known: the board finds out)
+#endif
+}
+
+// The calibration turns the wheel left, then right, and is over when the motor
+// stops after that; from then on the board sees the player's steering
+void CModel2DriveBoard::MoveCalibrationWheel(int force)
+{
+  m_wheel = std::clamp(m_wheel + float(force) * 0.5f, 0.0f, 255.0f);
+  if (force > 0)
+    m_turnedRight = true;
+  else if (force == 0 && m_turnedRight)
+    m_calibrating = false;
+  if (++m_calibrationFrames > 1200)   // (it takes about 7 seconds)
+    m_calibrating = false;
 }
 
 UINT8 CModel2DriveBoard::Read8(UINT32 addr)
@@ -195,6 +235,8 @@ void CModel2DriveBoard::IOWrite8(UINT32 portNum, UINT8 data)
   case 0x80: case 0x81: case 0x82: case 0x83:
     // ADC channel select: channel 0 is the wheel
     m_adcValue = (portNum == 0x80 && m_inputs && m_inputs->steering) ? (UINT8) m_inputs->steering->value : 0x80;
+    if (portNum == 0x80 && m_calibrating && !WheelMoves())
+      m_adcValue = (UINT8) m_wheel;
     m_adcBit = 8;
     break;
   default:                          // 00: watchdog; the I/O chips' set-up
