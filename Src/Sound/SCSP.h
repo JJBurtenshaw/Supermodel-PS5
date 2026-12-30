@@ -90,4 +90,4 @@ void SCSP_SetBuffers(float *leftBufferPtr, float *rightBufferPtr, float* leftRea
 void SCSP_Deinit(void);
 
 
-#endif	// INCLUDED_SCSP_H
+#endif	// INCLUDED_SCSP_H
