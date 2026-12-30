@@ -3074,7 +3074,12 @@ Util::Config::Node DefaultConfig()
   config.Set("NvramDrink", true, "Core");        // PS5: Virtua Fighter 2 and 3's DRINK set OK in NVRAM
   config.Set("NvramNude", true, "Core");         // PS5: Virtua Fighter 3's NUDE set OK in NVRAM
   config.Set("HideNotWorking", true, "Core");
-  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 0,1,2,3,4 });   // linked cabinets on a split screen (CLinkedModel2, CLinkedModel3); 0: one per controller
+  // Linked cabinets on a split screen (CLinkedModel2, CLinkedModel3); 0 (Auto): one per controller
+#ifdef SUPERMODEL_PS5_MENU
+  config.Set("LinkedPlayers", int(0), "Core", 0, 0, { 0,1,2,3,4 });
+#else
+  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 0,1,2,3,4 });
+#endif
   config.Set("InvertStickY", false, "Core");   // PS5: the flight games' stick up/down turned over (ApplyButtons)
   config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)
   config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
@@ -4453,7 +4458,9 @@ int main(int argc, char **argv)
   // controller switched on as the game starts
   int players;   // not initialised here: the gotos to Exit cross it
   players = s_runtime_config["LinkedPlayers"].ValueAs<int>();
-  if (players == 0)
+  if (players == 0 && s_runtime_config["Network"].ValueAs<bool>())
+    players = 1;   // linked to other computers instead
+  else if (players == 0)
   {
     players = connectedPads == ANY_JOYSTICK ? 1 : std::clamp(connectedPads, 1, 4);
     printf("Split screen: %d controller(s) connected, %d player(s)\n", connectedPads == ANY_JOYSTICK ? 1 : connectedPads, players);

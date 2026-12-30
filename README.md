@@ -49,7 +49,7 @@ supported games, configuration, network play and its community), see
   too. Force feedback uses the controller's motors, and R1/L1 shift 4-speed gearboxes in sequence. Twin-stick games
   such as Virtual-On have stick macros, and up to 4 players are supported.
 - **Linked cabinets on a split screen**: 19 games for 2 to 4 players, one controller each, on as many linked
-  machines (Settings > Controls > Split screen; Auto: as many players as controllers connected when the game
+  machines (Settings > Controls > Split screen; Auto, the default: as many players as controllers connected when the game
   starts). Model 2: Daytona USA, Sega Rally Championship, Manx TT Superbike, Motor
   Raid, Indy 500, Sega Touring Car Championship, Over Rev, Super GT 24h and Virtual-On (two duels with 3 or 4). Model 3:
   Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Dirt Devils, Harley-Davidson, Ski Champ, Spikeout, Spikeout Final
