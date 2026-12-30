@@ -44,6 +44,13 @@ namespace PS5Gyro
   void Rumble(int pad, float large, float small);
   void FlushRumble(bool stop);
 
+  // The adaptive triggers of every player's controller (Settings > Controls >
+  // Trigger effects, as StubStation-PS5's), called each frame on the main
+  // thread: 0 off, 1 automatic (a brake and a gas pedal in the driving games,
+  // a gun's trigger in the light gun games, by gameInputs), then one feel for
+  // every game: 2 click, 3 light click, 4 firm, 5 buzz.
+  void Triggers(int feel, uint32_t gameInputs);
+
   // Who plays with which controller, looked up as a game starts. SDL has a
   // game controller for each signed-in user, in the order they are signed in,
   // whether or not it is switched on. connectedFirst: the ones switched on
