@@ -125,8 +125,10 @@ extern void PS5Crumb(const char *msg);
 #include "Graphics/Pro1000Render2D.h"
 #include "Model1/Model1.h"
 #include "Model2/Model2.h"
+#include "Model2/LinkedModel2.h"
 #include "System32/System32.h"
 #include "Graphics/Model1Render.h"
+#include "Graphics/SplitRender.h"
 #include "Graphics/System32Render.h"
 #include "Graphics/IRender2D.h"
 #include "OSD/Audio.h"
@@ -914,7 +916,7 @@ static void SaveNVRAM(IEmulator *Emu, bool quiet = false)
 {
   CBlockFile  NVRAM;
 
-  std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->GetGame().name << ".nv";
+  std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->NVRAMName() << ".nv";
   if (Result::OKAY != NVRAM.Create(file_path, "Supermodel NVRAM State", "Supermodel Version " + SupermodelVersion()))
   {
     ErrorLog("Unable to save NVRAM to '%s'. Make sure directory exists!", file_path.c_str());
@@ -963,7 +965,7 @@ static void AutosaveNVRAM(IEmulator *Emu)
     return;                     // unchanged
   s_nvramImage = image;
 
-  std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->GetGame().name << ".nv";
+  std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->NVRAMName() << ".nv";
   s_nvramWriting = true;
   std::thread([file_path, image = s_nvramImage]()
   {
@@ -983,10 +985,17 @@ static void LoadNVRAM(IEmulator *Emu)
   CBlockFile  NVRAM;
 
   // Generate file path
-  std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->GetGame().name << ".nv";
+  std::string file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->NVRAMName() << ".nv";
 
   // Open and check to make sure format is correct
-  if (Result::OKAY != NVRAM.Load(file_path))
+  bool loaded = Result::OKAY == NVRAM.Load(file_path);
+  if (!loaded && Emu->NVRAMName() != Emu->GetGame().name)
+  {
+    // Linked cabinets with no file of their own yet start from the single machine's
+    file_path = Util::Format() << FileSystemPath::GetPath(FileSystemPath::NVRAM) << Emu->GetGame().name << ".nv";
+    loaded = Result::OKAY == NVRAM.Load(file_path);
+  }
+  if (!loaded)
   {
     //ErrorLog("Unable to restore NVRAM from '%s'.", filePath);
     return;
@@ -1519,9 +1528,18 @@ static void SuperSleepUntil(const uint64_t target)
  Main Program Loop
 ******************************************************************************/
 
+// Whether the viewable area keeps the arcade's 4:3. On a split screen it is
+// the whole display, and each machine's picture keeps it in its own part.
+static bool KeepAspectRatio(IEmulator *Emu)
+{
+  return !s_runtime_config["Stretch"].ValueAs<bool>() && !dynamic_cast<CLinkedModel2 *>(Emu);
+}
+
 // Creates the 2D layer renderer that the emulator needs
 static IRender2D *CreateRender2D(IEmulator *Emu)
 {
+  if (CLinkedModel2 *linked = dynamic_cast<CLinkedModel2 *>(Emu))
+    return new CSplitRender(linked->Players(), s_runtime_config["Stretch"].ValueAs<bool>());
 #ifdef SUPERMODEL_PS5_VULKAN
   // Model 1, Model 2 and System 32, drawn on the CPU
   // (Graphics/Vulkan/VkSoftwareRenderers.cpp); Model 3 and the Pro-1000
@@ -1675,9 +1693,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 
   SetFullScreenRefreshRate();
 
-  bool stretch = s_runtime_config["Stretch"].ValueAs<bool>();
   bool fullscreen = s_runtime_config["FullScreen"].ValueAs<bool>();
-  if (Result::OKAY != ResizeGLScreen(&xOffset, &yOffset ,&xRes, &yRes, &totalXRes, &totalYRes, !stretch, fullscreen))
+  if (Result::OKAY != ResizeGLScreen(&xOffset, &yOffset ,&xRes, &yRes, &totalXRes, &totalYRes, KeepAspectRatio(Emu), fullscreen))
     return 1;
 
   // Info log GL information
@@ -1752,7 +1769,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
     superAA = new SuperAA(aaValue, CRTcolors);
     totalXRes = xRes = s_runtime_config["XResolution"].ValueAs<unsigned>();
     totalYRes = yRes = s_runtime_config["YResolution"].ValueAs<unsigned>();
-    if (Result::OKAY != ResizeGLScreen(&xOffset, &yOffset, &xRes, &yRes, &totalXRes, &totalYRes, !s_runtime_config["Stretch"].ValueAs<bool>(), s_runtime_config["FullScreen"].ValueAs<bool>()))
+    if (Result::OKAY != ResizeGLScreen(&xOffset, &yOffset, &xRes, &yRes, &totalXRes, &totalYRes, KeepAspectRatio(Emu), s_runtime_config["FullScreen"].ValueAs<bool>()))
       return false;
     superAA->Init(totalXRes, totalYRes);
     Render2D = CreateRender2D(Emu);
@@ -1963,7 +1980,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       if (pad)
       {
         coinFrames = 8;
-        coinPlayer = pad <= PS5GameButtons::Players(game.name, game.parent) ? pad - 1 : 0;
+        const CLinkedModel2 *linked = dynamic_cast<CLinkedModel2 *>(Emu);
+        coinPlayer = pad <= (linked ? int(linked->Players()) : PS5GameButtons::Players(game.name, game.parent)) ? pad - 1 : 0;
       }
       // the G29's Enter (the red dial pressed), once let go: player 1's coin
       static bool s_enterWas = false;
@@ -2265,7 +2283,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
 
         totalXRes = xRes = unsigned(w);
         totalYRes = yRes = unsigned(h);
-        if (Result::OKAY != SetGLGeometry(&xOffset, &yOffset, &xRes, &yRes, &totalXRes, &totalYRes, !s_runtime_config["Stretch"].ValueAs<bool>()))
+        if (Result::OKAY != SetGLGeometry(&xOffset, &yOffset, &xRes, &yRes, &totalXRes, &totalYRes, KeepAspectRatio(Emu)))
           goto QuitError;
 
         superAA->Init(totalXRes, totalYRes);
@@ -2433,9 +2451,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       // Resize screen
       totalXRes = xRes = s_runtime_config["XResolution"].ValueAs<unsigned>();
       totalYRes = yRes = s_runtime_config["YResolution"].ValueAs<unsigned>();
-      bool stretchc = s_runtime_config["Stretch"].ValueAs<bool>();
       bool fullscreenc = s_runtime_config["FullScreen"].ValueAs<bool>();
-      if (Result::OKAY != ResizeGLScreen(&xOffset,&yOffset,&xRes,&yRes,&totalXRes,&totalYRes,!stretchc,fullscreenc))
+      if (Result::OKAY != ResizeGLScreen(&xOffset,&yOffset,&xRes,&yRes,&totalXRes,&totalYRes,KeepAspectRatio(Emu),fullscreenc))
         goto QuitError;
 
       // Recreate renderers and attach to the emulator
@@ -2649,9 +2666,11 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       }
       // Model 2: where its frame went (microseconds), summed like the above
       static uint64_t s_m2[10];
-      if (CModel2 *M2 = dynamic_cast<CModel2 *>(Emu))
+      CModel2 *M2 = dynamic_cast<CModel2 *>(Emu);
+      CLinkedModel2 *L2 = dynamic_cast<CLinkedModel2 *>(Emu);   // (its i960: all the machines' boards, side by side)
+      if (M2 || L2)
       {
-        const CModel2::Timings &m = M2->GetTimings();
+        const CModel2::Timings &m = M2 ? M2->GetTimings() : L2->GetTimings();
         const uint64_t v[10] = { m.i960, m.copro, m.tiles, m.geo, m.build, m.sound, m.render, m.frame, m.i960Runs, m.coproRuns };
         for (int i = 0; i < 10; i++)
           s_m2[i] += v[i];
@@ -2698,7 +2717,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         printf("[ps5-worst] frame=%.1f run=%.1f | m3 ppc=%.1f render=%.1f snd=%.1f | 2d-pre=%.1f 2d-bottom=%.1f 3d-render=%.1f 2d-top=%.1f aa=%.1f ms\n",
                double(s_worst) * ms, double(s_worstRun) * ms, double(s_worstTimings.ppcTicks), double(s_worstTimings.renderTicks), double(s_worstTimings.sndTicks),
                s_worstSections[2] / 1000.0, s_worstSections[3] / 1000.0, s_worstSections[4] / 1000.0, s_worstSections[5] / 1000.0, s_worstSections[8] / 1000.0);
-        if (g_ps5PerfLog && dynamic_cast<CModel2 *>(Emu))
+        if (g_ps5PerfLog && (M2 || L2))
           printf("[ps5-m2] ms/frame: i960=%.2f copro=%.2f tiles=%.2f geo=%.2f build=%.2f sound=%.2f render=%.2f frame=%.2f | runs/frame i960=%.0f copro=%.0f\n",
                  s_m2[0] / n / 1000.0, s_m2[1] / n / 1000.0, s_m2[2] / n / 1000.0, s_m2[3] / n / 1000.0, s_m2[4] / n / 1000.0,
                  s_m2[5] / n / 1000.0, s_m2[6] / n / 1000.0, s_m2[7] / n / 1000.0, s_m2[8] / n, s_m2[9] / n);
@@ -3020,6 +3039,7 @@ Util::Config::Node DefaultConfig()
   config.Set("NvramDrink", true, "Core");        // PS5: Virtua Fighter 2 and 3's DRINK set OK in NVRAM
   config.Set("NvramNude", true, "Core");         // PS5: Virtua Fighter 3's NUDE set OK in NVRAM
   config.Set("HideNotWorking", true, "Core");
+  config.Set("LinkedPlayers", int(1), "Core", 0, 0, { 1,2,3,4 });   // Daytona USA: linked cabinets on a split screen (CLinkedModel2)
   config.Set("InvertStickY", false, "Core");   // PS5: the flight games' stick up/down turned over (ApplyButtons)
   config.Set("PerfLog", false, "Core");   // PS5: timings every 2 s, presents, button presses in the console (for testing)
   config.Set("GameHelpTime", int(5), "Core", 0, 0, { 0,3,5,10,15 });   // PS5: seconds of the buttons' help as a game starts (0: off)   // PS5: the shelf leaves off the games that don't play yet (StationHost's NOT_WORKING)
@@ -3464,6 +3484,8 @@ static void Help(void)
   puts("  -wide-bg                When wide-screen mode is enabled, also expand the 2D");
   puts("                          background layer to screen width");
   puts("  -stretch                Fit viewport to resolution, ignoring aspect ratio");
+  puts("  -linked-players=<n>     Linked cabinets on a split screen, 2 to 4 (Daytona USA");
+  puts("                          Revision A only) [Default: 1, off]");
   puts("  -upscalemode=<n>        2D layer upscaling filter mode (range 0-3)");
   puts("  -crtcolors=<n>          CRT color emulation (range 0-5)");
   puts("  -transparency=<n>       Model 1/2 translucent polygons: 0=original (1x1 pixel");
@@ -3590,6 +3612,7 @@ static ParsedCommandLine ParseCommandLine(int argc, char **argv)
     { "-port-in",               "PortIn"                  },
     { "-port-out",              "PortOut"                 },
     { "-address-out",           "AddressOut"              },
+    { "-linked-players",        "LinkedPlayers"           },
     { "-log-output",            "LogOutput"               },
     { "-log-level",             "LogLevel"                }
   };
@@ -4394,7 +4417,13 @@ int main(int argc, char **argv)
   else if (game.platform == Game::PLATFORM_MODEL1)
     Emu = new CModel1(s_runtime_config, Inputs, Outputs, netServer);
   else if (game.platform == Game::PLATFORM_MODEL2)
-    Emu = new CModel2(s_runtime_config, Inputs, Outputs, netServer);
+  {
+    const int players = s_runtime_config["LinkedPlayers"].ValueAs<int>();
+    if (players > 1 && CLinkedModel2::Supports(game))
+      Emu = new CLinkedModel2(s_runtime_config, Inputs, Outputs, unsigned(players));
+    else
+      Emu = new CModel2(s_runtime_config, Inputs, Outputs, netServer);
+  }
   else if (game.platform == Game::PLATFORM_SYSTEM32)
     Emu = new CSystem32(s_runtime_config, Inputs, Outputs, netServer);
   else

@@ -35,6 +35,7 @@
 #include "Game.h"
 #include <cstdarg>
 #include <vector>
+#include <sstream>
 #include <string>
 #include <iostream>
 using namespace std;
@@ -821,6 +822,60 @@ bool CInputs::Poll(const Game *game, unsigned dispX, unsigned dispY, unsigned di
 			(*it)->Poll();
 	}
 	return true;
+}
+
+// A mapping of player 1's on another controller: of the alternatives (between
+// commas), those on controller 1 only
+static std::string MappingForPlayer(const std::string &mapping, unsigned player)
+{
+	const std::string joy = "JOY" + std::to_string(player) + "_";
+	std::string result;
+	std::stringstream alternatives(mapping);
+	for (std::string alternative; std::getline(alternatives, alternative, ','); )
+	{
+		std::string mapped;
+		std::stringstream parts(alternative);
+		bool all = !alternative.empty();
+		for (std::string part; all && std::getline(parts, part, '+'); )
+		{
+			const size_t start = part.find_first_not_of(" !");
+			all = start != std::string::npos && stricmp(part.substr(start, 5).c_str(), "JOY1_") == 0;
+			if (all)
+				mapped += (mapped.empty() ? "" : "+") + part.replace(start, 5, joy);
+		}
+		if (all && !mapped.empty())
+			result += (result.empty() ? "" : ",") + mapped;
+	}
+	return result.empty() ? "NONE" : result;
+}
+
+void CInputs::FollowPlayer1(CInputs &first, const Game &game, unsigned player)
+{
+	if (m_followed.empty())
+	{
+		for (auto &input : m_inputs)
+		{
+			input->ClearMapping();
+			input->Initialize(m_system);
+		}
+		m_followed.resize(m_inputs.size());
+	}
+	// (both were made by the same constructor: the same inputs in the same order)
+	for (size_t i = 0; i < m_inputs.size(); i++)
+	{
+		const char *mapping = first.m_inputs[i]->GetMapping();
+		if (!m_inputs[i]->IsConfigurable() || m_inputs[i]->IsUIInput() || !(m_inputs[i]->gameFlags & game.inputs) || m_followed[i] == mapping)
+			continue;
+		m_followed[i] = mapping;
+		m_inputs[i]->SetMapping(MappingForPlayer(mapping, player).c_str());
+	}
+}
+
+void CInputs::PollGameInputs(const Game &game)
+{
+	for (auto &input : m_inputs)
+		if (!input->IsUIInput() && (input->gameFlags & game.inputs))
+			input->Poll();
 }
 
 void CInputs::DumpState(const Game *game)

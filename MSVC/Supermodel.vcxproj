@@ -400,6 +400,8 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClCompile Include="..\Src\CPU\MB86235\MB86235.cpp" />
     <ClCompile Include="..\Src\CPU\MB86235\MB86235Disasm.cpp" />
     <ClCompile Include="..\Src\Model2\Model2Comm.cpp" />
+    <ClCompile Include="..\Src\Model2\LinkedModel2.cpp" />
+    <ClCompile Include="..\Src\Graphics\SplitRender.cpp" />
     <ClCompile Include="..\Src\Model2\Model2DriveBoard.cpp" />
     <ClCompile Include="..\Src\Model2\Sega315_5838.cpp" />
     <ClCompile Include="..\Src\Model2\Model2Video.cpp" />
@@ -605,6 +607,7 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClInclude Include="..\Src\CPU\MB86233\MB86233Disasm.h" />
     <ClInclude Include="..\Src\Sound\MultiPCM.h" />
     <ClInclude Include="..\Src\Graphics\Model1Render.h" />
+    <ClInclude Include="..\Src\Graphics\SplitRender.h" />
     <ClInclude Include="..\Src\Graphics\System32Render.h" />
     <ClInclude Include="..\Src\Pkgs\ymfm\ymfm.h" />
     <ClInclude Include="..\Src\Pkgs\ymfm\ymfm_fm.h" />
@@ -619,6 +622,7 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClInclude Include="..\Src\CPU\MB86235\MB86235.h" />
     <ClInclude Include="..\Src\CPU\MB86235\MB86235Disasm.h" />
     <ClInclude Include="..\Src\Model2\Model2Comm.h" />
+    <ClInclude Include="..\Src\Model2\LinkedModel2.h" />
     <ClInclude Include="..\Src\Model2\Model2DriveBoard.h" />
     <ClInclude Include="..\Src\Model2\Sega315_5838.h" />
     <ClInclude Include="..\Src\Model2\Model2Video.h" />

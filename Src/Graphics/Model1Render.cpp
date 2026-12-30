@@ -1421,18 +1421,24 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
   glDisable(GL_BLEND);
   glDepthMask(GL_FALSE);
   glViewport(0, 0, m_totalXPixels, m_totalYPixels);
+  if (m_cellW)   // (the other cells may be drawn already)
+  {
+    glScissor(m_cellX, m_cellY, m_cellW, m_cellH);
+    glEnable(GL_SCISSOR_TEST);
+  }
   glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
   glStencilMask(0xff);
   glClearStencil(0);
   glClear(GL_COLOR_BUFFER_BIT | (m_frameFBO ? GL_STENCIL_BUFFER_BIT : 0));
+  glDisable(GL_SCISSOR_TEST);
 
   // The 4:3 area, and with wide screen the whole width: the 3D is drawn over
   // it (xMap maps native x there; the fragment shaders' native pixels still
   // come from the 4:3 area, beyond it x < 0 or > 495). The tilemap layers stay
   // 4:3, except the bottom one with WideBackground, stretched.
   const bool wide = m_wideScreen && !frame.software;
-  const int wideX = wide ? 0 : int(m_xOffset);
-  const int wideW = wide ? int(m_totalXPixels) : int(m_xPixels);
+  const int wideX = wide ? int(CellX()) : int(m_xOffset);
+  const int wideW = wide ? int(CellW()) : int(m_xPixels);
   m_xMap[0] = 2.0f * float(m_xPixels) / (float(SCREEN_WIDTH) * float(wideW));
   m_xMap[1] = 2.0f * float(int(m_xOffset) - wideX) / float(wideW) - 1.0f;
   auto viewport43 = [&]() { glViewport(m_xOffset, m_yOffset, m_xPixels, m_yPixels); };
@@ -1476,14 +1482,15 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
     glDisable(GL_SCISSOR_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_frameFBO);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_aaTarget);
-    glBlitFramebuffer(0, 0, m_totalXPixels, m_totalYPixels, 0, 0, m_totalXPixels, m_totalYPixels, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    const GLint x0 = CellX(), y0 = CellY(), x1 = x0 + CellW(), y1 = y0 + CellH();
+    glBlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, m_aaTarget);
   }
 
   if (!m_dumpFile.empty())
   {
     // the viewable area (with wide screen, the whole width)
-    const unsigned dumpX = wide ? 0 : m_xOffset, dumpW = wide ? m_totalXPixels : m_xPixels;
+    const unsigned dumpX = wideX, dumpW = wideW;
     std::shared_ptr<uint8_t> pixels(new uint8_t[size_t(dumpW) * m_yPixels * 4], std::default_delete<uint8_t[]>());
     glReadPixels(dumpX, m_yOffset, dumpW, m_yPixels, GL_RGBA, GL_UNSIGNED_BYTE, pixels.get());
     Util::WriteSurfaceToBMP<Util::RGBA8>(m_dumpFile, pixels.get(), dumpW, m_yPixels, true);
@@ -1501,6 +1508,19 @@ void CModel1Render::DrawFrame(const VideoFrame &frame)
 
   if (m_aaTarget)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void CModel1Render::DrawFrames(const std::vector<CModel1Render *> &renderers, const std::vector<const VideoFrame *> &frames)
+{
+  if (renderers.empty())
+    return;
+  // What no cell covers stays black
+  glBindFramebuffer(GL_FRAMEBUFFER, renderers[0]->m_aaTarget);
+  glDisable(GL_SCISSOR_TEST);
+  glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  for (size_t i = 0; i < renderers.size() && i < frames.size(); i++)
+    renderers[i]->DrawFrame(*frames[i]);
 }
 
 void CModel1Render::BeginFrame(void)

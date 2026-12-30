@@ -99,6 +99,8 @@ void CModel2Comm::Reset()
   m_linkTimer = 0;
   m_zfgDelay = 0;
   m_loopback.clear();
+  std::lock_guard<std::mutex> lock(m_arrivingMutex);
+  m_arriving.clear();
 }
 
 void CModel2Comm::WriteCN(uint8_t data)
