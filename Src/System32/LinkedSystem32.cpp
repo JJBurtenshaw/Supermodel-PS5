@@ -43,6 +43,7 @@ struct CLinkedSystem32::LinkRecord
   };
   const char *game;
   unsigned seats;                  // players on each machine
+  unsigned maxPlayers;
   const char *magic;               // what the record starts with
   uint32_t start;                  // the checksum (at 08, low byte first): LinkRecordCRC of dataSize bytes from 0A
   size_t dataSize;
@@ -56,12 +57,15 @@ const CLinkedSystem32::LinkRecord *CLinkedSystem32::FindLinkRecord(const std::st
   {
     // The program's checksum, which the game puts in at its second start, with
     // the factory settings; 1 master, 2 slave; network ID
-    { "f1lap", 1, "S32A", 0xdebdeb00, 52, 0x08, 0x3c, 
+    { "f1lap", 1, 4, "S32A", 0xdebdeb00, 52, 0x08, 0x3c, 
       { { 0x04, { 0x5e, 0x5e, 0x5e, 0x5e } }, { 0x05, { 0xda, 0xda, 0xda, 0xda } }, { 0x24, { 1, 2, 2, 2 } }, { 0x25, { 1, 2, 3, 4 } } } },
     // Network ID, 1 the master
-    { "radr", 1, "SEGA", 0, 55, 0x00, 0x40, { { 0x1d, { 1, 2, 3, 4 } } } },
+    { "radr", 1, 4, "SEGA", 0, 55, 0x00, 0x40, { { 0x1d, { 1, 2, 3, 4 } } } },
     // Network off; master; cabinet ID - 1
-    { "orunners", 2, "S32A", 0xdebdeb00, 59, 0x08, 0x3c, { { 0x20, { 0, 0 } }, { 0x21, { 1, 0 } }, { 0x22, { 0, 1 } } } },
+    { "orunners", 2, 4, "S32A", 0xdebdeb00, 59, 0x08, 0x3c, { { 0x20, { 0, 0 } }, { 0x21, { 1, 0 } }, { 0x22, { 0, 1 } } } },
+    // One machine only: the program still has its link's routines, but starts
+    // without calling them, whatever its EEPROM says
+    { "scross", 2, 2, "SEGA", 0, 0, 0, 0, {} },
   };
   for (const LinkRecord &r : records)
     if (game == r.game)
@@ -184,7 +188,7 @@ Result CLinkedSystem32::Init(const Game &game, const ROMSet &rom_set)
 }
 
 CLinkedSystem32::CLinkedSystem32(const Game &game, Util::Config::Node &config, CInputs *inputs, COutputs *outputs, unsigned players)
-  : CLinkedMachines("System 32", config, inputs, outputs, std::clamp(players, 2u, MAX_PLAYERS), FindLinkRecord(game.name)->seats),
+  : CLinkedMachines("System 32", config, inputs, outputs, std::clamp(players, 2u, FindLinkRecord(game.name)->maxPlayers), FindLinkRecord(game.name)->seats),
     m_record(FindLinkRecord(game.name))
 {
   if (m_record->seats == 2)

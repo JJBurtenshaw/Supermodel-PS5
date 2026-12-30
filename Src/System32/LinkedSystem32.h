@@ -25,7 +25,7 @@
  * on a split screen (LinkedMachines.h). For F1 Super Lap and Rad Rally, a
  * machine for each player, and the Multi 32's OutRunners and Stadium Cross,
  * whose machines have two screens and two players: 2 play on one machine, 3 or
- * 4 on two linked ones.
+ * 4 on two linked ones (OutRunners; Stadium Cross doesn't link).
  *
  * The machines' screens are mixed in software (System32SoftwareRender) and
  * put together in one image: two side by side, three or four in two rows.

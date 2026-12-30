@@ -3089,7 +3089,7 @@ Util::Config::Node DefaultConfig()
   config.Set("NvramDrink", true, "Core");        // PS5: Virtua Fighter 2 and 3's DRINK set OK in NVRAM
   config.Set("NvramNude", true, "Core");         // PS5: Virtua Fighter 3's NUDE set OK in NVRAM
   config.Set("HideNotWorking", true, "Core");
-  // Linked cabinets on a split screen (CLinkedModel2, CLinkedModel3); 0 (Auto): one per controller
+  // Linked cabinets on a split screen (CLinkedModel1 to 3, CLinkedSystem32); 0 (Auto): one per controller
 #ifdef SUPERMODEL_PS5_MENU
   config.Set("LinkedPlayers", int(0), "Core", 0, 0, { 0,1,2,3,4 });
 #else
@@ -3543,7 +3543,8 @@ static void Help(void)
   puts("                          one per connected controller (sets daytona,");
   puts("                          srallyc, manxtt, motoraid, indy500, stcc, overrev,");
   puts("                          sgt24h, von, daytona2, scud, srally2, lemans24,");
-  puts("                          dirtdvls, harley, skichamp, spikeout, spikeofe, von2)");
+  puts("                          dirtdvls, harley, skichamp, spikeout, spikeofe, von2,");
+  puts("                          vr, wingwar, f1lap, radr, orunners, scross)");
   puts("                          [Default: 1, off]");
   puts("  -upscalemode=<n>        2D layer upscaling filter mode (range 0-3)");
   puts("  -crtcolors=<n>          CRT color emulation (range 0-5)");
