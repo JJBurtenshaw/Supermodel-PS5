@@ -118,7 +118,7 @@ namespace
   constexpr int SOUND_IRQ_YM3438 = 0;
   constexpr int SOUND_IRQ_V60    = 1;
 
-  CSystem32 *s_boards[2] = {};    // for the Z80's static interrupt callback (two: the dual-board games)
+  CSystem32 *s_boards[4] = {};    // for the Z80's static interrupt callback (two: the dual-board games; four: linked cabinets)
 
   inline bool BIT(unsigned v, unsigned n) { return ((v >> n) & 1) != 0; }
 
@@ -1098,7 +1098,7 @@ void CSystem32::GenerateAudio(int numSamples)
   m_outCount += numSamples;
 }
 
-void CSystem32::MixAudio()
+void CSystem32::MixAudio(const std::vector<CSystem32 *> &others, float gain)
 {
   if (m_outRate != OUTPUT_RATE * FRAME_HZ / OutputRefreshHz(m_config))
     ResetAudio();   // RefreshRate changed
@@ -1118,9 +1118,19 @@ void CSystem32::MixAudio()
     }
   }
 
+  for (CSystem32 *other : others)
+  {
+    other->GenerateAudio(numSamples);
+    for (int k = 0; k < numSamples; k++)
+    {
+      m_outL[k] += other->m_outL[k];
+      m_outR[k] += other->m_outR[k];
+    }
+  }
+
   const bool emulateSound = m_config["EmulateSound"].ValueAsDefault<bool>(true);
   const float volume = float(std::clamp(m_config["SoundVolume"].ValueAsDefault<int>(100), 0, 200)) / 100.0f;
-  const float scale = emulateSound ? 32768.0f * volume : 0.0f;
+  const float scale = emulateSound ? 32768.0f * volume * gain : 0.0f;
   float peak[2] = {};
   for (int k = 0; k < numSamples; k++)
   {
@@ -1496,8 +1506,8 @@ void CSystem32::UpdateInputs()
   {
     service12 &= ~0x08;   // (coin 2 is on the second chip; start 2 on both)
     uint8_t service12B = 0;
-    service12B |= sw(m_inputs->coin[1]) ? 0x04 : 0;
-    service12B |= sw(m_inputs->start[1]) ? 0x10 : 0;
+    service12B |= sw(m_inputs2 ? m_inputs2->coin[0] : m_inputs->coin[1]) ? 0x04 : 0;
+    service12B |= sw(m_inputs2 ? m_inputs2->start[0] : m_inputs->start[1]) ? 0x10 : 0;
     p1 = p2 = 0;
     if (m_game.inputs & Game::INPUT_TWIN_JOYSTICKS)
     {
@@ -1573,6 +1583,35 @@ void CSystem32::UpdateInputs()
       m_analog[0] = uint8_t(std::min(0xFF, 0x100 - m_analog[0]));   // (about the centre)
       m_analog[2] = 0x80;
       m_analog[3] = 0;
+    }
+    if (m_inputs2)
+    {
+      // the second screen's player, on a controller of their own
+      const CInputs &in = *m_inputs2;
+      auto axis = [](const auto &input, uint8_t none) { return input ? uint8_t(input->value) : none; };
+      const uint8_t wheel = axis(in.steering, 0x80), accelerator = axis(in.accelerator, 0), brake = axis(in.brake, 0);
+      uint8_t a = 0, b = 0;
+      if (m_scross)
+      {
+        a |= sw(in.vr[0]) ? 0x01 : 0;
+        a |= sw(in.vr[1]) ? 0 : 0x02;
+        a |= brake >= 0x40 ? 0x04 : 0;
+        m_analog[2] = uint8_t(std::min(0xFF, 0x100 - wheel));
+        m_analog[3] = accelerator;
+      }
+      else
+      {
+        a |= sw(in.gearShiftUp) ? 0x01 : 0;
+        a |= sw(in.gearShiftDown) ? 0x02 : 0;
+        b |= sw(in.vr[0]) ? 0x01 : 0;
+        b |= sw(in.vr[1]) ? 0x02 : 0;
+        b |= sw(in.vr[2]) ? 0x04 : 0;
+        m_analog[3] = wheel;
+        m_analog[6] = accelerator;
+        m_analog[7] = brake;
+      }
+      m_inputPorts[1][0] = uint8_t(~a);
+      m_inputPorts[1][1] = uint8_t(~b);
     }
   }
   if (m_brawlers34)
@@ -1701,13 +1740,12 @@ void CSystem32::BuildVideoFrame()
       m_videoChip.DrawFrame(0, m_video.softwareImage, width, m_displayEnable[0] != 0, m_tilebankExternal);
     else
     {
-      static std::vector<uint32_t> image[2];
       for (int i = 0; i < 2; i++)
-        m_videoChip.DrawFrame(i, image[i], width, m_displayEnable[i] != 0, m_tilebankExternal);
+        m_videoChip.DrawFrame(i, m_screenImage[i], width, m_displayEnable[i] != 0, m_tilebankExternal);
       m_video.softwareImage.resize(size_t(width) * 2 * CSystem32Video::HEIGHT);
       for (int y = 0; y < CSystem32Video::HEIGHT; y++)
         for (int i = 0; i < 2; i++)
-          std::copy_n(&image[i][size_t(y) * width], width, &m_video.softwareImage[(size_t(y) * 2 + i) * width]);
+          std::copy_n(&m_screenImage[i][size_t(y) * width], width, &m_video.softwareImage[(size_t(y) * 2 + i) * width]);
     }
     m_video.softwareWidth = unsigned(width * screens);
     m_video.softwareHeight = CSystem32Video::HEIGHT;
@@ -1771,9 +1809,8 @@ void CSystem32::AddSubScreen()
     m_video.gpu[1] = sub.gpu[0];
 }
 
-void CSystem32::RunFrame(void)
+void CSystem32::RunBoardFrame()
 {
-  const uint64_t frameStart = NowUs();
   UpdateInputs();
   if (m_sub)
     m_sub->UpdateInputs();
@@ -1837,6 +1874,12 @@ void CSystem32::RunFrame(void)
     m_sub->m_frameNumber++;
     AddSubScreen();
   }
+}
+
+void CSystem32::RunFrame(void)
+{
+  const uint64_t frameStart = NowUs();
+  RunBoardFrame();
 
   // Debugging aid: "n:prefix" writes every n-th frame to prefix_<frame>.bmp
   if (const char *every = getenv("SUPERMODEL_SYSTEM32_DUMP_EVERY"))

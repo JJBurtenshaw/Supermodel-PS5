@@ -55,6 +55,7 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -89,6 +90,11 @@ public:
    */
   void Init(std::shared_ptr<CNetServer> server, const std::string &address, uint16_t port, bool frameSync);
 
+  // Linked cabinets in this program, as CModel2Comm's: the next machine of the
+  // ring, and, between video frames, what the previous one sent let in
+  void LinkTo(CModel1Comm *next) { m_next = next; }
+  void Deliver();
+
   CModel1Comm();
   ~CModel1Comm();
 
@@ -117,6 +123,12 @@ private:
 
   // Linked to itself: the frames sent, received at the next read
   std::deque<std::vector<uint8_t>> m_loopback;
+
+  // Linked to a machine in this program (LinkTo()): the frames sent to it wait
+  // in its m_arriving until Deliver() moves them to its m_loopback
+  CModel1Comm *m_next = nullptr;
+  std::mutex m_arrivingMutex;
+  std::deque<std::vector<uint8_t>> m_arriving;
 
   // Linked to other machines
   std::unique_ptr<CNetBoardLink> m_link;

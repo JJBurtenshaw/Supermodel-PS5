@@ -402,6 +402,8 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClCompile Include="..\Src\CPU\MB86235\MB86235Disasm.cpp" />
     <ClCompile Include="..\Src\Model2\Model2Comm.cpp" />
     <ClCompile Include="..\Src\Model2\LinkedModel2.cpp" />
+    <ClCompile Include="..\Src\Model1\LinkedModel1.cpp" />
+    <ClCompile Include="..\Src\System32\LinkedSystem32.cpp" />
     <ClCompile Include="..\Src\Model3\LinkedModel3.cpp" />
     <ClCompile Include="..\Src\Graphics\SplitRender.cpp" />
     <ClCompile Include="..\Src\Graphics\GLModel3Split.cpp" />
@@ -628,6 +630,9 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClInclude Include="..\Src\CPU\MB86235\MB86235Disasm.h" />
     <ClInclude Include="..\Src\Model2\Model2Comm.h" />
     <ClInclude Include="..\Src\Model2\LinkedModel2.h" />
+    <ClInclude Include="..\Src\Model1\LinkedModel1.h" />
+    <ClInclude Include="..\Src\System32\LinkedSystem32.h" />
+    <ClInclude Include="..\Src\Model3\LinkedMachines.h" />
     <ClInclude Include="..\Src\Model3\LinkedModel3.h" />
     <ClInclude Include="..\Src\Model2\Model2DriveBoard.h" />
     <ClInclude Include="..\Src\Model2\Sega315_5838.h" />

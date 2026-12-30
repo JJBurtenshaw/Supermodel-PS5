@@ -155,6 +155,8 @@ SRC_FILES = \
 	Src/CPU/MB86235/MB86235Disasm.cpp \
 	Src/Model2/Model2Comm.cpp \
 	Src/Model2/LinkedModel2.cpp \
+	Src/Model1/LinkedModel1.cpp \
+	Src/System32/LinkedSystem32.cpp \
 	Src/Model3/LinkedModel3.cpp \
 	Src/Model2/Model2DriveBoard.cpp \
 	Src/Model2/Model2Video.cpp \

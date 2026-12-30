@@ -125,7 +125,9 @@ extern void PS5Crumb(const char *msg);
 #include "Graphics/Pro1000Render2D.h"
 #include "Model1/Model1.h"
 #include "Model2/Model2.h"
+#include "Model1/LinkedModel1.h"
 #include "Model2/LinkedModel2.h"
+#include "System32/LinkedSystem32.h"
 #include "Model3/LinkedModel3.h"
 #include "System32/System32.h"
 #include "Graphics/Model1Render.h"
@@ -1536,6 +1538,10 @@ static void SuperSleepUntil(const uint64_t target)
 // The players on a split screen of linked cabinets, 1 for a single machine
 static unsigned SplitScreenPlayers(IEmulator *Emu)
 {
+  if (const CLinkedModel1 *linked = dynamic_cast<CLinkedModel1 *>(Emu))
+    return linked->Players();
+  if (const CLinkedSystem32 *linked = dynamic_cast<CLinkedSystem32 *>(Emu))
+    return linked->Players();
   if (const CLinkedModel2 *linked = dynamic_cast<CLinkedModel2 *>(Emu))
     return linked->Players();
   if (const CLinkedModel3 *linked = dynamic_cast<CLinkedModel3 *>(Emu))
@@ -1565,8 +1571,10 @@ static IRender3D *CreateGLRender3D(const Game &game)
 // Creates the 2D layer renderer that the emulator needs
 static IRender2D *CreateRender2D(IEmulator *Emu)
 {
-  if (CLinkedModel2 *linked = dynamic_cast<CLinkedModel2 *>(Emu))
-    return new CSplitRender(linked->Players(), s_runtime_config["Stretch"].ValueAs<bool>());
+  if (dynamic_cast<CLinkedModel1 *>(Emu) || dynamic_cast<CLinkedModel2 *>(Emu))
+    return new CSplitRender(SplitScreenPlayers(Emu), s_runtime_config["Stretch"].ValueAs<bool>());
+  if (dynamic_cast<CLinkedSystem32 *>(Emu))
+    return new CSystem32Render();   // (all the screens in one image)
   if (CLinkedModel3 *linked = dynamic_cast<CLinkedModel3 *>(Emu))
   {
     const bool stretch = s_runtime_config["Stretch"].ValueAs<bool>();
@@ -2712,6 +2720,13 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
       }
       // System 32: the same (microseconds)
       static uint64_t s_s32[7];
+      if (CLinkedSystem32 *linked = dynamic_cast<CLinkedSystem32 *>(Emu))   // (its v60: all the machines' boards, side by side)
+      {
+        const auto &m = linked->GetTimings();
+        const uint64_t v[7] = { m.boards, 0, 0, 0, m.sound, m.render, m.frame };
+        for (int i = 0; i < 7; i++)
+          s_s32[i] += v[i];
+      }
       if (CSystem32 *S32 = dynamic_cast<CSystem32 *>(Emu))
       {
         const CSystem32::Timings &m = S32->GetTimings();
@@ -2756,7 +2771,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
           printf("[ps5-m2] ms/frame: i960=%.2f copro=%.2f tiles=%.2f geo=%.2f build=%.2f sound=%.2f render=%.2f frame=%.2f | runs/frame i960=%.0f copro=%.0f\n",
                  s_m2[0] / n / 1000.0, s_m2[1] / n / 1000.0, s_m2[2] / n / 1000.0, s_m2[3] / n / 1000.0, s_m2[4] / n / 1000.0,
                  s_m2[5] / n / 1000.0, s_m2[6] / n / 1000.0, s_m2[7] / n / 1000.0, s_m2[8] / n, s_m2[9] / n);
-        if (g_ps5PerfLog && dynamic_cast<CSystem32 *>(Emu))
+        if (g_ps5PerfLog && (dynamic_cast<CSystem32 *>(Emu) || dynamic_cast<CLinkedSystem32 *>(Emu)))
           printf("[ps5-s32] ms/frame: v60=%.2f sound=%.2f sprites=%.2f video=%.2f audio=%.2f render=%.2f frame=%.2f\n",
                  s_s32[0] / n / 1000.0, s_s32[1] / n / 1000.0, s_s32[2] / n / 1000.0, s_s32[3] / n / 1000.0,
                  s_s32[4] / n / 1000.0, s_s32[5] / n / 1000.0, s_s32[6] / n / 1000.0);
@@ -3074,7 +3089,7 @@ Util::Config::Node DefaultConfig()
   config.Set("NvramDrink", true, "Core");        // PS5: Virtua Fighter 2 and 3's DRINK set OK in NVRAM
   config.Set("NvramNude", true, "Core");         // PS5: Virtua Fighter 3's NUDE set OK in NVRAM
   config.Set("HideNotWorking", true, "Core");
-  // Linked cabinets on a split screen (CLinkedModel2, CLinkedModel3); 0 (Auto): one per controller
+  // Linked cabinets on a split screen (CLinkedModel1 to 3, CLinkedSystem32); 0 (Auto): one per controller
 #ifdef SUPERMODEL_PS5_MENU
   config.Set("LinkedPlayers", int(0), "Core", 0, 0, { 0,1,2,3,4 });
 #else
@@ -3528,7 +3543,8 @@ static void Help(void)
   puts("                          one per connected controller (sets daytona,");
   puts("                          srallyc, manxtt, motoraid, indy500, stcc, overrev,");
   puts("                          sgt24h, von, daytona2, scud, srally2, lemans24,");
-  puts("                          dirtdvls, harley, skichamp, spikeout, spikeofe, von2)");
+  puts("                          dirtdvls, harley, skichamp, spikeout, spikeofe, von2,");
+  puts("                          vr, wingwar, f1lap, radr, orunners, scross)");
   puts("                          [Default: 1, off]");
   puts("  -upscalemode=<n>        2D layer upscaling filter mode (range 0-3)");
   puts("  -crtcolors=<n>          CRT color emulation (range 0-5)");
@@ -4475,7 +4491,12 @@ int main(int argc, char **argv)
   if (game.platform == Game::PLATFORM_PRO1000)
     Emu = new CPro1000(s_runtime_config, consoleInput ? consoleInput->CreateInput() : nullptr, netServer);
   else if (game.platform == Game::PLATFORM_MODEL1)
-    Emu = new CModel1(s_runtime_config, Inputs, Outputs, netServer);
+  {
+    if (players > 1 && CLinkedModel1::Supports(game))
+      Emu = new CLinkedModel1(s_runtime_config, Inputs, Outputs, unsigned(players));
+    else
+      Emu = new CModel1(s_runtime_config, Inputs, Outputs, netServer);
+  }
   else if (game.platform == Game::PLATFORM_MODEL2)
   {
     if (players > 1 && CLinkedModel2::Supports(game))
@@ -4484,7 +4505,12 @@ int main(int argc, char **argv)
       Emu = new CModel2(s_runtime_config, Inputs, Outputs, netServer);
   }
   else if (game.platform == Game::PLATFORM_SYSTEM32)
-    Emu = new CSystem32(s_runtime_config, Inputs, Outputs, netServer);
+  {
+    if (players > 1 && CLinkedSystem32::Supports(game))
+      Emu = new CLinkedSystem32(game, s_runtime_config, Inputs, Outputs, unsigned(players));
+    else
+      Emu = new CSystem32(s_runtime_config, Inputs, Outputs, netServer);
+  }
   else
   {
     if (players > 1 && CLinkedModel3::Supports(game))

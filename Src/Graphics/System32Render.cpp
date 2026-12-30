@@ -957,7 +957,14 @@ void CSystem32Render::DrawFrame(const VideoFrame &frame)
   // stretched); the Multi 32's two screens side by side (8:3) as large as
   // the window allows, centred, or the whole window when stretched
   unsigned x = m_xOffset, y = m_yOffset, w = m_xPixels, h = m_yPixels;
-  if (frame.screens == 2)
+  if (frame.aspect > 0.0f)
+  {
+    w = std::min(m_totalXPixels, unsigned(float(m_totalYPixels) * frame.aspect + 0.5f));
+    h = std::min(m_totalYPixels, unsigned(float(m_totalXPixels) / frame.aspect + 0.5f));
+    x = (m_totalXPixels - w) / 2;
+    y = (m_totalYPixels - h) / 2;
+  }
+  else if (frame.screens == 2)
   {
     x = 0;
     y = 0;
