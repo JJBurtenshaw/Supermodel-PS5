@@ -46,6 +46,7 @@
 #include "Model3/IEmulator.h"
 #include "Model3/Model3.h"
 #include "OSD/Thread.h"
+#include "Sound/LinkedVoices.h"
 #include <memory>
 #include <string>
 #include <thread>
@@ -59,8 +60,8 @@ class CLinkedModel3: public IEmulator
 public:
   static constexpr unsigned MAX_PLAYERS = PPCCore::COUNT;
 
-  // The games known to link this way
-  static bool Supports(const Game &game);
+  // The most players of a game known to link this way, 0 for others
+  static unsigned MaxPlayers(const Game &game);
 
   // IEmulator
   void SaveState(CBlockFile *) override {}
@@ -114,6 +115,7 @@ private:
   Util::Config::Node &m_config;
   CInputs *m_inputs;                                    // player 1's
   std::vector<std::unique_ptr<CInputs>> m_moreInputs;   // players 2 to 4's (before the machines, which use them)
+  CLinkedVoices m_voices;   // (the music that they share, heard once)
   std::vector<std::unique_ptr<CModel3>> m_machines;
   std::vector<CSimNetBoard *> m_netBoards;
   std::vector<NVRAMImage> m_absentNVRAM;                // of the machines not playing, kept in the file

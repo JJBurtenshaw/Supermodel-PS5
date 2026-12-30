@@ -93,12 +93,32 @@ void CRF5C68::WriteRegister(unsigned offset, uint8_t data)
   case 0x08:  // channel on/off register
     for (unsigned i = 0; i < NUM_CHANNELS; i++)
     {
+      const bool was = m_chan[i].enable;
       m_chan[i].enable = (~data >> i) & 1;
+      if (m_linked && m_chan[i].enable && !was)
+      {
+        // (the sound: where it loops, and how it starts, as the game may put
+        // others at the same place)
+        uint64_t sound = 0xcbf29ce484222325 ^ m_chan[i].loopst;   // (FNV-1a)
+        for (unsigned j = 0; j < 64; j++)
+          sound = (sound ^ m_ram[((m_chan[i].start << 8) + j) & 0xFFFF]) * 0x100000001b3;
+        m_linked->Start(m_voices[i], m_machine, sound, m_chan[i].step, 0);
+      }
+      else if (m_linked && was && !m_chan[i].enable)
+        m_linked->Stop(m_voices[i]);
       if (!m_chan[i].enable)
         m_chan[i].addr = m_chan[i].start << (8 + 11);
     }
     break;
   }
+}
+
+void CRF5C68::UpdateLinkedVoices()
+{
+  if (!m_linked)
+    return;
+  for (unsigned i = 0; i < NUM_CHANNELS; i++)
+    m_linked->Update(m_voices[i], m_chan[i].step, 0);
 }
 
 void CRF5C68::Generate(float *left, float *right, int numSamples)
@@ -120,6 +140,7 @@ void CRF5C68::Generate(float *left, float *right, int numSamples)
   {
     if (!chan.enable)
       continue;
+    CLinkedVoices::Voice &voice = m_voices[&chan - m_chan];
     int lv = (chan.pan & 0x0F) * chan.env;
     int rv = ((chan.pan >> 4) & 0x0F) * chan.env;
     for (int j = 0; j < numSamples; j++)
@@ -135,6 +156,12 @@ void CRF5C68::Generate(float *left, float *right, int numSamples)
           break;
       }
       chan.addr += chan.step;
+      if (m_linked)
+      {
+        const float gain = voice.NextGain();
+        if (gain < 0.999f)
+          sample = (sample & 0x80) | int((sample & 0x7F) * gain);
+      }
 
       if (sample & 0x80)
       {

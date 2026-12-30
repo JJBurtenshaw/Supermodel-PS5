@@ -267,6 +267,11 @@ struct SCSPState
 	int timReload[3];	// TIMx value written, loaded on the next prescaler clock (-1: none)
 	int cycleDiff = 0;	// 68K cycles run past the end of the previous sample, taken off the next one
 	UINT32 sampleCounter = 0;	// samples since reset, clocks the envelope generators
+
+	// Linked cabinets (SCSP_SetLinkedVoices)
+	CLinkedVoices *linked = nullptr;
+	unsigned machine = 0;
+	CLinkedVoices::Voice voices[MAX_SCSP][32];
 };
 
 static SCSPState *s_state = nullptr;
@@ -311,6 +316,12 @@ void SCSP_Delete(SCSPState *state)
 void SCSP_Select(SCSPState *state)
 {
 	s_state = state;
+}
+
+void SCSP_SetLinkedVoices(SCSPState *state, CLinkedVoices *linked, unsigned machine)
+{
+	state->linked = linked;
+	state->machine = machine;
 }
 
 
@@ -450,6 +461,18 @@ void SCSP_StartSlot(_SLOT *slot)
 	slot->base = SCSP->SCSPRAM + start_offset;
 	slot->EG.state = ATTACK;
 	slot->EG.att = (AR(slot) + EG_KeyScale(slot) >= 0x20) ? 0 : 0x280;	// instant attack, or start at -60 dB
+
+	if (s_state->linked)
+	{
+		// The sound: how its waveform begins and its loop, on the same one of the two SCSPs. Not where it is:
+		// some games (Sega Rally Championship) copy samples to the next free buffer
+		const int c = int(SCSP - SCSPs);
+		UINT32 begins = 2166136261u;	// FNV-1a
+		for (UINT32 i = 0; i < 512; i++)
+			begins = (begins ^ SCSP->SCSPRAM[(start_offset + i) & 0xFFFFF]) * 16777619u;
+		const UINT64 sound = ((UINT64)((begins << 2) | (c << 1) | (PCM8B(slot) ? 1 : 0)) << 32) | ((UINT64)LSA(slot) << 16) | LEA(slot);
+		s_state->linked->Start(s_state->voices[c][slot - SCSP->Slots], s_state->machine, sound, slot->data[8], TL(slot));
+	}
 }
 
 void SCSP_StopSlot(_SLOT *slot,int keyoff)
@@ -457,6 +480,8 @@ void SCSP_StopSlot(_SLOT *slot,int keyoff)
 	// KYONB is left as written: registers read back what was written to them
 	if(keyoff)
 	{
+		if (s_state->linked && slot->EG.state != RELEASE)
+			s_state->linked->Stop(s_state->voices[SCSP - SCSPs][slot - SCSP->Slots]);
 		slot->EG.state=RELEASE;
 	}
 	else
@@ -1199,6 +1224,8 @@ static void SCSP_StepSlot(_SCSP *chip, int sl, float balance, signed int &outL, 
 	if (slot->active)
 	{
 		signed int sample = (int)(balance*(float)SCSP_UpdateSlot(chip, slot, plfo, alfo, noise, &stackValue));
+		if (s_state->linked)
+			sample = (int)(sample * s_state->voices[chip - SCSPs][sl].NextGain());
 		const int tl = SDIR(slot) ? 0 : TL(slot);	// SDIR bypasses TL
 		UINT16 Enc;
 
@@ -1346,6 +1373,13 @@ void SCSP_DoMasterSamples(int nsamples)
 
 void SCSP_Update(int numSamples)
 {
+	if (s_state->linked)
+		for (int c = 0; c <= (HasSlaveSCSP ? 1 : 0); c++)
+			for (int sl = 0; sl < 32; sl++)
+			{
+				_SLOT *slot = SCSPs[c].Slots + sl;
+				s_state->linked->Update(s_state->voices[c][sl], slot->data[8], TL(slot));
+			}
 	SCSP_DoMasterSamples((std::min)(numSamples, length));
 }
 

@@ -51,7 +51,7 @@ struct CLinkedSystem32::LinkRecord
   std::vector<Field> fields;
 };
 
-const CLinkedSystem32::LinkRecord *CLinkedSystem32::FindLinkRecord(const std::string &game)
+const CLinkedSystem32::LinkRecord *CLinkedSystem32::FindLinkRecord(const Game &game)
 {
   static const std::vector<LinkRecord> records =
   {
@@ -68,14 +68,15 @@ const CLinkedSystem32::LinkRecord *CLinkedSystem32::FindLinkRecord(const std::st
     { "scross", 2, 2, "SEGA", 0, 0, 0, 0, {} },
   };
   for (const LinkRecord &r : records)
-    if (game == r.game)
+    if (game.name == r.game || (game.parent == r.game && game.parent != "f1lap"))   // (F1 Super Lap's others have other checksums)
       return &r;
   return nullptr;
 }
 
-bool CLinkedSystem32::Supports(const Game &game)
+unsigned CLinkedSystem32::MaxPlayers(const Game &game)
 {
-  return game.platform == Game::PLATFORM_SYSTEM32 && FindLinkRecord(game.name);
+  const LinkRecord *record = game.platform == Game::PLATFORM_SYSTEM32 ? FindLinkRecord(game) : nullptr;
+  return record ? record->maxPlayers : 0;
 }
 
 std::vector<uint8_t> CLinkedSystem32::GetNVRAM(const CSystem32 &machine) const
@@ -184,12 +185,15 @@ Result CLinkedSystem32::Init(const Game &game, const ROMSet &rom_set)
       return Result::FAIL;
     m->m_softwareRender = true;
   }
+  if (m_machines.size() > 1)
+    for (size_t i = 0; i < m_machines.size(); i++)
+      m_machines[i]->SetLinkedVoices(&m_voices, unsigned(i));
   return Start(MAX_PLAYERS);
 }
 
 CLinkedSystem32::CLinkedSystem32(const Game &game, Util::Config::Node &config, CInputs *inputs, COutputs *outputs, unsigned players)
-  : CLinkedMachines("System 32", config, inputs, outputs, std::clamp(players, 2u, FindLinkRecord(game.name)->maxPlayers), FindLinkRecord(game.name)->seats),
-    m_record(FindLinkRecord(game.name))
+  : CLinkedMachines("System 32", config, inputs, outputs, std::clamp(players, 2u, FindLinkRecord(game)->maxPlayers), FindLinkRecord(game)->seats),
+    m_record(FindLinkRecord(game))
 {
   if (m_record->seats == 2)
     for (size_t i = 0; i < m_machines.size(); i++)

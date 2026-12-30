@@ -48,6 +48,7 @@
 
 #include "Types.h"
 #include "BlockFile.h"
+#include "Sound/LinkedVoices.h"
 #include "ymfm/ymfm_opn.h"
 #include <cstdint>
 #include <functional>
@@ -81,6 +82,11 @@ public:
 
 	std::function<void(bool)> OnIRQ;
 
+	// Linked cabinets: notes that another machine also plays aren't heard
+	// (Sound/LinkedVoices.h). Updated once a frame.
+	void SetLinkedVoices(CLinkedVoices *linked, unsigned machine) { m_linked = linked; m_machine = machine; }
+	void UpdateLinkedVoices();
+
 	void SaveState(CBlockFile *StateFile, const char *name);
 	void LoadState(CBlockFile *StateFile, const char *name);
 
@@ -101,6 +107,17 @@ private:
 	uint64_t m_timer_end[2];
 	ymfm::ym3438 m_chip;
 	std::vector<uint8_t> m_save_blob;
+
+	// Linked cabinets: the registers as written, for each channel's sound
+	void LinkedWrite(uint32_t offset, uint8_t data);
+	uint64_t ChannelSound(unsigned ch, uint32_t &pitch, int &level) const;
+	void MuteCopies();
+	CLinkedVoices *m_linked = nullptr;
+	unsigned m_machine = 0;
+	uint8_t m_address[2] = {};
+	uint8_t m_regs[2][256] = {};
+	bool m_keyOn[6] = {};
+	CLinkedVoices::Voice m_voices[6];
 };
 
 #endif	// INCLUDED_YM3438_H

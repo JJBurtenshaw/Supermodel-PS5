@@ -632,7 +632,9 @@ xcopy /D /Y "$(ProjectDir)..\Assets\*" "$(TargetDir)Assets"</Command>
     <ClInclude Include="..\Src\Model2\LinkedModel2.h" />
     <ClInclude Include="..\Src\Model1\LinkedModel1.h" />
     <ClInclude Include="..\Src\System32\LinkedSystem32.h" />
+    <ClInclude Include="..\Src\Model3\LinkedCabinets.h" />
     <ClInclude Include="..\Src\Model3\LinkedMachines.h" />
+    <ClInclude Include="..\Src\Sound\LinkedVoices.h" />
     <ClInclude Include="..\Src\Model3\LinkedModel3.h" />
     <ClInclude Include="..\Src\Model2\Model2DriveBoard.h" />
     <ClInclude Include="..\Src\Model2\Sega315_5838.h" />

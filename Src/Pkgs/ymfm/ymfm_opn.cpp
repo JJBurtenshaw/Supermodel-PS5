@@ -2436,7 +2436,7 @@ void ym3438::generate(output_data *output, uint32_t numsamples)
 		if (!m_dac_enable)
 		{
 			// DAC disabled: all 6 channels sum together
-			m_fm.output(output->clear(), 5, 256, fm_engine::ALL_CHANNELS);
+			m_fm.output(output->clear(), 5, 256, fm_engine::ALL_CHANNELS & ~m_muted_channels);
 		}
 		else
 		{
@@ -2444,7 +2444,7 @@ void ym3438::generate(output_data *output, uint32_t numsamples)
 			int32_t dacval = int16_t(m_dac_data << 7) >> 7;
 			output->data[0] = m_fm.regs().ch_output_0(0x102) ? dacval : 0;
 			output->data[1] = m_fm.regs().ch_output_1(0x102) ? dacval : 0;
-			m_fm.output(*output, 5, 256, fm_engine::ALL_CHANNELS ^ (1 << 5));
+			m_fm.output(*output, 5, 256, (fm_engine::ALL_CHANNELS ^ (1 << 5)) & ~m_muted_channels);
 		}
 
 		// YM3438 doesn't have the same DAC discontinuity, though its output is

@@ -29,6 +29,9 @@
 #include "Util/NewConfig.h"
 #include "OSD/FileSystemPath.h"
 #include "Model3/NvramSettings.h"
+#include "Model3/LinkedCabinets.h"
+#include "GameLoader.h"
+#include <algorithm>
 #include <dirent.h>
 #include <sys/stat.h>
 
@@ -313,11 +316,13 @@ namespace
     return 0;
   }
 
-  // How many play at once on one cabinet, for the shelf's "Players" pill: two when the game has a second player's
-  // controls in Games.xml (a joystick, a gun or the Star Wars Arcade gunner's stick), else one (the racing games'
-  // cabinets link for more)
+  // How many play at once, for the shelf's "Players" pill: two when the game has a second player's
+  // controls in Games.xml (a joystick, a gun or the Star Wars Arcade gunner's stick), else one. A game that links on a
+  // split screen: as many as that takes.
   int Players(const Game &g)
   {
+    if (const unsigned linked = LinkedCabinets::MaxPlayers(g))
+      return int(linked);
     const uint32_t second = Game::INPUT_JOYSTICK2 | Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN2 | Game::INPUT_ANALOG_JOYSTICK2;
     return (g.inputs & second) ? 2 : 1;
   }
@@ -1111,9 +1116,10 @@ namespace PS5Station
         }
   }
 
-  bool Run(const PS5Menu::Sources &src, const std::map<std::string, Game> &games, Util::Config::Node *config,
+  bool Run(const PS5Menu::Sources &src, const GameLoader &loader, Util::Config::Node *config,
            std::string *rom, std::string *error)
   {
+    const std::map<std::string, Game> &games = loader.GetGames();
     s_config = config;
     s_iniPath = src.iniPath;
     const std::string &romDir = src.romDir;
@@ -1167,15 +1173,26 @@ namespace PS5Station
         files.push_back(it->second.parent + ".zip");
       else if (it != games.end())
       {
-        // a parent set in Games.xml: its clones too, those on the share (small
-        // in a split set: only the files they don't share), in case a family's
-        // parent differs from MAME's and the ROMs this set shares are in one of them
+        // a parent set in Games.xml: its clones too, those on the share, but
+        // only when its own zip lacks something (checked once it's here): a
+        // family's parent may differ from MAME's, and the ROMs this set shares
+        // be in one of them
         for (const auto &g : games)
           if (g.second.parent == base)
             files.push_back(g.first + ".zip");
       }
+      const bool clonesFollow = it != games.end() && it->second.parent.empty();
       for (size_t i = 0; i < files.size(); i++)
       {
+        if (i == 1 && clonesFollow)
+        {
+          const std::vector<std::string> whole = loader.CompleteGamesInZip(tempDir + "/" + file);
+          if (std::find(whole.begin(), whole.end(), base) != whole.end())
+          {
+            printf("[station] %s has all its files: its other versions aren't copied\n", file.c_str());
+            break;
+          }
+        }
         // copied on a thread of its own: the screen shows how far it is, and a
         // share that stops answering can be given up on with Circle
         struct Copy

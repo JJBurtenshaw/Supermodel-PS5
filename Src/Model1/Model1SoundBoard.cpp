@@ -595,6 +595,8 @@ bool CModel1SoundBoard::RunFrameWith(const std::vector<CModel1SoundBoard *> &oth
 		m_outL[i] *= gain;
 		m_outR[i] *= gain;
 	}
+	float *const mix[] = { m_outL.data(), m_outR.data() };
+	m_linkedMix.Limit(mix, 2, numSamples);
 	return OutputAudio(numSamples, m_outL.data(), m_outR.data(), m_outRL.data(), m_outRR.data(),
 		m_config["FlipStereo"].ValueAsDefault<bool>(false));
 }
@@ -605,6 +607,10 @@ void CModel1SoundBoard::RunFrameAudio(int numSamples)
 	// cabinets on a split screen) on threads, their boards take turns
 	static std::mutex s_68KMutex;
 	std::lock_guard<std::mutex> lock(s_68KMutex);
+
+	m_ym.UpdateLinkedVoices();
+	m_pcm1.UpdateLinkedVoices();
+	m_pcm2.UpdateLinkedVoices();
 
 	// Emulated time for this frame is exactly numSamples output periods
 	const uint64_t endTick = ((m_outCount + numSamples) * TICK_HZ) / OUTPUT_RATE;

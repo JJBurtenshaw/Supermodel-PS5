@@ -127,6 +127,16 @@ public:
 	virtual void RunFrame(float *audioL, float *audioR, int numSamples) = 0;
 
 	/*
+	 * CurrentTrack(void):
+	 *
+	 * Returns the MPEG ROM address of the track last started, whether or not
+	 * it still plays. The same music in two linked machines has the same one.
+	 * NO_TRACKS for a board that doesn't play MPEG tracks.
+	 */
+	static constexpr UINT32 NO_TRACKS = 0xffffffff;
+	virtual UINT32 CurrentTrack(void) const { return NO_TRACKS; }
+
+	/*
 	 * Reset(void):
 	 *
 	 * Resets the DSB. Must be called prior to RunFrame().
@@ -198,6 +208,7 @@ public:
 	// DSB interface (see CDSB definition)
 	void 	SendCommand(UINT8 data);
 	void 	RunFrame(float *audioL, float *audioR, int numSamples);
+	UINT32	CurrentTrack(void) const override { return usingMPEGStart; }
 	void 	Reset(void);
 	void	SaveState(CBlockFile *StateFile);
 	void	LoadState(CBlockFile *StateFile);
@@ -275,6 +286,7 @@ public:
 	// DSB interface (see definition of CDSB)
 	void 	SendCommand(UINT8 data);
 	void 	RunFrame(float *audioL, float *audioR, int numSamples);
+	UINT32	CurrentTrack(void) const override { return usingMPEGStart; }
 	void 	Reset(void);
 	void	SaveState(CBlockFile *StateFile);
 	void	LoadState(CBlockFile *StateFile);
