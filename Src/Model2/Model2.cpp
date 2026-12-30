@@ -3622,7 +3622,11 @@ Result CModel2::Init(const Game &game, const ROMSet &rom_set)
       if (m_wheelBoardReplies)
         m_wheelBoard = std::make_unique<CModel2DirectDriveBoard>(m_config);
       else
-        m_wheelBoard = std::make_unique<CModel2DriveBoard>(m_config);
+      {
+        auto board = std::make_unique<CModel2DriveBoard>(m_config);
+        board->SetDaytonaCommands(m_layout == Layout::Daytona);
+        m_wheelBoard = std::move(board);
+      }
       if (m_wheelBoard->Init(m_wheelBoardROM.data()) != Result::OKAY)
         m_wheelBoard.reset();
       else

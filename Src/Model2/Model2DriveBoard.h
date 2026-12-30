@@ -42,8 +42,11 @@
  * The work is done in the maskable interrupt (IM 1), which the program's
  * timeouts put at about 1 kHz (976 ticks per calibration step, 1000 for the
  * motor test): taken as 4 MHz / 4096. At power-on the board turns the wheel
- * left and right to find its ends and centre, as the cabinet does; without a
- * force feedback wheel that moves, it gives up and drives no force.
+ * left and right to find its ends and centre, as the cabinet does. If nothing
+ * moves it turns the power up for about a minute, then gives up and drives no
+ * force. The PS5's controllers have no wheel to move and would vibrate all
+ * that time, so there the board is shown a wheel that follows its motor until
+ * the calibration is over, and the controller gets no force from it.
  *
  * The ROM is optional: without it the game runs without the board.
  */
@@ -67,6 +70,11 @@ public:
   void Reset(void) override;
   void RunFrame(void) override;
 
+  // Daytona's commands 30-3F centre the wheel, more strongly with the number.
+  // That weight means nothing on a controller, which would only vibrate while
+  // the player steers: it gets the other commands' forces (bumps, scrapes).
+  void SetDaytonaCommands(bool on) { m_daytonaCommands = on; }
+
   UINT8 Read8(UINT32 addr) override;
   UINT8 IORead8(UINT32 portNum) override;
   void IOWrite8(UINT32 portNum, UINT8 data) override;
@@ -79,7 +87,14 @@ private:
 
   void SendForce(INT8 force);
   void StopForce(void);
+  bool WheelMoves(void) const;  // whether the motor turns a real wheel
+  void MoveCalibrationWheel(int force);
 
+  bool  m_calibrating = true;   // the power-on calibration, with no real wheel
+  bool  m_turnedRight = false;  // its last movement has begun
+  int   m_calibrationFrames = 0;
+  float m_wheel = 128.0f;       // the position it is shown
+  bool  m_daytonaCommands = false;
   UINT8 m_motor = 0xFF;         // port 46
   UINT8 m_adcValue = 0x80;      // the value being shifted out
   UINT8 m_adcBit = 0;           // bits left to shift out
