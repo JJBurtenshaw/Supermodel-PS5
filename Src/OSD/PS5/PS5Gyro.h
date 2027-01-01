@@ -58,6 +58,9 @@ namespace PS5Gyro
   // player's controller. Returns how many are switched on.
   int RefreshPads(bool connectedFirst, std::vector<int> *devices);
 
+  // How many are switched on now. Who plays with which doesn't change.
+  int ConnectedPads();
+
   // The player (0 to 3) whose controller has this SDL device number
   int PlayerOf(int device);
 }
