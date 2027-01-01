@@ -1062,7 +1062,10 @@ void CVulkan2D::DrawLayers(VkCommandBuffer cmd)
 	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeLayout, 0, 1, &m_set, 0, nullptr);
 
 	VkExtent2D extent = PictureExtent();
-	int bottomX = 0, bottomY = 0, bottomW = (int)extent.width, bottomH = (int)extent.height;
+	// The wide background is drawn across the whole width, at the picture's own height: where the area is
+	// taller than the picture (a split screen's two halves), its full height would stretch it upwards
+	int bottomX = 0, bottomW = (int)extent.width, bottomH = (int)m_yRes;
+	int bottomY = (int)extent.height - ((int)m_yOff + bottomH);
 	if (!(m_wideBg && m_drawBottom))
 	{
 		bottomX = (int)m_xOff - (int)m_correction;

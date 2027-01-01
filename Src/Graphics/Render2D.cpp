@@ -327,6 +327,12 @@ void CRender2D::Setup2D(bool isBottom)
 	{
 		glViewport(m_xOffset - m_correction, m_yOffset + m_correction, m_xPixels, m_yPixels); //Preserve aspect ratio of tile layer by constraining and centering viewport
 	}
+	else
+	{
+		// Across the whole width, at the picture's own height: where the area is taller than the picture (a split
+		// screen's two halves), its full height would stretch it upwards
+		glViewport(0, m_yOffset, m_totalXPixels, m_yPixels);
+	}
 }
 
 void CRender2D::DrawSurface(GLuint textureID)
