@@ -411,25 +411,40 @@ void PS5Gyro::Triggers(int feel, uint32_t gameInputs)
   }
 }
 
+// Whether a signed-in user's controller is switched on
+static bool PadConnected(int user, int number)
+{
+  PadBuffer b;
+  memset(&b, 0, sizeof(b));
+  const int h = scePadGetHandle(user, 0, 0);
+  int err = h < 0 ? h : scePadReadState(h, &b);
+  // (one opened just now may take a moment to report)
+  for (int tries = 0; tries < 10 && err == 0 && !b.raw[DataConnected]; tries++)
+  {
+    SDL_Delay(10);
+    err = scePadReadState(h, &b);
+  }
+  const bool connected = err == 0 && b.raw[DataConnected];
+  printf("[ps5-pad] signed-in user %d: controller %s (0x%08x)\n", number, connected ? "on" : "off", (unsigned)err);
+  return connected;
+}
+
+int PS5Gyro::ConnectedPads()
+{
+  int users[4], connected = 0;
+  const int n = Users(users);
+  for (int i = 0; i < n; i++)
+    connected += PadConnected(users[i], i + 1);
+  return connected;
+}
+
 int PS5Gyro::RefreshPads(bool connectedFirst, std::vector<int> *devices)
 {
   int users[4], on[4], off[4], nOn = 0, nOff = 0;
   const int n = Users(users);
   for (int i = 0; i < n; i++)
   {
-    PadBuffer b;
-    memset(&b, 0, sizeof(b));
-    const int h = scePadGetHandle(users[i], 0, 0);
-    int err = h < 0 ? h : scePadReadState(h, &b);
-    // (one opened just now may take a moment to report)
-    for (int tries = 0; tries < 10 && err == 0 && !b.raw[DataConnected]; tries++)
-    {
-      SDL_Delay(10);
-      err = scePadReadState(h, &b);
-    }
-    const bool connected = err == 0 && b.raw[DataConnected];
-    printf("[ps5-pad] signed-in user %d: controller %s (0x%08x)\n", i + 1, connected ? "on" : "off", (unsigned)err);
-    if (connected)
+    if (PadConnected(users[i], i + 1))
       on[nOn++] = i;
     else
       off[nOff++] = i;
