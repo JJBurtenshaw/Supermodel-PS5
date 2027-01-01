@@ -140,6 +140,11 @@ public:
 	// once (Sound/LinkedVoices.h)
 	void SetLinkedVoices(CLinkedVoices *linked, unsigned machine) { SCSP_SetLinkedVoices(m_scsp, linked, machine); }
 
+	// Linked machines that play one song (CLinkedSong, Sound/LinkedVoices.h).
+	// JoinLinkedSong is called between frames.
+	void SetLinkedSong(CLinkedSong *song, unsigned machine) { m_linkedSong = song; m_linkedMachine = machine; }
+	void JoinLinkedSong(void);
+
 	/*
 	 * Reset(void):
 	 *
@@ -242,6 +247,10 @@ private:
 	// Linked machines: this one's music for a frame, and how much of it is heard
 	std::vector<float> m_musicL, m_musicR;
 	float	m_musicGain = 0;
+	CLinkedSong	*m_linkedSong = nullptr;
+	unsigned	m_linkedMachine = 0;
+	UINT8	m_command[3] = {};		// the MIDI command being sent, for the above
+	int		m_commandLength = 0;
 	CLinkedMix	m_linkedMix;
 
 	SCSPState			*m_scsp;

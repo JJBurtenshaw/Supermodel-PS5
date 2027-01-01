@@ -230,6 +230,9 @@ void CLinkedModel3::RunFrame(void)
   for (auto &m : m_machines)
     m->SyncGPUs();
   CSimNetBoard::RunLocalFrame(m_netBoards);
+  m_song.NextFrame();
+  for (auto &m : m_machines)
+    m->SoundBoard.JoinLinkedSong();
 
   m_timings.ppcTicks = 0;
   for (auto &m : m_machines)
@@ -270,6 +273,7 @@ void CLinkedModel3::Reset(void)
 {
   m_linkSet = SetLinkSettings();
   m_settingsFrames = 0;
+  m_song.Reset();
   for (auto &m : m_machines)
     m->Reset();
 }
@@ -295,6 +299,8 @@ Result CLinkedModel3::Init(const Game &game, const ROMSet &rom_set)
     if (Result::OKAY != m->Init(game, rom_set))
       return Result::FAIL;
     m->SoundBoard.SetLinkedVoices(&m_voices, unsigned(m_netBoards.size()));
+    if (game.name == "harley" || game.parent == "harley")
+      m->SoundBoard.SetLinkedSong(&m_song, unsigned(m_netBoards.size()));
     m_netBoards.push_back(static_cast<CSimNetBoard *>(m->NetBoard));   // (a linked machine's always is one)
   }
 

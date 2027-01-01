@@ -116,6 +116,7 @@ private:
   CInputs *m_inputs;                                    // player 1's
   std::vector<std::unique_ptr<CInputs>> m_moreInputs;   // players 2 to 4's (before the machines, which use them)
   CLinkedVoices m_voices;   // (the music that they share, heard once)
+  CLinkedSong   m_song;     // (for games whose cabinets choose their own)
   std::vector<std::unique_ptr<CModel3>> m_machines;
   std::vector<CSimNetBoard *> m_netBoards;
   std::vector<NVRAMImage> m_absentNVRAM;                // of the machines not playing, kept in the file
