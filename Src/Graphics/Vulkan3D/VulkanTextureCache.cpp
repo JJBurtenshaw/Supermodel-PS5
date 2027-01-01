@@ -179,6 +179,12 @@ void CVulkanTextureCache::Shutdown()
 void CVulkanTextureCache::AttachMemory(const uint16_t* textureRam)
 {
 	m_textureRam = textureRam;
+	// Everything in it is new to this renderer's images. At the game's start the game writes it all
+	// afterwards anyway, but a renderer made while it runs (a setting changed in the menu) would
+	// otherwise only get what the game writes from then on, and draw whatever its images' memory held.
+	std::lock_guard<std::mutex> guard(m_dirtyMutex);
+	m_dirty[0].set();
+	m_dirty[1].set();
 }
 
 void CVulkanTextureCache::UploadTextures(unsigned level, unsigned x, unsigned y, unsigned width, unsigned height)
