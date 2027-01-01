@@ -342,11 +342,39 @@ void CSoundBoard::SetMIDIOutCallback(std::function<void(UINT8)> callback)
 		SCSP_SetMidiOutCallback(nullptr, nullptr);
 }
 
+// The games' sound driver starts a song with this MIDI command, then its number
+static constexpr UINT8 SONG_COMMAND[2] = { 0xA0, 0x10 };
+
 void CSoundBoard::WriteMIDIPort(UINT8 data)
 {
+	if (m_linkedSong)
+	{
+		if (data & 0x80)
+			m_commandLength = 0;
+		if (m_commandLength == 2 && m_command[0] == SONG_COMMAND[0] && m_command[1] == SONG_COMMAND[1])
+			data = m_linkedSong->Start(m_linkedMachine, data);
+		if (m_commandLength < 3)
+			m_command[m_commandLength++] = data;
+	}
 	SCSP_MidiIn(m_scsp, data);
 	if (NULL != DSB)	// DSB receives all commands as well
 		DSB->SendCommand(data);
+}
+
+void CSoundBoard::JoinLinkedSong(void)
+{
+	// (not within a command of the game's)
+	if (!m_linkedSong || (m_commandLength != 0 && m_commandLength != 3))
+		return;
+	const int song = m_linkedSong->Join(m_linkedMachine);
+	if (song < 0)
+		return;
+	for (UINT8 data : { SONG_COMMAND[0], SONG_COMMAND[1], UINT8(song) })
+	{
+		SCSP_MidiIn(m_scsp, data);
+		if (NULL != DSB)
+			DSB->SendCommand(data);
+	}
 }
 
 #ifdef SUPERMODEL_LOG_AUDIO
