@@ -237,7 +237,9 @@ static Result SetGLGeometry(unsigned *xOffsetPtr, unsigned *yOffsetPtr, unsigned
 #ifdef SUPERMODEL_PS5_VULKAN
   *xResPtr = (unsigned) xResF;
   *yResPtr = (unsigned) yResF;
-  PS5VkVideo::SetStretch(!keepAspectRatio);
+  // (the setting itself: a split screen's viewport is the whole display, but its
+  // picture keeps its shape)
+  PS5VkVideo::SetStretch(s_runtime_config["Stretch"].ValueAs<bool>());
   return Result::OKAY;
 #else
   // OpenGL initialization
