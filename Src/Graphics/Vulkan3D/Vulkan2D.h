@@ -149,6 +149,7 @@ private:
 	VkDescriptorSet m_set = VK_NULL_HANDLE;
 	VkPipelineLayout m_pipeLayout = VK_NULL_HANDLE;
 	VkPipeline m_pipeline = VK_NULL_HANDLE;
+	VkPipeline m_scenePipeline = VK_NULL_HANDLE;   // the same for the 3D scene, whose colour is premultiplied by its alpha
 	VkShaderModule m_vert = VK_NULL_HANDLE;
 	VkShaderModule m_frag = VK_NULL_HANDLE;
 	std::vector<char> m_swapSeen;
