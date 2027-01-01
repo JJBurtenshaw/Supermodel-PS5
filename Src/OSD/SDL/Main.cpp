@@ -1081,6 +1081,48 @@ static void TestMenuSet(const Game &game, bool on)
 #ifdef SUPERMODEL_PS5_VULKAN
 static bool s_ps5FromShelf = false;        // games are picked on StubStation's shelf ("Launch SS")
 
+// The running game, for starting it again with another number of players
+static std::string s_ps5ROM, s_ps5Want;    // its zip, and which game of a merged set
+static bool s_ps5Restart = false;          // Supermodel() returned for that (with s_ps5ChangeGame)
+static int s_ps5Players = 1;               // the players it runs with
+static int s_ps5PlayersSetting = 0;        // LinkedPlayers as it started
+
+// The most linked cabinets the game can have, 0 for none
+static unsigned MaxLinkedPlayers(const Game &game)
+{
+  return game.platform == Game::PLATFORM_MODEL1 ? CLinkedModel1::MaxPlayers(game)
+       : game.platform == Game::PLATFORM_MODEL2 ? CLinkedModel2::MaxPlayers(game)
+       : game.platform == Game::PLATFORM_MODEL3 ? CLinkedModel3::MaxPlayers(game)
+       : game.platform == Game::PLATFORM_SYSTEM32 ? CLinkedSystem32::MaxPlayers(game) : 0;
+}
+
+// Reset in a game menu. The number of linked cabinets is set as a game starts,
+// so if the setting was changed since, the game starts again as it does from
+// the shelf. True if it does. On Auto it also does when controllers were added
+// (not when some are off: one may only have gone to sleep).
+static bool ResetOrRestart(IEmulator *emu, const Game &game)
+{
+#ifdef SUPERMODEL_PS5_VULKAN
+  const int most = int(MaxLinkedPlayers(game));
+  if (most > 1 && !s_ps5ROM.empty())
+  {
+    const int setting = s_runtime_config["LinkedPlayers"].ValueAs<int>();
+    const int wanted = setting ? setting : s_runtime_config["Network"].ValueAs<bool>() ? 1 : PS5Gyro::ConnectedPads();
+    const int players = std::clamp(wanted, 1, most), running = std::min(s_ps5Players, most);
+    if (players > running || (players < running && setting != s_ps5PlayersSetting))
+    {
+      printf("Reset: %d player(s) now, %d before: the game starts again.\n", players, running);
+      s_ps5Restart = true;
+      s_ps5ChangeGame = true;
+      return true;
+    }
+  }
+#endif
+  emu->Reset();
+  puts("Emulator reset.");
+  return false;
+}
+
 // Each game's buttons as the player changed them in the in-game menu
 // (Buttons): Config/Buttons.ini, a section a game, "Input<id> = mapping"
 static const std::string s_buttonsPath = Util::Format() << FileSystemPath::GetPath(FileSystemPath::Config) << "Buttons.ini";
@@ -1831,6 +1873,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
   };
   s_menuGame = &game;
   s_ps5ChangeGame = false;
+  s_ps5Restart = false;
   s_ps5TestMenu = TestMenuOn(game);
   s_ps5TestMenuShown = 0;
   printf("[ps5-pad] %s: Enable Test Menu %s\n", game.name.c_str(), s_ps5TestMenu ? "on" : "off");
@@ -1987,8 +2030,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         PS5Menu::SetStatus(Util::Format() << "No usable saved state in slot " << s_saveSlot);
       break;
     case PS5Menu::Action::Reset:
-      Emu->Reset();
-      puts("Emulator reset.");
+      if (ResetOrRestart(Emu, game))
+        quit = true;
       break;
     case PS5Menu::Action::ChangeGame:
       s_ps5ChangeGame = true;
@@ -2184,7 +2227,7 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         host.user = &buttons;
         host.saveState = [](const char *path, void *user) { return SaveState(((ButtonsHost *)user)->emu, path); };
         host.loadState = [](const char *path, void *user) { return LoadState(((ButtonsHost *)user)->emu, path); };
-        host.reset = [](void *user) { ((ButtonsHost *)user)->emu->Reset(); puts("Emulator reset."); };
+        host.reset = [](void *user) { ResetOrRestart(((ButtonsHost *)user)->emu, *((ButtonsHost *)user)->game); };
         host.buttonCount = [](void *user) { return int(((ButtonsHost *)user)->list.size() + ((ButtonsHost *)user)->invert.size()); };
         host.buttonChoices = [](int i, void *user) {
           ButtonsHost *h = (ButtonsHost *)user;
@@ -2267,6 +2310,8 @@ int Supermodel(const Game &game, ROMSet *rom_set, IEmulator *Emu, CInputs *Input
         case PS5Station::MenuAction::Resume:
           break;
         }
+        if (s_ps5Restart)
+          quit = true;   // Reset, with another number of players
         if (r.settingsChanged && !quit && !rebuildRenderers())
           goto QuitError;
         // resumed below once Cross and Circle are up (menuPaused)
@@ -4272,7 +4317,19 @@ int main(int argc, char **argv)
   if (!firstGame || !rom_specified)
   {
     std::string error;
-    for (;;)
+    bool started = false;
+    if (s_ps5Restart)
+    {
+      // the same game again, with its settings as they are now
+      s_ps5Restart = false;
+#ifdef SUPERMODEL_PS5_VULKAN
+      PS5Station::ShowLoading("Loading", -1.0f, "Starting the game", "", "", false);
+#endif
+      started = PS5ResolveGame(s_ps5ROM, cmd_line.config, &fileConfig, &game, &rom_set, s_ps5Want);
+      if (!started)
+        error = "Could not start the game again.";
+    }
+    while (!started)
     {
       std::string romDir = FileSystemPath::GetPath(FileSystemPath::ROMs);
       while (!romDir.empty() && romDir.back() == '/')
@@ -4391,7 +4448,11 @@ int main(int argc, char **argv)
         }
       }
       if (PS5ResolveGame(rom, cmd_line.config, &fileConfig, &game, &rom_set, want))
+      {
+        s_ps5ROM = rom;
+        s_ps5Want = want;
         break;
+      }
       {
         const std::string zip = rom.substr(rom.find_last_of('/') + 1), missing = GameLoader::LastMissing();
         error = missing.empty() ? "Could not load " + zip + ": see Log/Supermodel.log for the missing files."
@@ -4458,6 +4519,11 @@ int main(int argc, char **argv)
     players = connectedPads == ANY_JOYSTICK ? 1 : std::clamp(connectedPads, 1, 4);
     printf("Split screen: %d controller(s) connected, %d player(s)\n", connectedPads == ANY_JOYSTICK ? 1 : connectedPads, players);
   }
+
+#ifdef SUPERMODEL_PS5_MENU
+  s_ps5Players = players;
+  s_ps5PlayersSetting = s_runtime_config["LinkedPlayers"].ValueAs<int>();
+#endif
 
   // Create emulator for the appropriate platform
 #ifdef DEBUG
