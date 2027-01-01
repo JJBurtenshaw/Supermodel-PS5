@@ -23,6 +23,7 @@ extern "C"
   int scePadGetHandle(int user_id, int type, int index);
   int scePadReadState(int handle, void *data);
   int scePadSetMotionSensorState(int handle, bool enable);
+  int scePadSetTriggerEffect(int handle, const void *param);
   int scePadSetVibration(int handle, const void *param);   // ScePadVibrationParam: large motor, small motor (0-255)
 }
 
@@ -308,6 +309,106 @@ namespace
   // and the last sent (-1: none yet)
   std::atomic<int> s_rumbleWant[4] = { {0}, {0}, {0}, {0} };
   int s_rumbleSent[4] = { -1, -1, -1, -1 };
+}
+
+namespace
+{
+  // ScePadTriggerEffectParam, as StubStation-PS5's src/platform/plat_sdl.c has it
+  struct TriggerEffect
+  {
+    uint32_t mode;       // 0 off, 1 feedback (position 0-9, strength 0-8), 2 weapon (start 2-7, end, strength),
+                         // 3 vibration (position, amplitude 0-8, frequency Hz)
+    uint8_t padding[4];
+    uint8_t data[48];
+  };
+  struct TriggerParam
+  {
+    uint8_t mask;        // 1 L2, 2 R2
+    uint8_t padding[7];
+    TriggerEffect command[2];
+  };
+  static_assert(sizeof(TriggerParam) == 120, "ScePadTriggerEffectParam is 120 bytes");
+
+  struct TriggerFeel
+  {
+    uint8_t mode, a, b, c;
+    bool operator==(const TriggerFeel &o) const { return mode == o.mode && a == o.a && b == o.b && c == o.c; }
+  };
+
+  // each player's: what was sent last, and to which handle (-1: nothing yet)
+  struct SentTriggers
+  {
+    int handle = -1;
+    bool on = false;   // the controller was switched on at the last look
+    uint32_t lookedAt = 0;
+    TriggerFeel feel[2] = {};
+  };
+  SentTriggers s_triggers[4];
+
+  int SendTrigger(int handle, int trigger, const TriggerFeel &feel)
+  {
+    TriggerParam p;
+    memset(&p, 0, sizeof(p));
+    p.mask = uint8_t(1 << trigger);
+    p.command[trigger].mode = feel.mode;
+    p.command[trigger].data[0] = feel.a;
+    p.command[trigger].data[1] = feel.b;
+    p.command[trigger].data[2] = feel.c;
+    return scePadSetTriggerEffect(handle, &p);
+  }
+}
+
+void PS5Gyro::Triggers(int feel, uint32_t gameInputs)
+{
+  // (the strengths are StubStation's)
+  static const TriggerFeel off = {}, gun = { 2, 3, 6, 6 }, brake = { 1, 2, 6, 0 }, gas = { 1, 1, 5, 0 };
+  static const TriggerFeel feels[] = { { 2, 3, 5, 8 }, { 2, 4, 6, 3 }, { 1, 1, 7, 0 }, { 3, 1, 5, 40 } };
+  const uint32_t guns[2] = { Game::INPUT_GUN1 | Game::INPUT_ANALOG_GUN1, Game::INPUT_GUN2 | Game::INPUT_ANALOG_GUN2 };
+  for (int pad = 0; pad < 4; pad++)
+  {
+    TriggerFeel want[2] = { off, off };   // L2, R2
+    if (feel >= 2 && feel <= 5)
+      want[0] = want[1] = feels[feel - 2];
+    else if (feel == 1 && pad < 2 && (gameInputs & guns[pad]))
+      want[0] = want[1] = gun;
+    else if (feel == 1 && (gameInputs & (Game::INPUT_VEHICLE | Game::INPUT_HARLEY)) &&
+      !(gameInputs & Game::INPUT_ANALOG_JOYSTICK))   // (Desert Tank fires with them)
+    {
+      want[0] = brake;
+      want[1] = gas;
+    }
+
+    SentTriggers &sent = s_triggers[pad];
+    const bool none = want[0] == off && want[1] == off;
+    if (none && sent.handle < 0)
+      continue;   // never on: nothing to turn off
+    const int h = Handle(pad);
+    if (h < 0)
+      continue;
+    // one switched on during the game has none: looked at once a second
+    const uint32_t now = SDL_GetTicks();
+    bool again = h != sent.handle;
+    if (again || now - sent.lookedAt >= 1000)
+    {
+      sent.lookedAt = now;
+      PadBuffer b;
+      memset(&b, 0, sizeof(b));
+      const bool on = scePadReadState(h, &b) == 0 && b.raw[DataConnected];
+      again |= on && !sent.on;
+      sent.on = on;
+    }
+    if (!sent.on || (!again && want[0] == sent.feel[0] && want[1] == sent.feel[1]))
+      continue;
+    for (int t = 0; t < 2; t++)
+    {
+      const int err = SendTrigger(h, t, want[t]);
+      printf("[ps5-pad] player %d: %s effect %d (0x%08x)\n", pad + 1, t ? "R2" : "L2", want[t].mode, (unsigned)err);
+      if (err && want[t].mode)
+        SendTrigger(h, t, off);   // (a refused one leaves the trigger as it was)
+      sent.feel[t] = want[t];
+    }
+    sent.handle = none ? -1 : h;
+  }
 }
 
 int PS5Gyro::RefreshPads(bool connectedFirst, std::vector<int> *devices)

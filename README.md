@@ -47,7 +47,8 @@ supported games, configuration, network play and its community), see
   settings and translations.
 - **DualSense controls**: every game's buttons named, per-game remapping, Invert left/right and up/down. Light guns are
   aimed with the motion sensor, with crosshairs and calibration tips, and Star Wars Trilogy's flight stick follows it
-  too. Force feedback uses the controller's motors, and R1/L1 shift 4-speed gearboxes in sequence. Twin-stick games
+  too. Force feedback uses the controller's motors, the adaptive triggers feel like pedals or a gun's trigger for
+  every player (Settings > Controls > Trigger effects), and R1/L1 shift 4-speed gearboxes in sequence. Twin-stick games
   such as Virtual-On have stick macros, and up to 4 players are supported.
 - **Linked cabinets on a split screen**: 26 games for 2 to 4 players, one controller each, on as many linked
   machines (Settings > Controls > Split screen; Auto, the default: as many players as controllers connected when the game
