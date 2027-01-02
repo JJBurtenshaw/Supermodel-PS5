@@ -204,7 +204,8 @@ strength by 10 % a click, clockwise up: it shows on screen until the dial rests 
 and is kept for next time.
 
 **On the wheel**: pressing the red dial (Enter) inserts a coin, and the wheel's D-pad and buttons work the shelf, the
-settings and the game menu (L3 + R3 held opens it; Cross confirms, Circle goes back). Don't run the WheelPad payload at the same time: it takes the wheel over and shows it as a DualSense instead.
+settings and the game menu. Hold L3 + R3 on the wheel, or + and − beside the red dial, to open the game menu during a
+race; Cross confirms and Circle goes back. Don't run the WheelPad payload at the same time: it takes the wheel over and shows it as a DualSense instead.
 
 ## Settings worth knowing
 

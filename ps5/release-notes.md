@@ -14,7 +14,7 @@
 - **Force feedback on the Logitech G29**: the game's own drive board turns the wheel, as on the cabinet. Turn the red
   dial during a game to set the strength, 10 % a click, down to off; it's kept for next time
 - **More on the G29**: pressing the red dial puts in a coin, and the wheel's D-pad and buttons work the shelf, the
-  settings and the game menu
+  settings and the game menu, and holding its L3 + R3 (or + and − beside the dial) opens the game menu
 - **Trigger effects** (Settings > Controls): L2 and R2 firm up like pedals in the driving games and click like a gun's
   trigger in the light gun games. Or pick Click, Light click, Firm, Buzz or Off. Not tested
   yet on controllers 3 and 4

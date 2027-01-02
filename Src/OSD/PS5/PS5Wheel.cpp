@@ -42,7 +42,7 @@ namespace
   // g29_layout.h, byte 54): Enter (the dial pressed) 0x01; where VIVR's
   // notes put them in ScePadData
   constexpr int DataDial = 0x77;
-  constexpr uint8_t DialEnter = 0x01;
+  constexpr uint8_t DialEnter = 0x01, DialMinus = 0x08, DialPlus = 0x10;
   constexpr uint8_t DialClockwise = 0x04, DialAnticlockwise = 0x02;   // a short pulse a click (as g29_layout.h has them; seen on the console)
   std::atomic<int> s_dialSteps { 0 };   // clicks not yet taken by TakeDialSteps: + clockwise
   // ScePadDeviceClassData for a wheel: valid at 0x04, the angle in degrees
@@ -334,6 +334,8 @@ namespace
       bool wasConnected = false;
       uint8_t dialWas = 0;
       int dialLogs = 0;
+      uint32_t buttonsWas = 0;
+      int buttonLogs = 0;
       for (;;)
       {
         alignas(16) uint8_t data[0x400];
@@ -385,6 +387,14 @@ namespace
           st.right = buttons & BitRight;
           const uint8_t dial = data[DataDial];
           st.enter = dial & DialEnter;
+          st.plus = dial & DialPlus;
+          st.minus = dial & DialMinus;
+          if (buttons != buttonsWas && buttonLogs < 40)   // (which bits each of the wheel's buttons is, on the console)
+          {
+            printf("[ps5-wheel] buttons %08x\n", (unsigned)buttons);
+            buttonLogs++;
+          }
+          buttonsWas = buttons;
           if (dial != dialWas && dialLogs < 20)   // (to see the dial's bits on the console)
           {
             printf("[ps5-wheel] dial byte %02x\n", dial);

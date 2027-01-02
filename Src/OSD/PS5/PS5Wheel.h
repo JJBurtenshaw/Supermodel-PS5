@@ -34,9 +34,10 @@ namespace PS5Wheel
   {
     int steer;          // -32768 (full left) to 32767
     int gas, brake;     // 0 to 32767
-    uint32_t buttons;   // bit n: SDL game controller button n (A = Cross, ...)
+    uint32_t buttons;   // bit n: Supermodel's joystick button n (IsJoyButPressed: 0 A, 4 L1, 7 Start, 8 L3, 9 R3)
     bool up, down, left, right;   // the D-pad
     bool enter;                   // the press of the red dial (Enter): a coin
+    bool plus, minus;             // + and -, beside the dial
   };
   bool Get(State *state);
 
