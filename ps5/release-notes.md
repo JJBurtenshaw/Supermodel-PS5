@@ -16,7 +16,8 @@
 - **More on the G29**: pressing the red dial puts in a coin, and the wheel's D-pad and buttons work the shelf, the
   settings and the game menu
 - **Trigger effects** (Settings > Controls): L2 and R2 firm up like pedals in the driving games and click like a gun's
-  trigger in the light gun games. Or pick Click, Light click, Firm, Buzz or Off
+  trigger in the light gun games. Or pick Click, Light click, Firm, Buzz or Off. Not tested
+  yet on controllers 3 and 4
 - **Harley-Davidson's intro fixed**: the floor and lights were too dark, and its scenes now fade in from white over the
   whole screen. Other Model 3 games with see-through surfaces or fades like these may look brighter too
 - **Virtual-On Oratorio Tangram** starts much faster: its INITIALIZING screen takes about a ninth of the time
