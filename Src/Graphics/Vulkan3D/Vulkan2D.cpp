@@ -226,6 +226,8 @@ CVulkan2D::~CVulkan2D()
 	m_context.Memory().DestroyImage(m_bezel);
 	if (m_pipeline)
 		vkDestroyPipeline(device, m_pipeline, nullptr);
+	if (m_scenePipeline)
+		vkDestroyPipeline(device, m_scenePipeline, nullptr);
 	if (m_pipeLayout)
 		vkDestroyPipelineLayout(device, m_pipeLayout, nullptr);
 	if (m_vert)
@@ -495,6 +497,13 @@ bool CVulkan2D::CreatePipeline()
 	pipe.pDynamicState = &dynamic;
 	pipe.layout = m_pipeLayout;
 	VkResult pipeResult = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &m_pipeline);
+	if (pipeResult == VK_SUCCESS)
+	{
+		// The 3D scene is premultiplied: its translucent polygons were blended into it (see CVulkan3D).
+		// Multiplying it by its alpha again darkened translucent polygons with nothing solid behind them.
+		blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+		pipeResult = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &m_scenePipeline);
+	}
 	if (pipeResult != VK_SUCCESS)
 		ErrorLog("Vulkan2D: vkCreateGraphicsPipelines failed (%d).", (int)pipeResult);
 	return pipeResult == VK_SUCCESS;
@@ -1080,7 +1089,9 @@ void CVulkan2D::DrawLayers(VkCommandBuffer cmd)
 	{
 		// The 3D scene is rendered into an image the size of the swapchain and is already
 		// positioned/scaled correctly inside it (see CVulkan3D), so blit it 1:1.
+		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_scenePipeline);
 		DrawLayer(1, 0, 0, (int)extent.width, (int)extent.height);
+		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline);
 	}
 	if (m_drawTop && m_uploaded[1])
 	{

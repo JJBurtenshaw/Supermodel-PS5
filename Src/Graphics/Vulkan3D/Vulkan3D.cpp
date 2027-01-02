@@ -665,7 +665,9 @@ void CVulkan3D::DrawFog(VkCommandBuffer cmd)
 		for (const auto& node : m_scene.Nodes())
 		{
 			const New3D::Viewport& vp = node.viewport;
-			if (vp.priority != layer || node.models.empty())
+			// A viewport without models counts, as in New3D: Harley-Davidson's intro fades the screen
+			// with one that only has the scroll fog
+			if (vp.priority != layer)
 				continue;
 			if (vp.scrollFog > best)
 			{
@@ -687,7 +689,7 @@ void CVulkan3D::DrawFog(VkCommandBuffer cmd)
 			for (const auto& node : m_scene.Nodes())
 			{
 				const New3D::Viewport& vp = node.viewport;
-				if (vp.priority != layer || node.models.empty())
+				if (vp.priority != layer)
 					continue;
 				hasPriority = true;
 				if (vp.scrollFog > 0.0f)
@@ -732,9 +734,11 @@ void CVulkan3D::DrawFog(VkCommandBuffer cmd)
 			return;
 
 		R3DFogPush push = {};
-		push.fogColour[0] = rgba[0];
-		push.fogColour[1] = rgba[1];
-		push.fogColour[2] = rgba[2];
+		// Premultiplied by its alpha, as everything in the scene's picture is when Vulkan2D lays it over
+		// the tile layer (the shader's result scales with the fog colour)
+		push.fogColour[0] = rgba[0] * rgba[3];
+		push.fogColour[1] = rgba[1] * rgba[3];
+		push.fogColour[2] = rgba[2] * rgba[3];
 		push.fogColour[3] = rgba[3];
 		push.fogAmbientAtt[0] = ambient;
 		push.fogAmbientAtt[1] = attenuation;

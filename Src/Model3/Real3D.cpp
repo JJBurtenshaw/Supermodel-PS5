@@ -1290,6 +1290,13 @@ void CReal3D::Reset(void)
   memset(m_vromTextureFIFO, 0, sizeof(m_vromTextureFIFO));
   memset(m_internalRenderConfig, 0, sizeof(m_internalRenderConfig));
 
+#ifdef SUPERMODEL_PS5_VULKAN
+  // The texture memory was just cleared: the renderer's copy must follow (it only notes this, and
+  // uploads at the next frame, so any thread may do it)
+  if (Render3D)
+    Render3D->UploadTextures(0, 0, 0, 2048, 2048);
+#endif
+
   DebugLog("Real3D reset\n");
 }
 
