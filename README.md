@@ -47,17 +47,12 @@ supported games, configuration, network play and its community), see
   settings and translations.
 - **DualSense controls**: every game's buttons named, per-game remapping, Invert left/right and up/down. Light guns are
   aimed with the motion sensor, with crosshairs and calibration tips, and Star Wars Trilogy's flight stick follows it
-  too. Force feedback uses the controller's motors, the adaptive triggers feel like pedals or a gun's trigger for
-  every player (Settings > Controls > Trigger effects), and R1/L1 shift 4-speed gearboxes in sequence. Twin-stick games
+  too. Force feedback uses the controller's motors, the adaptive triggers feel like pedals or a gun's trigger
+  (Settings > Controls > Trigger effects), and R1/L1 shift 4-speed gearboxes in sequence. Twin-stick games
   such as Virtual-On have stick macros, and up to 4 players are supported.
-- **Linked cabinets on a split screen**: 26 games for 2 to 4 players, one controller each, on as many linked
-  machines (Settings > Controls > Split screen; Auto, the default: as many players as controllers connected when the game
-  starts). Model 2: Daytona USA, Sega Rally Championship, Manx TT Superbike, Motor
-  Raid, Indy 500, Sega Touring Car Championship, Over Rev, Super GT 24h and Virtual-On (two duels with 3 or 4). Model 3:
-  Daytona USA 2, Scud Race, Sega Rally 2, Le Mans 24, Dirt Devils, Harley-Davidson, Ski Champ, Spikeout, Spikeout Final
-  Edition and Virtual-On Oratorio Tangram. Model 1: Virtua Racing, Virtua Formula and Wing War (two duels with 3 or 4). System 32: F1
-  Super Lap, Rad Rally, OutRunners and Stadium Cross (2 players). Most other versions of these games link too, such as Daytona USA 2 Power Edition and Scud
-  Race Plus. The shelf's Players shows how many can play, and music that the machines share is heard once.
+- **Split screen for 2 to 4 players**: 26 games that linked their cabinets in the arcade, such as Daytona USA, Scud Race
+  and Virtua Racing, with a controller for each player ([the games](#split-screen)).
+- **Logitech G29 racing wheel** with force feedback, in the games and in the menus ([how it works](#racing-wheel)).
 - **Screenshots**: the game menu's Screenshot keeps the game's picture as its title screen on the shelf, as its picture
   in Details, or as a file.
 - **NVRAM settings**: Region (USA by default), Standalone cabinet and Uncensored mode, applied right away or as each
@@ -71,6 +66,20 @@ supported games, configuration, network play and its community), see
   Midnight (true black for OLED screens) and Silver. Your own themes can go in `/data/supermodel/themes/`.
 - **Button help**: as each game starts, its buttons show at the bottom left for a few seconds (or not at all).
 - **Reset and Quit to shelf ask first**: press Cross to go ahead, so a stray press loses nothing.
+
+## What's new
+
+In 1.3.0:
+
+- **Split screen for 2 to 4 players** on linked cabinets, in 26 games of all four boards. It's on Auto at first: switch
+  on a second controller before you start one of them, and there's a screen for each player.
+- **Force feedback on the Logitech G29**, its strength set with the red dial. Pressing the dial puts in a coin, and the
+  wheel works the shelf, the settings and the game menu.
+- **Trigger effects**: L2 and R2 feel like pedals in the driving games and like a gun's trigger in the light gun games.
+- **Harley-Davidson's intro** has its full brightness, and its scenes fade in from white as they should.
+- **Holding Options no longer quits**: Quit to shelf is in the game menu (L3 + R3).
+
+Every version's changes are in the [release notes](ps5/release-notes.md).
 
 ## What you need
 
@@ -158,9 +167,30 @@ settings, reset and quit to shelf. **Enable Test Menu** is off for every game at
 press of D-pad up is the board's Test button and a press of D-pad down its Service button; off, the D-pad presses
 neither.
 
+### Split screen
+
+In these games each player gets a linked cabinet of their own, with a controller and a part of the screen each: 2 players
+side by side, 3 or 4 in the corners.
+
+| Board | Games |
+|---|---|
+| Model 3 | Daytona USA 2, Dirt Devils, Harley-Davidson, Le Mans 24, Scud Race, Sega Rally 2, Ski Champ, Spikeout, Spikeout Final Edition, Virtual-On Oratorio Tangram |
+| Model 2 | Daytona USA, Indy 500, Manx TT Superbike, Motor Raid, Over Rev, Sega Rally Championship, Sega Touring Car Championship, Super GT 24h, Virtual-On |
+| Model 1 | Virtua Formula, Virtua Racing, Wing War |
+| System 32 | F1 Super Lap, OutRunners, Rad Rally, Stadium Cross (2 players) |
+
+- **Settings > Controls > Split screen**: Auto (the default) gives a screen to each controller connected when the game
+  starts. Off, 2, 3 or 4 players set the number yourself. A change is used from the next game start, or after Reset in
+  the game menu.
+- **To join in**, each player puts in a coin (the touchpad) and presses Options.
+- **Virtual-On and Wing War** are two separate duels with 3 or 4 players.
+- **Other versions** of these games mostly link too, such as Daytona USA 2 Power Edition and Scud Race Plus. The shelf's
+  Players shows how many can play.
+- **Save states** don't work on a split screen. Its settings and scores are kept apart from the game's normal ones.
+
 ### Racing wheel
 
-A **Logitech G29** (its switch on **PS4**) is found by itself in the games driven with a wheel or handlebars, and is
+A **Logitech G29** (its switch on **PS4** or **PS5**) is found by itself in the games driven with a wheel or handlebars, and is
 player 1's controller there as well as the DualSense: the steering, the pedals and its buttons, the paddles shifting
 gears as R1 and L1 do. Other games leave it alone. Plug it in and let it finish its calibration spin before starting a
 game. The steering turns 270 degrees lock to lock; change `WheelRange` in `config/Supermodel.ini`
@@ -173,9 +203,8 @@ off, and `WheelForceInvert = 1` is for a wheel that pulls the wrong way. Turning
 strength by 10 % a click, clockwise up: it shows on screen until the dial rests for 3 seconds, and on the RPM lights,
 and is kept for next time.
 
-**On the wheel**: pressing the red dial (Enter) inserts a coin, and the wheel's D-pad and buttons work the game menu
-(L3 + R3 held opens it; Cross confirms, Circle goes back). Don't run
-the WheelPad payload at the same time: it takes the wheel over and shows it as a DualSense instead.
+**On the wheel**: pressing the red dial (Enter) inserts a coin, and the wheel's D-pad and buttons work the shelf, the
+settings and the game menu (L3 + R3 held opens it; Cross confirms, Circle goes back). Don't run the WheelPad payload at the same time: it takes the wheel over and shows it as a DualSense instead.
 
 ## Settings worth knowing
 
@@ -183,6 +212,9 @@ the WheelPad payload at the same time: it takes the wheel over and shows it as a
   games also updates games that already have saves.
 - **Settings > Controls > Game menu > Help when a game starts**: the buttons at the bottom left as a game starts, for
   a few seconds or not at all.
+- **Settings > Controls > Trigger effects**: Automatic (the default) makes L2 and R2 feel like pedals in the driving
+  games and a gun's trigger in the light gun games. Click, Light click, Firm and Buzz give every game that feel, and Off
+  none.
 - **Settings > Library > Hide games that don't work**: on by default (Power Sled, NetMerc, Wing War R360).
 - **Settings > System > Games folders** and **NFS shares**: where else to look for games.
 

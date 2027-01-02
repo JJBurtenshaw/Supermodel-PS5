@@ -1,3 +1,30 @@
+## 1.3.0
+
+- **Split screen for 2 to 4 players**, on linked cabinets: a controller and a part of the screen each, in 26 games.
+  Settings > Controls > Split screen is on Auto at first: as many players as controllers connected when the game starts.
+  Each player puts in a coin (the touchpad) and presses Options. Save states don't work on a split screen
+  - Model 3: Daytona USA 2, Dirt Devils, Harley-Davidson, Le Mans 24, Scud Race, Sega Rally 2, Ski Champ, Spikeout,
+    Spikeout Final Edition and Virtual-On Oratorio Tangram
+  - Model 2: Daytona USA, Indy 500, Manx TT Superbike, Motor Raid, Over Rev, Sega Rally Championship, Sega Touring Car
+    Championship, Super GT 24h and Virtual-On
+  - Model 1: Virtua Formula, Virtua Racing and Wing War
+  - System 32: F1 Super Lap, OutRunners, Rad Rally and Stadium Cross (2 players)
+  - Most other versions of these games too, such as Daytona USA 2 Power Edition and Scud Race Plus. The shelf's Players
+    shows how many can play
+- **Force feedback on the Logitech G29**: the game's own drive board turns the wheel, as on the cabinet. Turn the red
+  dial during a game to set the strength, 10 % a click, down to off; it's kept for next time
+- **More on the G29**: pressing the red dial puts in a coin, and the wheel's D-pad and buttons work the shelf, the
+  settings and the game menu
+- **Trigger effects** (Settings > Controls): L2 and R2 firm up like pedals in the driving games and click like a gun's
+  trigger in the light gun games. Or pick Click, Light click, Firm, Buzz or Off. Not tested
+  yet on controllers 3 and 4
+- **Harley-Davidson's intro fixed**: the floor and lights were too dark, and its scenes now fade in from white over the
+  whole screen. Other Model 3 games with see-through surfaces or fades like these may look brighter too
+- **Virtual-On Oratorio Tangram** starts much faster: its INITIALIZING screen takes about a ninth of the time
+- **Daytona USA** no longer vibrates the controller for about the first minute while its wheel board sets itself up
+- **NFS shares**: a game starts sooner, as its other versions are copied only when its own zip lacks something
+- **Holding Options no longer quits**: Quit to shelf is in the game menu (L3 + R3)
+
 ## 1.2.1
 
 - Adding an NFS share starts from a plain example address, the one the help text shows
