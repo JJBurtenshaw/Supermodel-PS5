@@ -344,8 +344,26 @@ namespace
     case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  return w.down;
     case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  return w.left;
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return w.right;
-    default:                               return (int)b >= 0 && (int)b < 32 && (w.buttons & (1u << (int)b));
+    default:                               break;
     }
+    // w.buttons counts buttons the way Supermodel's inputs do
+    // (CSDLInputSystem::IsJoyButPressed), which isn't SDL's order past Y
+    int n;
+    switch (b)
+    {
+    case SDL_CONTROLLER_BUTTON_A:             n = 0; break;
+    case SDL_CONTROLLER_BUTTON_B:             n = 1; break;
+    case SDL_CONTROLLER_BUTTON_X:             n = 2; break;
+    case SDL_CONTROLLER_BUTTON_Y:             n = 3; break;
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:  n = 4; break;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: n = 5; break;
+    case SDL_CONTROLLER_BUTTON_BACK:          n = 6; break;
+    case SDL_CONTROLLER_BUTTON_START:         n = 7; break;
+    case SDL_CONTROLLER_BUTTON_LEFTSTICK:     n = 8; break;
+    case SDL_CONTROLLER_BUTTON_RIGHTSTICK:    n = 9; break;
+    default:                                  return false;
+    }
+    return (w.buttons & (1u << n)) != 0;
   }
 
   // The wheel's presses into ImGui's gamepad keys, after the SDL backend has
