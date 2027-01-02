@@ -665,7 +665,9 @@ void CVulkan3D::DrawFog(VkCommandBuffer cmd)
 		for (const auto& node : m_scene.Nodes())
 		{
 			const New3D::Viewport& vp = node.viewport;
-			if (vp.priority != layer || node.models.empty())
+			// A viewport without models counts, as in New3D: Harley-Davidson's intro fades the screen
+			// with one that only has the scroll fog
+			if (vp.priority != layer)
 				continue;
 			if (vp.scrollFog > best)
 			{
@@ -687,7 +689,7 @@ void CVulkan3D::DrawFog(VkCommandBuffer cmd)
 			for (const auto& node : m_scene.Nodes())
 			{
 				const New3D::Viewport& vp = node.viewport;
-				if (vp.priority != layer || node.models.empty())
+				if (vp.priority != layer)
 					continue;
 				hasPriority = true;
 				if (vp.scrollFog > 0.0f)
