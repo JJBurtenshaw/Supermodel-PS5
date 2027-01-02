@@ -2208,7 +2208,11 @@ bool PS5Menu::TogglePressed()
   static bool s_fired = false, s_keyWas = false;
   const Uint32 now = SDL_GetTicks();
   bool pressed = false;
-  if (AnyControllerButton(SDL_CONTROLLER_BUTTON_LEFTSTICK) && AnyControllerButton(SDL_CONTROLLER_BUTTON_RIGHTSTICK))
+  // (on a G29: its L3 and R3 too, through AnyControllerButton, or + and -
+  // beside the red dial held together)
+  PS5Wheel::State wheel;
+  const bool wheelPair = PS5Wheel::Get(&wheel) && wheel.plus && wheel.minus;
+  if ((AnyControllerButton(SDL_CONTROLLER_BUTTON_LEFTSTICK) && AnyControllerButton(SDL_CONTROLLER_BUTTON_RIGHTSTICK)) || wheelPair)
   {
     if (!s_since)
       s_since = now ? now : 1;

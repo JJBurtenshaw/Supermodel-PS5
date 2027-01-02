@@ -37,6 +37,7 @@ namespace PS5Wheel
     uint32_t buttons;   // bit n: SDL game controller button n (A = Cross, ...)
     bool up, down, left, right;   // the D-pad
     bool enter;                   // the press of the red dial (Enter): a coin
+    bool plus, minus;             // + and -, beside the dial
   };
   bool Get(State *state);
 
